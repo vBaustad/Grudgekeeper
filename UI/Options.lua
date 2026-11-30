@@ -214,6 +214,7 @@ local function ShareCell()
         local was = GK.Mode()
         GK.db.mode = value
         if was == "private" and value ~= "private" then GK.SendBoard() end     -- sharing again: the guild hears it
+        if GK.PublicChanged then GK.PublicChanged() end   -- Nothing keeps us off the public board too (rule 1.3)
         GK.Changed()
     end)
 end

@@ -5895,5 +5895,360 @@ test("alts: the test panel's mode writes nothing", function()
     eq(GK.ShowAltNudge(), false)
 end)
 
+-- ---------------------------------------------------------------------------
+-- The public board's channel (Core/Public.lua, #19)
+-- ---------------------------------------------------------------------------
+-- Each case comes with controls: the same case with one rule of Public.lua cut out must fail, or it is not looking at
+-- that rule. { what the control cuts, the rule as it stands in the file, what it becomes }.
+local function controlled(name, fn, controls)
+    test(name, fn)
+    for _, c in ipairs(controls or {}) do
+        test(name .. " [control: " .. c[1] .. "]", function()
+            W.mutate = { file = "Core/Public.lua", rule = c[2], with = c[3] }
+            local ok, err = pcall(fn)
+            W.mutate = nil
+            if ok then error("with the rule cut out the case still passes: " .. c[2], 0) end
+            if tostring(err):find("control: the rule is", 1, true) then error(err, 0) end
+        end)
+    end
+end
+
+--- A client with the board on and in its channel; what it sent so far forgotten.
+local function boardOn(opts)
+    local GK, LIB = boot(opts)
+    GK.SetPublicBoard(true)
+    W.advance(1)
+    W.boardSent = {}
+    return GK, LIB
+end
+
+--- A message as a peer's client makes it: the fields, then the sum.
+local function signed(GK, ...)
+    local body = msg(...)
+    return body .. ";" .. GK.PublicSum(body)
+end
+
+local NL = string.char(10)
+local POLSE, GAERD = "P" .. string.char(195, 184) .. "lse Hans", "G" .. string.char(195, 166) .. "rd Balle"
+
+test("public: the sum is FNV-1a of the salt and the text, bytes as they are", function()
+    local GK = boot()
+    -- worked out by hand in Python (2026-11-30): fnv1a32(b"Grudgekeeper public board 1" + text)
+    eq(GK.PublicSum("Z;1"), "aec66baf")
+    eq(GK.PublicSum(msg("W", 1, 7, 2, POLSE, "ROGUE", "Human", 2, 40, 500000, 0, "o", "", "g", "A", 40)), "a937fcbb")
+end)
+
+controlled("public: off until it is turned on; then in the channel, and out again when turned off", function()
+    local GK = boot()
+    W.advance(15)
+    eq(#W.joins, 0, "no channel while the switch is off")
+    eq(GK.PublicSend("Z;1"), false)
+    GK.SetPublicBoard(true)
+    eq(W.joins[1], "GKBounty")
+    assert(W.channels.GKBounty, "in the channel")
+    W.advance(1)                -- the client says we joined
+    assert(GK.PublicSend("Z;1"), "sends once on")
+    eq(#W.boardSent, 1)
+    eq(W.boardSent[1].prefix, "GKBoard")
+    eq(W.boardSent[1].dist, "CHANNEL")
+    eq(W.boardSent[1].target, tostring(W.channels.GKBounty))
+    GK.SetPublicBoard(false)
+    eq(W.channels.GKBounty, nil, "left")
+    eq(GK.db.publicBoard, nil, "off is nil, the default")
+end, {
+    { "the switch", "GK.db ~= nil and GK.db.publicBoard == true and", "GK.db ~= nil and" },
+})
+
+controlled("public: turned on, the board joins 10 s after the next login", function()
+    boot({ db = { publicBoard = true } })
+    W.advance(9)
+    eq(#W.joins, 0, "not before ten seconds: General and Trade keep their numbers")
+    W.advance(2)
+    eq(W.joins[1], "GKBounty")
+end, {
+    { "the wait", "    C_Timer.After(JOIN_AFTER, function()", "    C_Timer.After(0, function()" },
+})
+
+controlled("public: What you share Nothing keeps it off, and takes us out of the channel", function()
+    local GK = boardOn()
+    assert(W.channels.GKBounty)
+    GK.db.mode = "private"
+    GK.PublicChanged()
+    eq(W.channels.GKBounty, nil, "left")
+    eq(GK.PublicSend("Z;1"), false)
+    W.hearBoard(KARI, signed(GK, "Z", 1))
+    eq(GK.PublicStatus().stats.heard, 0, "nothing heard either")
+end, {
+    { "Nothing", 'GK.Mode() ~= "private" and not GK.testMode', "not GK.testMode" },
+})
+
+controlled("public: one message at a time, two seconds apart, each with its sum", function()
+    local GK = boardOn()
+    for i = 1, 3 do assert(GK.PublicSend(msg("Z", 1, i))) end
+    eq(#W.boardSent, 1, "the first at once")
+    W.advance(1.9)
+    eq(#W.boardSent, 1, "the second waits")
+    W.advance(0.2)
+    eq(#W.boardSent, 2)
+    W.advance(2)
+    eq(#W.boardSent, 3)
+    for i, m in ipairs(W.boardSent) do
+        eq(m.text, msg("Z", 1, i) .. ";" .. GK.PublicSum(msg("Z", 1, i)))
+    end
+end, {
+    { "the gap", "nextAt = now + GAP          -- the next one waits (rule 8.3)", "nextAt = now" },
+})
+
+controlled("public: a throttle answer holds the message and tries again; refused five times, it is let go", function()
+    local GK = boardOn()
+    local refusals = 1
+    W.sendAnswer = function()
+        if refusals > 0 then
+            refusals = refusals - 1
+            return 8
+        end
+        return 0
+    end
+    assert(GK.PublicSend("Z;1"))
+    eq(#W.boardSent, 0, "throttled")
+    W.advance(5)
+    eq(#W.boardSent, 1, "went on the next try")
+    refusals = 99
+    assert(GK.PublicSend("Z;2"))
+    W.advance(60)
+    eq(#W.boardSent, 1)
+    eq(GK.PublicStatus().waiting, 0, "let go")
+    eq(GK.PublicStatus().stats.dropped, 1)
+    W.sendAnswer = nil
+end, {
+    { "holding", "elseif result == ADDON_THROTTLE or result == CHANNEL_THROTTLE then", "elseif false then" },
+})
+
+controlled("public: a message longer than one send is refused, never split", function()
+    local GK = boardOn()
+    eq(GK.PublicSend("Z;" .. string.rep("x", 250)), false)
+    eq(GK.PublicStatus().waiting, 0)
+    eq(#W.boardSent, 0)
+end, {
+    { "the length", "    if #text > MAX_BYTES then", "    if false then" },
+})
+
+controlled("public: a newer message for the same thing takes the waiting one's place", function()
+    local GK = boardOn()
+    assert(GK.PublicSend("Z;0"))
+    assert(GK.PublicSend("Z;old", "order 7"))
+    assert(GK.PublicSend("Z;new", "order 7"))
+    eq(GK.PublicStatus().waiting, 1, "one waits, not two")
+    W.advance(10)
+    eq(#W.boardSent, 2)
+    eq(W.boardSent[2].text, "Z;new;" .. GK.PublicSum("Z;new"))
+end, {
+    { "the key", "m.text, m.tries = text, 0", "" },
+})
+
+controlled("public: a message reaches its reader only with the right sum", function()
+    local GK = boardOn()
+    local heard = {}
+    GK.OnPublic("Z", function(who, fields) heard[#heard + 1] = { who = who, n = fields[3] } end)
+    W.hearBoard(KARI, signed(GK, "Z", 1, "good"))
+    eq(#heard, 1)
+    eq(heard[1].who, KARI)
+    eq(heard[1].n, "good")
+    -- copied and edited by hand: the sum no longer fits
+    W.hearBoard(KARI, (signed(GK, "Z", 1, "good"):gsub("good", "evil")))
+    W.hearBoard(KARI, msg("Z", 1, "no sum"))
+    eq(#heard, 1)
+    eq(GK.PublicStatus().stats.badSum, 2)
+    -- a letter nobody reads is ignored, and someone else's prefix or another chat type never reaches us
+    W.hearBoard(KARI, signed(GK, "Q", 1))
+    W.LIB.fire("CHAT_MSG_ADDON", "GKPublic", signed(GK, "Z", 1, "fork"), "CHANNEL", KARI)
+    W.LIB.fire("CHAT_MSG_ADDON", "GKBoard", signed(GK, "Z", 1, "guild"), "GUILD", KARI)
+    eq(#heard, 1)
+    eq(GK.PublicStatus().stats.unknown, 1)
+    -- every field comes cleaned: no link, colour or control character gets past the channel
+    W.hearBoard(KARI, signed(GK, "Z", 1, "|cffff0000red|r |Hplayer:x|h[x]|h" .. string.char(7)))
+    eq(#heard, 2)
+    assert(not heard[2].n:find("|", 1, true), "no escape codes: " .. heard[2].n)
+    assert(not heard[2].n:find(string.char(7), 1, true), "no control characters")
+end, {
+    { "the sum", "if not body or GK.PublicSum(body) ~= sum then", "if not body then" },
+    { "cleaning", "out[n] = GK.Clean(text:sub(start, i and i - 1 or nil), 96)", "out[n] = text:sub(start, i and i - 1 or nil)" },
+})
+
+controlled("public: our own echo is dropped before anything is read, by name and by what we sent", function()
+    local GK = boardOn()
+    local heard = 0
+    GK.OnPublic("Z", function() heard = heard + 1 end)
+    assert(GK.PublicSend("Z;1;mine"))
+    W.hearBoard(ME, W.boardSent[1].text)
+    -- the server may name us with a surname the client keeps from us: what we just sent is ours all the same
+    W.hearBoard("Meyer Surname", W.boardSent[1].text)
+    -- and our name, whatever it says: our other PC, or a message we sent before the last twenty
+    W.hearBoard(ME, signed(GK, "Z", 1, "from another PC"))
+    eq(heard, 0)
+    eq(GK.PublicStatus().stats.echo, 3)
+end, {
+    { "our name", "    if IsMe(who) then", "    if false then" },
+    { "what we sent", "        if t == text then", "        if false then" },
+})
+
+controlled("public: a hidden player is dropped before anything is read, and 200 names at most are kept", function()
+    local GK = boardOn()
+    local heard = 0
+    GK.OnPublic("Z", function() heard = heard + 1 end)
+    GK.PublicHide(GAERD)
+    W.hearBoard(GAERD, signed(GK, "Z", 1))
+    eq(heard, 0)
+    eq(GK.PublicStatus().stats.hidden, 1)
+    eq(GK.PublicStatus().senders, 0, "never got as far as the budget")
+    GK.PublicHide(GAERD, false)
+    W.hearBoard(GAERD, signed(GK, "Z", 1))
+    eq(heard, 1)
+    for i = 1, 205 do
+        GK.PublicHide("Name" .. i)
+        W.advance(1)
+    end
+    eq(count(GK.db.publicHidden), 200)
+    eq(GK.PublicHidden("Name1"), false, "the one hidden longest went")
+    eq(GK.PublicHidden("Name205"), true)
+end, {
+    { "hiding", "    if GK.PublicHidden(who) then", "    if false then" },
+    { "the cap", "if n >= MAX_HIDDEN and oldestKey then list[oldestKey] = nil end", "" },
+})
+
+controlled("public: a sender over 10 a minute is not heard again this session", function()
+    local GK = boardOn()
+    local heard = 0
+    GK.OnPublic("Z", function() heard = heard + 1 end)
+    for i = 1, 11 do W.hearBoard(KARI, signed(GK, "Z", 1, i)) end
+    eq(heard, 10)
+    W.advance(3 * 3600)
+    W.hearBoard(KARI, signed(GK, "Z", 1, "later"))
+    eq(heard, 10, "still muted")
+    W.hearBoard(EDVARD, signed(GK, "Z", 1))
+    eq(heard, 11, "others are heard")
+end, {
+    { "a minute's ten", "if s.mn > PER_MINUTE or s.hn > PER_HOUR then", "if s.hn > PER_HOUR then" },
+    { "muted for good", "    if s.muted then return false end", "    if false then return false end" },
+})
+
+controlled("public: a sender over 60 an hour is not heard again either", function()
+    local GK = boardOn()
+    local heard = 0
+    GK.OnPublic("Z", function() heard = heard + 1 end)
+    for i = 1, 61 do
+        W.hearBoard(KARI, signed(GK, "Z", 1, i))
+        W.advance(7)            -- under ten a minute
+    end
+    eq(heard, 60)
+end, {
+    { "an hour's sixty", "if s.mn > PER_MINUTE or s.hn > PER_HOUR then", "if s.mn > PER_MINUTE then" },
+})
+
+controlled("public: 120 a minute from everyone together, and nobody muted for it", function()
+    local GK = boardOn()
+    local heard = 0
+    GK.OnPublic("Z", function() heard = heard + 1 end)
+    for p = 1, 13 do
+        for i = 1, 10 do W.hearBoard("Peer" .. p, signed(GK, "Z", 1, i)) end
+    end
+    eq(heard, 120)
+    eq(GK.PublicStatus().stats.muted, 0)
+    W.advance(61)
+    W.hearBoard("Peer13", signed(GK, "Z", 1, "next minute"))
+    eq(heard, 121, "the last one is heard the next minute")
+end, {
+    { "the channel's budget", "    if minuteCount >= ALL_PER_MINUTE then", "    if false then" },
+})
+
+controlled("public: budgets for 300 senders; a full table lets go of those quiet for an hour", function()
+    local GK = boardOn()
+    local heard = 0
+    GK.OnPublic("Z", function() heard = heard + 1 end)
+    for p = 1, 300 do
+        W.hearBoard("Peer" .. p, signed(GK, "Z", 1))
+        if p % 100 == 0 then W.advance(61) end   -- within the channel's 120 a minute
+    end
+    eq(heard, 300)
+    W.hearBoard("Peer301", signed(GK, "Z", 1))
+    eq(heard, 300, "no room")
+    W.advance(3600)
+    W.hearBoard("Peer301", signed(GK, "Z", 1))
+    eq(heard, 301)
+end, {
+    { "the cap", "        if senderCount >= MAX_SENDERS then" .. NL .. "            stats.overSenders",
+        "        if false then" .. NL .. "            stats.overSenders" },
+    { "letting go", "if not x.muted and now - x.last >= 3600 then", "if false then" },
+})
+
+controlled("public: a password set on the channel moves us to the next name, and hides who set it", function()
+    local GK = boardOn()
+    W.LIB.fire("CHAT_MSG_CHANNEL_NOTICE_USER", "PASSWORD_CHANGED", GAERD, "", "5. GKBounty", "", "", 0, 5, "GKBounty")
+    eq(W.channels.GKBounty, nil, "left the locked one")
+    W.advance(3)
+    assert(W.channels.GKBounty2, "in the next")
+    eq(GK.PublicStatus().channel, "GKBounty2")
+    eq(GK.PublicHidden(GAERD), true)
+    eq(GK.PublicStatus().moves[1].why, "PASSWORD_CHANGED")
+    assert(GK.PublicSend("Z;1"))
+    eq(W.boardSent[#W.boardSent].target, tostring(W.channels.GKBounty2))
+end, {
+    { "hiding who did it", 'if who and who ~= "" then GK.PublicHide(who) end', "" },
+    { "the next name", "state.index, state.joined, state.tries = state.index + 1, false, 0", "state.joined, state.tries = false, 0" },
+})
+
+controlled("public: kicked or banned, we move on and hide who did it; someone else's kick is none of ours", function()
+    local GK = boardOn()
+    W.LIB.fire("CHAT_MSG_CHANNEL_NOTICE_USER", "PLAYER_KICKED", KARI, "", "5. GKBounty", GAERD, "", 0, 5, "GKBounty")
+    eq(GK.PublicStatus().channel, "GKBounty", "Kari's kick")
+    W.LIB.fire("CHAT_MSG_CHANNEL_NOTICE_USER", "PLAYER_KICKED", ME, "", "5. GKBounty", POLSE, "", 0, 5, "GKBounty")
+    W.advance(3)
+    eq(GK.PublicStatus().channel, "GKBounty2")
+    eq(GK.PublicHidden(POLSE), true)
+    eq(GK.PublicHidden(GAERD), false)
+end, {
+    { "ours", "and MeInNotice(player) then", "then" },
+})
+
+controlled("public: a join refused, or never answered, tries the next name; after the last the board gives up", function()
+    local GK = boot()
+    W.joinAnswer = function(name) return name == "never" end
+    GK.SetPublicBoard(true)
+    -- the refusal may not name the channel: in the seconds after we asked, it is ours
+    W.LIB.fire("CHAT_MSG_CHANNEL_NOTICE", "WRONG_PASSWORD", "", "", "", "", "", 0, 0, "")
+    eq(GK.PublicStatus().channel, "GKBounty2")
+    -- GKBounty2 and GKBounty3 say nothing: asked twice, then the next
+    W.advance(60)
+    local st = GK.PublicStatus()
+    eq(st.gaveUp, "NO_ANSWER")
+    eq(st.on, false)
+    eq(#st.moves, 3)
+    eq(GK.PublicSend("Z;1"), false)
+    W.joinAnswer = nil
+end, {
+    { "giving up", "state.gaveUp = why", "" },
+    { "an unnamed refusal", 'or asking and (base == nil or base == "")', "" },
+})
+
+controlled("public: a message from the other side turns the board off for the session; turning it on tries again", function()
+    local GK = boardOn()
+    GK.PublicOtherSide(KARI)
+    eq(W.channels.GKBounty, nil, "left")
+    eq(GK.PublicStatus().off, "OTHER_SIDE")
+    eq(GK.PublicSend("Z;1"), false)
+    GK.SetPublicBoard(true)
+    assert(W.channels.GKBounty, "in again")
+end, {
+    { "turning off", 'state.off = "OTHER_SIDE"', "" },
+})
+
+test("public: the test panel's mode keeps the board out", function()
+    local GK = boot()
+    GK.testMode = true
+    GK.SetPublicBoard(true)
+    eq(#W.joins, 0)
+    GK.testMode = nil
+end)
+
 say(("\n%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

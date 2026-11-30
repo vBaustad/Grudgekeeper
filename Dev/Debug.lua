@@ -1297,9 +1297,63 @@ do
         Add(("    other players you targeted: %d, and %d of them with another GUID since"):format(seen, changed))
     end
 
+    -- The board's own channel (Core/Public.lua, #19), turned on from here until Settings has its switch (#21). Each
+    -- click says a Z on the board with our side and level, and lists what it heard: a Z from the other side answers
+    -- check (b) with a no, and a guildie on another internal realm who hears ours answers (c). A Z is the test panel's
+    -- own letter, ignored by a normal client. Shift-click turns the board off again.
+    local heardZ, rawBoard = {}, nil
+    local function OnZ(who, fields)
+        if #heardZ >= 50 then table.remove(heardZ, 1) end
+        heardZ[#heardZ + 1] = { who = who, side = fields[3], level = fields[4], d = date("%H:%M:%S") }
+    end
+    -- what the client hands over with a board message, to learn which of its fields name the channel
+    LIB.On("CHAT_MSG_ADDON", function(prefix, _, chatType, _, target, zoneChannelID, localID, name)
+        if prefix == "GKBoard" then
+            rawBoard = { tostring(chatType), tostring(target), tostring(zoneChannelID), tostring(localID), tostring(name) }
+        end
+    end)
+
+    local function BoardStatus(side)
+        local st = GK.PublicStatus()
+        local x = st.stats
+        Add(("(b) board %s, channel %s (id %s, %s); sent %d, waiting %d, heard %d, our echo %d, bad sum %d, muted %d"):format(
+            st.on and "on" or "off", tostring(st.channel), tostring(st.id), st.joined and "joined" or "not joined",
+            x.sent, st.waiting, x.heard, x.echo, x.badSum, x.muted))
+        for _, m in ipairs(st.moves) do Add(("    moved off %s: %s %s"):format(m.name, m.why, m.who or "")) end
+        if st.gaveUp then Add("    gave up: " .. st.gaveUp) end
+        if st.off then Add("    off this session: " .. st.off .. " " .. tostring(st.offBy or "")) end
+        for _, h in ipairs(heardZ) do
+            Add(("    heard %s at %s: side %s, level %s%s"):format(h.who, h.d, tostring(h.side), tostring(h.level),
+                h.side ~= side and " - THE OTHER SIDE" or ""))
+        end
+        if rawBoard then
+            Add(("    the last board message came as chatType %s, target %s, zoneChannelID %s, localID %s, name %s"):format(
+                unpack(rawBoard)))
+        end
+    end
+
+    local function CheckBoard()
+        if not (GK.SetPublicBoard and GK.PublicStatus) then
+            Add("(b) this copy has no Core/Public.lua")
+            return
+        end
+        if IsShiftKeyDown() then
+            GK.SetPublicBoard(false)
+            Add("(b) board off")
+            return
+        end
+        GK.OnPublic("Z", OnZ)
+        if not GK.PublicActive() then GK.SetPublicBoard(true) end
+        local side = UnitFactionGroup("player") == "Horde" and "H" or "A"
+        local ok = GK.PublicSend(("Z;1;%s;%d"):format(side, UnitLevel("player") or 0))
+        Add(("(b) ping %s. Shift-click turns the board off again."):format(ok and "in line" or "NOT sent"))
+        BoardStatus(side)
+        C_Timer.After(4, function() BoardStatus(side) end)
+    end
+
     local function Build()
         frame = CreateFrame("Frame", "GrudgekeeperPublicProbe", UIParent)
-        frame:SetSize(640, 440)
+        frame:SetSize(760, 440)
         frame:SetPoint("CENTER")
         frame:SetFrameStrata("DIALOG")
         frame:EnableMouse(true)
@@ -1317,7 +1371,8 @@ do
         close:SetPoint("TOPRIGHT", -2, -2)
         close:SetScript("OnClick", function() frame:Hide() end)
         local actions = { { "Channels (f)", CheckChannels }, { "Channel limit (d)", CheckSlots },
-            { "Who (i)", CheckWho }, { "GUIDs (h)", CheckGuid }, { "Throttle (j)", CheckThrottle } }
+            { "Who (i)", CheckWho }, { "GUIDs (h)", CheckGuid }, { "Throttle (j)", CheckThrottle },
+            { "Board (b)", CheckBoard } }
         for i, a in ipairs(actions) do
             local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
             b:SetSize(118, 22)
@@ -1340,7 +1395,7 @@ do
         box:SetMultiLine(true)
         box:SetAutoFocus(false)
         box:SetFontObject(ChatFontNormal)
-        box:SetWidth(590)
+        box:SetWidth(710)
         box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
         scroll:SetScrollChild(box)
         local copy = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
