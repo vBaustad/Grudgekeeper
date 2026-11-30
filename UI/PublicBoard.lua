@@ -34,7 +34,7 @@ end
 local function Listed(o, now)
     if GK.PublicHidden and GK.PublicHidden(o.poster) then return false end
     if o.state == "o" then return (o.expires or 0) > now end
-    return o.state == "c" and now - (o.closedAt or now) < SHOW_CLAIMED
+    return (o.state == "c" or o.state == "p") and now - (o.closedAt or now) < SHOW_CLAIMED
 end
 
 local function Find(poster, id)
@@ -77,7 +77,7 @@ function GK.PublicItems()
         local pot, n = GK.PublicPot(o), Backers(o)
         local by = o.poster == me and "yours" or ("by " .. GK.Show(o.poster))
         local sub
-        if o.state == "c" then
+        if o.state ~= "o" then
             sub = ("%s - claimed by %s"):format(by, o.hunter == me and "you" or GK.Show(o.hunter or "?"))
         else
             sub = ("%s - %s - %s"):format(by, n == 1 and "1 backer" or (n .. " backers"), Left(o))
@@ -129,7 +129,7 @@ function GK.PublicCard(poster, id)
     if yours then lines[#lines + 1] = "Your pledge: " .. GK.MoneyText(yours.c or 0) end
     if o.state == "o" then
         lines[#lines + 1] = "Runs out: " .. Left(o)
-    elseif o.state == "c" then
+    elseif o.state == "c" or o.state == "p" then
         -- a claim is someone's word (rule 3.2); whether it is worth gold each payer decides (rule 4.1)
         local who = o.hunter == me and "You" or GK.Show(o.hunter or "?")
         lines[#lines + 1] = ("Claim: %s %s, %s"):format(who, o.hunter == me and "got them" or "says they got them",
@@ -137,12 +137,28 @@ function GK.PublicCard(poster, id)
         if o.claim and o.claim.heard == false then
             lines[#lines + 1] = "Their claim was not heard here: the poster's order names them."
         end
-    elseif o.state == "x" then
+    end
+    -- what we owe on the claim, and our answer to it (rules 4.1-4.5)
+    local d0 = o.owed
+    if d0 then
+        if d0.paid then
+            lines[#lines + 1] = ("You paid: %s to %s"):format(GK.MoneyText(d0.share), GK.Show(d0.to))
+        elseif d0.refused then
+            lines[#lines + 1] = "You said you won't pay: kept here as a dispute, never sent."
+        else
+            lines[#lines + 1] = ("You owe: %s to %s, if you believe them. Mail or trade it and it is marked paid.")
+                :format(GK.MoneyText(d0.share), GK.Show(d0.to))
+        end
+    end
+    if o.state == "x" then
         lines[#lines + 1] = "Withdrawn"
     elseif o.state == "e" then
         lines[#lines + 1] = "Ran out"
     end
-    if o.state == "o" then
+    if d0 and not d0.paid and not d0.refused then
+        d.buttons[1] = { "Mark as paid", function() GK.PublicPaid(o) end }
+        d.buttons[2] = { "I won't pay", function() GK.PublicRefuse(o) end }
+    elseif o.state == "o" then
         if mine then
             d.buttons[1] = { "Withdraw", function() GK.PublicWithdraw(o.id) end }
         else
@@ -153,6 +169,12 @@ function GK.PublicCard(poster, id)
         end
     end
     return d
+end
+
+--- Open the ledger on a public order's card (a claim's letter): on its row where the page has it, else pinned over it.
+function GK.OpenPublicOrder(poster, id)
+    if not Find(poster, id) then return end
+    GK.ShowInLedger({ kind = "card", key = Find(poster, id).n, make = function() return GK.PublicCard(poster, id) end })
 end
 
 --- The open public order on a target that is someone else's: what the poster's sheet adds to (Post.lua).

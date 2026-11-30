@@ -6577,5 +6577,94 @@ end, {
     { "made only when on", "        if not (GK.PublicActive and GK.PublicActive()) then return nil end", "", PO },
 })
 
+-- What we owe on a public claim (rules 4.1-4.6): kept with the order, a letter for it, and paid or refused by us alone.
+local function letters(GK)
+    local got = {}
+    GK.PublicClaimLetter = function(o, share) got[#got + 1] = { o = o, share = share } end
+    return got
+end
+
+controlled("public orders: a claim on an order we backed is what we owe its hunter, with a letter; paying takes it off", function()
+    local GK = boardOn()
+    local got = letters(GK)
+    W.hearBoard(KARI, order(GK))
+    assert(GK.PublicPledge(KARI, 1, 30000))
+    W.hearBoard(EDVARD, signed(GK, "K", 1, KARI, 1, 45))
+    local owed = GK.PublicOwed()
+    eq(#owed, 1)
+    eq(owed[1].to, EDVARD)
+    eq(owed[1].share, 30000)
+    eq(owed[1].public, true)
+    eq(#got, 1, "a letter")
+    eq(got[1].share, 30000)
+    W.hearBoard("Peer One", signed(GK, "K", 1, KARI, 1, 45))
+    eq(#got, 1, "a later claim makes no second debt")
+    assert(GK.PublicPaid(owed[1].o))
+    eq(#GK.PublicOwed(), 0, "paid: off the list")
+    eq(GK.PublicPaid(owed[1].o), false, "paid once")
+end, {
+    { "the debt", "    Owe(o, now)" .. NL .. "    -- ours: the order says so", "    -- ours: the order says so", PO },
+    { "the letter", "    if GK.PublicClaimLetter then GK.PublicClaimLetter(o, share) end", "", PO },
+    { "paid leaves", "if d and not d.paid and not d.refused then", "if d then", PO },
+})
+
+controlled("public orders: a W naming a hunter whose K we missed is a debt too", function()
+    local GK = boardOn()
+    letters(GK)
+    W.hearBoard(KARI, order(GK))
+    assert(GK.PublicPledge(KARI, 1, 20000))
+    W.hearBoard(KARI, order(GK, { rev = 2, state = "c", hunter = EDVARD }))
+    eq(#GK.PublicOwed(), 1)
+    eq(GK.PublicOwed()[1].to, EDVARD)
+end, {
+    { "the debt from a W", "            Pause(s, o.n, now)" .. NL .. "            Owe(o, now)", "            Pause(s, o.n, now)", PO },
+})
+
+controlled("public orders: as its poster we owe our reward, and paying says paid on the order", function()
+    local GK = boardOn()
+    letters(GK)
+    GK.char.foes[GANK] = { k = 0, d = 1, hits = {}, last = time(), lastDeath = time() }
+    local o = assert(GK.PublicPost({ key = GANK, rf = "Orc" }, 200000, "g"))
+    W.hearBoard(KARI, signed(GK, "K", 1, ME, o.id, 50))
+    eq(o.state, "c")
+    local owed = GK.PublicOwed()
+    eq(#owed, 1)
+    eq(owed[1].to, KARI)
+    eq(owed[1].share, 200000)
+    W.advance(10)
+    W.boardSent = {}
+    assert(GK.PublicPaid(o))
+    eq(o.state, "p", "paid by the poster")
+    W.advance(5)
+    local last = W.boardSent[#W.boardSent]
+    assert(last and last.text:find(";p;" .. KARI .. ";", 1, true), "the order says paid: " .. tostring(last and last.text))
+end, {
+    { "paid on the order", '        Close(o, "p", time())', "", PO },
+})
+
+controlled("public orders: no debt for our own kill or where we put nothing in; refusing keeps a dispute here", function()
+    local GK = boardOn()
+    letters(GK)
+    W.hearBoard(KARI, order(GK, { id = 1, name = nameOf("Orc", 1) }))
+    W.hearBoard(EDVARD, signed(GK, "K", 1, KARI, 1, 45))
+    eq(#GK.PublicOwed(), 0, "no gold of ours in it")
+    -- our own kill, made on another PC: the poster's order names us as its hunter
+    W.hearBoard(KARI, order(GK, { id = 2, name = nameOf("Orc", 2) }))
+    assert(GK.PublicPledge(KARI, 2, 10000))
+    W.hearBoard(KARI, order(GK, { id = 2, rev = 2, name = nameOf("Orc", 2), state = "c", hunter = ME }))
+    eq(#GK.PublicOwed(), 0, "our own kill: nobody to pay")
+    W.hearBoard(KARI, order(GK, { id = 3, name = nameOf("Orc", 3) }))
+    assert(GK.PublicPledge(KARI, 3, 10000))
+    W.hearBoard(EDVARD, signed(GK, "K", 1, KARI, 3, 45))
+    local owed = GK.PublicOwed()
+    eq(#owed, 1)
+    assert(GK.PublicRefuse(owed[1].o))
+    eq(#GK.PublicOwed(), 0, "not convinced: off the mailbox's card")
+    assert(owed[1].o.owed.refused, "kept as a dispute")
+end, {
+    { "our own kill", "or not o.hunter or o.hunter == Me() then return end", "or not o.hunter then return end", PO },
+    { "nothing in", "if share <= 0 or o.owed", "if o.owed", PO },
+})
+
 say(("\n%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

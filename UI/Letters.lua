@@ -27,7 +27,7 @@ local FADED = { 0.35, 0.25, 0.15 }
 local BLOOD = { 0.47, 0.06, 0.04 }
 -- The letter: the frame's own 3:2, so it isn't stretched. 540 x 360 held a note; a kill order's face, name,
 -- words and buttons need the room of the sketch the owner chose (art/mockups/letters, 2026-11-18).
-local NOTE = { kill = true, slain = true, paid = true, expired = true, news = true }
+local NOTE = { kill = true, slain = true, paid = true, expired = true, news = true, pclaim = true }
 
 -- The badge the notice scroll wears for the newest unread letter: the sealed scroll, or the bloodied
 -- letter when someone killed you.
@@ -35,6 +35,7 @@ GK.LETTER_ICON = {
     order = MEDIA .. "notice",
     complete = MEDIA .. "notice",
     paid = MEDIA .. "notice",
+    pclaim = MEDIA .. "notice",
     expired = MEDIA .. "notice",
     kill = MEDIA .. "notice",
     slain = MEDIA .. "notice_death",
@@ -238,6 +239,13 @@ end
 
 -- A bounty paid to you has no letter since 2026-11-22: "bounty paid trengs vel ikke, de får jo mail?" (the owner) -
 -- or a trade, which they see. One in the pile from before is still read as it was (FillLetter's "paid").
+
+--- A claim on a public order we put gold on (PublicOrders.lua): only those with gold on it get one (rule 1.6). Who says
+--- they got them, and what our part is if we believe it; the order's card answers.
+function GK.PublicClaimLetter(o, share)
+    Add("pclaim", { n = o.n, c = o.c, rf = o.rf, sx = o.sx, l = o.l, h = o.hunter, poster = o.poster, pid = o.id,
+        share = share })
+end
 
 function GK.ExpiredLetter(o)
     Add("expired", { n = o.n, c = o.c, r = o.r, l = o.l, guid = o.guid, reward = o.reward, o = o.key })
@@ -792,6 +800,15 @@ local function NoteContent(L)
             action = { "Put a price on them", PostOn }
         end
         return "Slain", p, closing, "seal_black", true, action
+    elseif L.kind == "pclaim" then
+        local mine = L.poster == LIB.Me()
+        p[#p + 1] = ("%s says they got %s, on %s public kill order."):format(show(L.h or "Someone"), show(L.n),
+            mine and "your" or (show(L.poster or "?") .. "'s"))
+        p[#p + 1] = ("Your part is %s, if you believe them. Pay at a mailbox, or say on the order that you won't.")
+            :format(GK.MoneyText(L.share or 0))
+        closing = nil
+        action = { "See the order", function() if GK.OpenPublicOrder then GK.OpenPublicOrder(L.poster, L.pid) end end }
+        return "A claim", p, closing, "seal_red", false, action
     elseif L.kind == "paid" then
         p[#p + 1] = ("%s paid up: %s for the head of %s. It's waiting in your mail."):format(
             show(L.by), GK.MoneyText(L.reward), show(L.n))

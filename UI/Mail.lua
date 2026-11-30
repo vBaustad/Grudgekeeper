@@ -41,6 +41,20 @@ local function Same(a, b)
     return type(a) == "string" and type(b) == "string" and GK.SameName(GK.Lower(a), GK.Lower(b))
 end
 
+--- What we owe: the guild's bounties (GK.Owed) and the public board's claims (GK.PublicOwed), each { o, share, to }.
+local function AllOwed()
+    local out = GK.Owed()
+    if GK.PublicOwed then
+        for _, e in ipairs(GK.PublicOwed()) do out[#out + 1] = e end
+    end
+    return out
+end
+
+--- One debt paid: the guild's by its share (GK.PayShare), a public one on its order (GK.PublicPaid).
+local function Pay(e)
+    if e.public then GK.PublicPaid(e.o) else GK.PayShare(e.o, e.to) end
+end
+
 --- Money we gave a player, by mail or in a trade: it pays what we owe them, oldest first. What falls
 --- short of the next whole share is kept toward it (GK.char.credit), so two trades of half pay it. Any
 --- money to someone we owe counts: a gift and a bounty look the same, and owing them, it is the bounty.
@@ -48,7 +62,7 @@ function GK.GaveMoney(to, copper)
     copper = math.floor(tonumber(copper) or 0)
     if type(to) ~= "string" or to == "" or copper <= 0 then return end
     local debts = {}
-    for _, e in ipairs(GK.Owed()) do
+    for _, e in ipairs(AllOwed()) do
         if Same(e.to, to) then debts[#debts + 1] = e end
     end
     if #debts == 0 then return end
@@ -59,7 +73,7 @@ function GK.GaveMoney(to, copper)
     while debts[i] and have >= debts[i].share do
         local e = debts[i]
         have = have - e.share
-        GK.PayShare(e.o, e.to)
+        Pay(e)
         -- Money handled for you: the one kind of news that goes in chat.
         print(("%s: bounty paid - %s to %s for %s."):format(GK.TAG, GK.MoneyText(e.share), GK.Show(key),
             GK.Show(e.o.n)))
@@ -90,7 +104,8 @@ local function Letter(entry)
     local test = GK.testMode and not o.testNamed
     local credit = GK.char.credit and GK.char.credit[entry.to] or 0
     return { to = test and "" or LIB.WhisperName(entry.to), subject = ("Bounty: %s"):format(GK.Show(o.n)),
-        body = ("Your part of the bounty on %s. Thanks for the kill!"):format(GK.Show(o.n)),
+        body = ("Your part of the %sbounty on %s. Thanks for the kill!"):format(entry.public and "public " or "",
+            GK.Show(o.n)),
         copper = test and 0 or math.max(0, entry.share - credit) }
 end
 
@@ -126,7 +141,7 @@ local function Row(i)
     b.what:SetWidth(text)
     b.what:SetJustifyH("LEFT")
     b.what:SetWordWrap(false)
-    b.paid = GK.FrameButton(b, "Paid", 54, function() if b.entry then GK.PayShare(b.entry.o, b.entry.to) end end)
+    b.paid = GK.FrameButton(b, "Paid", 54, function() if b.entry then Pay(b.entry) end end)
     b.paid:SetPoint("RIGHT", 0, 0)
     b.paid:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -183,7 +198,7 @@ end
 local function Update()
     local atMail = MailFrame and MailFrame:IsShown()      -- the game's own window: the card beside it, Fill in at work
     local open = mailOpen or atMail or preview
-    local owed = open and GK.Owed() or {}
+    local owed = open and AllOwed() or {}
     if #owed == 0 then
         if card then
             card.updating = true

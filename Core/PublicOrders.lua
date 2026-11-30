@@ -106,6 +106,22 @@ local function Kept(o)
     return o.poster == me or o.hunter == me or (o.pot and o.pot[me] ~= nil)
 end
 
+--- What a claim on this order would cost us: our reward as its poster, or our pledge as a backer.
+local function MyShare(o)
+    local me = Me()
+    if o.poster == me then return o.reward or 0 end
+    return o.pot and o.pot[me] and o.pot[me].c or 0
+end
+
+--- A claim on an order we put gold on, by someone else: what we owe them, kept with the order, and a letter for it
+--- (rule 1.6: only those with gold on it hear of a claim). Each payer decides alone whether to pay (rule 4.1).
+local function Owe(o, now)
+    local share = MyShare(o)
+    if share <= 0 or o.owed or not o.hunter or o.hunter == Me() then return end
+    o.owed = { to = o.hunter, share = share, t = now }
+    if GK.PublicClaimLetter then GK.PublicClaimLetter(o, share) end
+end
+
 --- A count for one name, by the hour and by the day (posters' new orders, hunters' claims). Kept for MAX_COUNTED names.
 local function Tally(t, who, now)
     local c = t[who]
@@ -351,6 +367,7 @@ local function OnOrder(who, f)
             -- claimed, by a K we never heard: the row says so
             o.hunter, o.claim = hunter, { h = hunter, t = now, heard = false }
             Pause(s, o.n, now)
+            Owe(o, now)
         end
         return
     end
@@ -419,6 +436,7 @@ local function OnClaim(who, f)
     Close(o, "c", now)
     o.hunter, o.claim = who, { h = who, t = now, heard = true }
     Pause(s, o.n, now)                           -- nobody posts them for a day (rule 2.7)
+    Owe(o, now)
     -- ours: the order says so, for everyone who missed the K
     if o.poster == Me() then
         o.rev = o.rev + 1
@@ -489,6 +507,42 @@ function GK.PublicOrdersOn(key)
         if o.n == key and o.state == "o" then out[#out + 1] = o end
     end
     return out
+end
+
+--- What we owe on public claims, the oldest first: { o, share, to, public = true }, for the mailbox's card (Mail.lua).
+--- Not what we paid or said we won't, and not past the time our closed orders are kept.
+function GK.PublicOwed()
+    local s, out = Store(), {}
+    if not s then return out end
+    for _, o in pairs(s.orders) do
+        local d = o.owed
+        if d and not d.paid and not d.refused then out[#out + 1] = { o = o, share = d.share, to = d.to, public = true } end
+    end
+    table.sort(out, function(a, b) return (a.o.owed.t or 0) < (b.o.owed.t or 0) end)
+    return out
+end
+
+--- We paid what we owe on it: by mail or in a trade (Mail.lua, GK.GaveMoney), or another way. As its poster the order
+--- says so, paid (state p), for everyone who heard the claim.
+function GK.PublicPaid(o)
+    if not (o and o.owed) or o.owed.paid then return false end
+    o.owed.paid, o.owed.refused = time(), nil
+    if o.poster == Me() and o.state == "c" then
+        Close(o, "p", time())
+        o.rev = o.rev + 1
+        SayOrder(o)
+    end
+    if GK.Changed then GK.Changed() end
+    return true
+end
+
+--- We won't pay: not convinced by the claim. Kept here as a dispute, never sent and never a lock on anyone (rules 4.5,
+--- 4.6); the debt leaves the mailbox's card.
+function GK.PublicRefuse(o)
+    if not (o and o.owed) or o.owed.paid then return false end
+    o.owed.refused = time()
+    if GK.Changed then GK.Changed() end
+    return true
 end
 
 --- What a pot holds: the poster's reward and every pledge, in copper.
