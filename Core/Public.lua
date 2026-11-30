@@ -176,6 +176,7 @@ local function Joined()
     state.joined, state.tries = true, 0
     HideFromChatFrames()
     Pump()
+    LIB.Fire("GK_PUBLIC_JOINED")          -- PublicOrders.lua says ours a minute later
 end
 
 local function Join()
@@ -431,6 +432,23 @@ end
 
 --- The fields of a message, each through GK.Clean at the door: no escape code or control character gets past the
 --- channel, and an empty field is nil. 32 fields at most; 96 bytes each, room for a Cyrillic first name and surname.
+--- Not heard again this session: a sender whose message no honest client makes (PublicOrders.lua: a target of our own
+--- side).
+function GK.PublicMute(who)
+    local key = GK.KeyOf(who)
+    if not key then return end
+    local s = senders[key]
+    if not s then
+        s = { m = GetTime(), mn = 0, h = GetTime(), hn = 0, last = GetTime() }
+        senders[key] = s
+        senderCount = senderCount + 1
+    end
+    if not s.muted then
+        s.muted = true
+        stats.muted = stats.muted + 1
+    end
+end
+
 local function Split(text)
     local out, n, start = {}, 0, 1
     while n < 32 do

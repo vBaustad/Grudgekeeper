@@ -33,6 +33,7 @@ Core\Guild.lua
 Core\Notes.lua
 Core\Import.lua
 Core\Public.lua
+Core\PublicOrders.lua
 UI\Letters.lua
 UI\Notice.lua
 Effects\Effects.lua

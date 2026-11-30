@@ -140,6 +140,7 @@ function GK.RecordKill(v)
     GK.AddLog({ k = "K", t = now, n = v.key, c = v.c, r = v.r, l = v.l, z = zone, p = points,
         o = orders[1] and orders[1].key or nil, rv = revenge or nil, av = avenged })
     for _, o in ipairs(orders) do GK.Fulfil(o, zone) end
+    if GK.PublicKilled then GK.PublicKilled(v) end      -- a claim on the public board's orders on them (#20)
     GK.SendKill(v, zone, points, avenged, f.k, c.spree, revenge, f.d or 0)
     -- What the kill made of it, for whatever shows it (GK_SPREE, GK_TORMENTOR). Only after the send: the
     -- guild hears the kill first.

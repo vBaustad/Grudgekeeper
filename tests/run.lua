@@ -5899,12 +5899,12 @@ end)
 -- The public board's channel (Core/Public.lua, #19)
 -- ---------------------------------------------------------------------------
 -- Each case comes with controls: the same case with one rule of Public.lua cut out must fail, or it is not looking at
--- that rule. { what the control cuts, the rule as it stands in the file, what it becomes }.
+-- that rule. { what the control cuts, the rule as it stands in the file, what it becomes, the file if not Public.lua }.
 local function controlled(name, fn, controls)
     test(name, fn)
     for _, c in ipairs(controls or {}) do
         test(name .. " [control: " .. c[1] .. "]", function()
-            W.mutate = { file = "Core/Public.lua", rule = c[2], with = c[3] }
+            W.mutate = { file = c[4] or "Core/Public.lua", rule = c[2], with = c[3] }
             local ok, err = pcall(fn)
             W.mutate = nil
             if ok then error("with the rule cut out the case still passes: " .. c[2], 0) end
@@ -6249,6 +6249,333 @@ test("public: the test panel's mode keeps the board out", function()
     eq(#W.joins, 0)
     GK.testMode = nil
 end)
+
+-- ---------------------------------------------------------------------------
+-- The public board's orders (Core/PublicOrders.lua, #20)
+-- ---------------------------------------------------------------------------
+local PO = "Core/PublicOrders.lua"
+
+--- A W as a peer's client makes it, an open order on Gank Master unless t says otherwise.
+local function order(GK, t)
+    local o = { id = 1, rev = 1, name = GANK, c = "ROGUE", rf = "Orc", sx = 2, l = 40, reward = 200000,
+        expires = time() + 47 * 3600, state = "o", hunter = "", why = "g", side = "A", ml = 50 }
+    for k, v in pairs(t or {}) do o[k] = v end
+    return signed(GK, "W", 1, o.id, o.rev, o.name, o.c, o.rf, o.sx, o.l, o.reward, o.expires, o.state, o.hunter, o.why,
+        o.side, o.ml)
+end
+
+local function held(GK, poster, id)
+    for _, o in ipairs(GK.PublicOrders()) do
+        if o.poster == poster and o.id == id then return o end
+    end
+    return nil
+end
+
+--- Names a character could have, with no digit: Orc Ab, Orc Ac, ...
+local function nameOf(prefix, i)
+    return prefix .. " " .. string.char(65 + math.floor(i / 26), 97 + i % 26)
+end
+
+controlled("public orders: a peer's order is kept, and pledges make its pot; 0 takes one back", function()
+    local GK = boardOn()
+    W.hearBoard(KARI, order(GK))
+    local o = held(GK, KARI, 1)
+    assert(o, "kept")
+    eq(o.n, GANK)
+    eq(o.reward, 200000)
+    eq(o.why, "g")
+    W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, 1, 50000, 40))
+    eq(GK.PublicPot(o), 250000)
+    W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, 1, 0, 40))
+    eq(o.pot[EDVARD], nil, "taken back")
+    eq(GK.PublicPot(o), 200000)
+end, {
+    { "taking back", "    if copper == 0 then", "    if false then", PO },
+})
+
+controlled("public orders: the poster's word goes, but never backwards, never older, never about someone else", function()
+    local GK = boardOn()
+    W.hearBoard(KARI, order(GK))
+    W.hearBoard(KARI, order(GK, { rev = 2, reward = 300000 }))
+    local o = held(GK, KARI, 1)
+    eq(o.reward, 300000, "a newer rev")
+    W.hearBoard(KARI, order(GK, { rev = 2, reward = 100000 }))
+    eq(o.reward, 300000, "the same rev is old news")
+    W.hearBoard(KARI, order(GK, { rev = 3, name = "Other Orc" }))
+    eq(o.n, GANK, "an order is about one player for good")
+    eq(o.rev, 2)
+    W.hearBoard(KARI, order(GK, { rev = 4, state = "x" }))
+    eq(o.state, "x", "withdrawn")
+    W.hearBoard(KARI, order(GK, { rev = 5, state = "o" }))
+    eq(o.state, "x", "never open again")
+end, {
+    { "newer only", "if rev <= o.rev or RANK", "if RANK", PO },
+    { "forward only", "RANK[state] < RANK[o.state] or ", "", PO },
+    { "the same target", "        if target ~= o.n then return end", "", PO },
+})
+
+controlled("public orders: never on you, the poster, a guildie, a friend or our side - and that poster muted", function()
+    local GK = boardOn()
+    W.LIB.roster["Edvard Guild-Realm"] = { rankIndex = 5 }
+    GK.IsFriend = function(key) return key == NICE end
+    W.hearBoard(KARI, order(GK, { id = 1, name = ME }))
+    W.hearBoard(KARI, order(GK, { id = 2, name = KARI }))
+    W.hearBoard(KARI, order(GK, { id = 3, name = "Edvard Guild" }))
+    W.hearBoard(KARI, order(GK, { id = 4, name = NICE }))
+    eq(#GK.PublicOrders(), 0, "none kept")
+    eq(GK.PublicStatus().stats.muted, 0, "nobody muted for these")
+    W.hearBoard(EDVARD, order(GK, { id = 5, name = "Hugh Human", rf = "Human" }))
+    eq(#GK.PublicOrders(), 0, "one of our side")
+    W.hearBoard(EDVARD, order(GK, { id = 6 }))
+    eq(#GK.PublicOrders(), 0, "and Edvard is not heard again")
+    eq(GK.PublicStatus().stats.muted, 1)
+end, {
+    { "you", '    if key == Me() then return "you" end', "", PO },
+    { "the poster", '    if key == poster then return "the poster" end', "", PO },
+    { "a guildie", '    if LIB.KnownGuildie(key) then return "a guildie" end', "", PO },
+    { "a friend", '    if GK.IsFriend and GK.IsFriend(key) then return "a friend" end', "", PO },
+    { "our side", "if GK.EnemyRace(rf) == false or", "if false and", PO },
+    { "the mute", 'if no == "our side" and GK.PublicMute then GK.PublicMute(who) end', "", PO },
+})
+
+controlled("public orders: 3 open per poster, and 3 posters per target", function()
+    local GK = boardOn()
+    for i = 1, 4 do W.hearBoard(KARI, order(GK, { id = i, name = nameOf("Orc", i) })) end
+    eq(#GK.PublicOrders(), 3, "Kari's fourth is not taken")
+    for i, who in ipairs({ EDVARD, "Peer One", "Peer Two", "Peer Three" }) do
+        W.hearBoard(who, order(GK, { id = 10 + i, name = "Hunted Orc" }))
+    end
+    eq(#GK.PublicOrdersOn("Hunted Orc"), 3, "a fourth poster backs one of the three instead")
+end, {
+    { "per poster", "    if OpenOf(s, who) >= MAX_OPEN_PER_POSTER then return end", "", PO },
+    { "per target", "    if PostersOn(s, target, who) >= MAX_POSTERS_PER_TARGET then return end", "", PO },
+})
+
+controlled("public orders: 5 new a day per poster, withdrawn or not", function()
+    local GK = boardOn()
+    for i = 1, 3 do W.hearBoard(KARI, order(GK, { id = i, name = nameOf("Orc", i) })) end
+    for i = 1, 3 do W.hearBoard(KARI, order(GK, { id = i, rev = 2, name = nameOf("Orc", i), state = "x" })) end
+    for i = 4, 6 do W.hearBoard(KARI, order(GK, { id = i, name = nameOf("Orc", i) })) end
+    eq(#GK.PublicOrdersOn(nameOf("Orc", 4)), 1)
+    eq(#GK.PublicOrdersOn(nameOf("Orc", 5)), 1)
+    eq(#GK.PublicOrdersOn(nameOf("Orc", 6)), 0, "the sixth today")
+    W.advance(GK.DAY + 60)
+    W.hearBoard(KARI, order(GK, { id = 7, name = nameOf("Orc", 7), expires = time() + 3600 }))
+    eq(#GK.PublicOrdersOn(nameOf("Orc", 7)), 1, "a new day")
+end, {
+    { "a day's five", "    if c.dn >= MAX_NEW_PER_DAY then return end", "", PO },
+})
+
+controlled("public orders: 20 new posters an hour, and 60 open orders on the board", function()
+    local GK = boardOn()
+    for i = 1, 21 do W.hearBoard(nameOf("Peer", i), order(GK, { id = 1, name = nameOf("Orc", i) })) end
+    eq(#GK.PublicOrders(), 20, "the 21st new poster this hour waits")
+    -- the twenty fill the board with two more each
+    for i = 1, 20 do
+        for j = 2, 3 do W.hearBoard(nameOf("Peer", i), order(GK, { id = j, name = nameOf("Orc", 100 + i * 3 + j) })) end
+    end
+    eq(#GK.PublicOrders(), 60)
+    W.advance(3601)
+    W.hearBoard(nameOf("Peer", 21), order(GK, { id = 1, name = nameOf("Orc", 21), expires = time() + 3600 }))
+    eq(#GK.PublicOrders(), 60, "a full board takes no new one")
+end, {
+    { "new posters", "        if newPosters.n >= NEW_POSTERS_PER_HOUR then return end", "", PO },
+    { "a full board", "    if OpenCount(s) >= MAX_OPEN then return end", "", PO },
+})
+
+controlled("public orders: the first claim closes the order and pauses the target a day; the poster's own claims nothing", function()
+    local GK = boardOn()
+    W.hearBoard(KARI, order(GK))
+    W.hearBoard(KARI, signed(GK, "K", 1, KARI, 1, 50))
+    eq(held(GK, KARI, 1).state, "o", "the poster's own claim")
+    W.hearBoard(EDVARD, signed(GK, "K", 1, KARI, 1, 45))
+    local o = held(GK, KARI, 1)
+    eq(o.state, "c")
+    eq(o.hunter, EDVARD)
+    eq(o.claim.heard, true)
+    W.hearBoard("Peer One", signed(GK, "K", 1, KARI, 1, 45))
+    eq(o.hunter, EDVARD, "a later claim finds it closed")
+    W.hearBoard("Peer Two", order(GK, { id = 9 }))
+    eq(#GK.PublicOrdersOn(GANK), 0, "nobody posts them for a day")
+    W.advance(GK.DAY + 60)
+    W.hearBoard("Peer Two", order(GK, { id = 9, expires = time() + 3600 }))
+    eq(#GK.PublicOrdersOn(GANK), 1, "after it, they can")
+end, {
+    { "the poster", "    if who == o.poster then return end           -- a poster does not claim their own order", "", PO },
+    { "the pause", "    Pause(s, o.n, now)                           -- nobody posts them for a day (rule 2.7)", "", PO },
+    { "paused targets", "    if Paused(s, target, now) then return end", "", PO },
+})
+
+controlled("public orders: a hunter's claims count 3 an hour", function()
+    local GK = boardOn()
+    for i = 1, 4 do W.hearBoard(nameOf("Peer", i), order(GK, { id = 1, name = nameOf("Orc", i) })) end
+    for i = 1, 4 do W.hearBoard(EDVARD, signed(GK, "K", 1, nameOf("Peer", i), 1, 45)) end
+    local claimed = 0
+    for _, o in ipairs(GK.PublicOrders()) do
+        if o.state == "c" then claimed = claimed + 1 end
+    end
+    eq(claimed, 3)
+end, {
+    { "a hunter's", "if c.hn >= CLAIMS_PER_HOUR or c.dn >= CLAIMS_PER_DAY then return end   -- a hunter's, as heard",
+        "if false then return end", PO },
+})
+
+controlled("public orders: a K we never heard, named by the poster's W, shows as such", function()
+    local GK = boardOn()
+    W.hearBoard(KARI, order(GK))
+    W.hearBoard(KARI, order(GK, { rev = 2, state = "c", hunter = EDVARD }))
+    local o = held(GK, KARI, 1)
+    eq(o.state, "c")
+    eq(o.hunter, EDVARD)
+    eq(o.claim.heard, false)
+end, {
+    { "who claimed", "            o.hunter, o.claim = hunter, { h = hunter, t = now, heard = false }", "", PO },
+})
+
+controlled("public orders: a pledge is at most 10g, from at most 10 backers, never the poster's, only while open", function()
+    local GK = boardOn()
+    W.hearBoard(KARI, order(GK))
+    local o = held(GK, KARI, 1)
+    W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, 1, 100001, 40))
+    eq(o.pot[EDVARD], nil, "over 10g")
+    W.hearBoard(KARI, signed(GK, "G", 1, KARI, 1, 5000, 40))
+    eq(o.pot[KARI], nil, "the poster's own")
+    for i = 1, 11 do W.hearBoard(nameOf("Peer", i), signed(GK, "G", 1, KARI, 1, 1000, 40)) end
+    local n = 0
+    for _ in pairs(o.pot) do n = n + 1 end
+    eq(n, 10, "ten backers")
+    W.hearBoard(EDVARD, signed(GK, "K", 1, KARI, 1, 45))
+    W.hearBoard(nameOf("Peer", 1), signed(GK, "G", 1, KARI, 1, 9000, 40))
+    eq(o.pot[nameOf("Peer", 1)].c, 1000, "after the claim, nothing changes")
+end, {
+    { "ten backers", "    if not o.pot[who] and Count(o.pot) >= MAX_BACKERS then return end", "", PO },
+    { "the poster's own", "    if who == o.poster then return end           -- the poster's own gold is the reward", "", PO },
+})
+
+controlled("public orders: a W from the other side turns the board off", function()
+    local GK = boardOn()
+    W.hearBoard(KARI, order(GK, { side = "H" }))
+    eq(GK.PublicStatus().off, "OTHER_SIDE")
+    eq(#GK.PublicOrders(), 0)
+end, {
+    { "the other side", "        GK.PublicOtherSide(who)", "", PO },
+})
+
+controlled("public orders: a target's name must look like a character's; letters past ASCII are letters", function()
+    local GK = boardOn()
+    for i, bad in ipairs({ "Gank-Master", "Pwn 1337", "a", "Three Word Name", "Orc_Name" }) do
+        W.hearBoard(KARI, order(GK, { id = i, name = bad }))
+    end
+    eq(#GK.PublicOrders(), 0, "none of those")
+    local IVAN = string.char(208, 152, 208, 178, 208, 176, 208, 189) .. " " .. string.char(208, 159, 208, 181)
+    W.hearBoard(KARI, order(GK, { id = 7, name = POLSE }))
+    W.hearBoard(KARI, order(GK, { id = 8, name = IVAN }))
+    eq(#GK.PublicOrders(), 2)
+end, {
+    { "the name", "or #s > 48 or s:find(NAME_BAD) then return false end", "then return false end", PO },
+})
+
+controlled("public orders: ours - only on one who killed us or the guild lately, said on the channel, withdrawn", function()
+    local GK = boardOn()
+    local t = { key = GANK, c = "ROGUE", rf = "Orc", sx = 2, l = 40 }
+    local ok, why = GK.PublicCanPost(t)
+    eq(ok, false)
+    eq(why, "Only someone who killed you or your guild in the last 7 days.")
+    GK.char.foes[GANK] = { k = 0, d = 1, hits = {}, last = time(), lastDeath = time() - 3600 }
+    assert(GK.PublicCanPost(t), "killed us an hour ago")
+    local o = assert(GK.PublicPost(t, 200000, "c"))
+    W.advance(3)
+    local sent = W.boardSent[#W.boardSent].text
+    eq(sent, msg("W", 1, o.id, 1, GANK, "ROGUE", "Orc", 2, 40, 200000, o.expires, "o", "", "c", "A", 60) .. ";"
+        .. GK.PublicSum(msg("W", 1, o.id, 1, GANK, "ROGUE", "Orc", 2, 40, 200000, o.expires, "o", "", "c", "A", 60)))
+    eq(o.expires, time() - 3 + 48 * 3600, "48 hours")
+    eq(select(2, GK.PublicCanPost(t)), "You have one on them already.")
+    eq(GK.PublicPost({ key = "Other Orc" }, 600000, "c"), nil, "over 50g, or not a grudge")
+    assert(GK.PublicWithdraw(o.id))
+    W.advance(3)
+    assert(W.boardSent[#W.boardSent].text:find(";2;" .. GANK, 1, true), "rev 2")
+    eq(o.state, "x")
+    -- a guildie's death to them counts too
+    GK.char.foes[GANK] = nil
+    table.insert(GK.Store().feed, 1, { t = time() - 60, who = EDVARD, kind = "D", n = "Guild Killer", c = "MAGE", l = 50 })
+    assert(GK.PublicCanPost({ key = "Guild Killer", rf = "Troll" }), "killed a guildie a minute ago")
+end, {
+    { "a grudge", "    if f and (f.lastDeath or 0) >= now - GRUDGE_FOR then return true end", "", PO },
+    { "the guild's", 'if type(e) == "table" and e.kind == "D" and e.n == key', "if false and e.n == key", PO },
+})
+
+controlled("public orders: our killing blow claims every open order on them but our own, 3 an hour", function()
+    local GK = boardOn()
+    for i = 1, 4 do W.hearBoard(nameOf("Peer", i), order(GK, { id = 1, name = nameOf("Orc", i) })) end
+    W.advance(10)
+    W.boardSent = {}
+    for i = 1, 4 do GK.PublicKilled({ key = nameOf("Orc", i) }) end
+    W.advance(30)
+    local ks = 0
+    for _, m in ipairs(W.boardSent) do
+        if m.text:sub(1, 2) == "K;" then ks = ks + 1 end
+    end
+    eq(ks, 3, "three claims this hour")
+    eq(held(GK, nameOf("Peer", 1), 1).hunter, ME)
+    eq(W.boardSent[1].text, msg("K", 1, nameOf("Peer", 1), 1, 60) .. ";" .. GK.PublicSum(msg("K", 1, nameOf("Peer", 1), 1, 60)))
+end, {
+    { "a claim", 'if o.n == v.key and o.state == "o" and o.poster ~= me then', "if false then", PO },
+    { "our own three", "if c.hn >= CLAIMS_PER_HOUR or c.dn >= CLAIMS_PER_DAY then return end   -- our own",
+        "if false then return end", PO },
+})
+
+controlled("public orders: ours said again every quarter of an hour, and a minute after joining", function()
+    local GK = boardOn()
+    GK.char.foes[GANK] = { k = 0, d = 1, hits = {}, last = time(), lastDeath = time() }
+    local o = assert(GK.PublicPost({ key = GANK, rf = "Orc" }, 10000, "k"))
+    W.hearBoard(KARI, order(GK, { name = "Other Orc" }))
+    assert(GK.PublicPledge(KARI, 1, 20000))
+    W.advance(70)                -- past the first join's minute
+    -- out and in again: a minute later, ours again
+    GK.SetPublicBoard(false)
+    GK.SetPublicBoard(true)
+    W.boardSent = {}
+    W.advance(59)
+    eq(#W.boardSent, 0, "not before the minute")
+    W.advance(5)
+    local kinds = {}
+    for _, m in ipairs(W.boardSent) do kinds[m.text:sub(1, 1)] = (kinds[m.text:sub(1, 1)] or 0) + 1 end
+    eq(kinds.W, 1, "our order")
+    eq(kinds.G, 1, "and our pledge")
+    -- and on the quarter hour, without asking
+    W.boardSent = {}
+    W.advance(30 * 60)
+    assert(#W.boardSent >= 2, "said again")
+    eq(o.state, "o")
+end, {
+    { "after joining", 'LIB.Listen("GK_PUBLIC_JOINED", function()', 'LIB.Listen("GK_NOTHING", function()', PO },
+    { "the quarter hour", "    C_Timer.NewTicker(SAY_AGAIN - SAY_JITTER, Again)", "", PO },
+})
+
+controlled("public orders: an open order past its time closes, ours said so, and closed ones go after a week", function()
+    local GK = boardOn()
+    W.hearBoard(KARI, order(GK, { expires = time() + 100 }))
+    W.advance(200)
+    GK.PublicSweep()
+    eq(held(GK, KARI, 1).state, "e")
+    W.advance(8 * GK.DAY)
+    GK.PublicSweep()
+    eq(held(GK, KARI, 1), nil, "gone after a week")
+end, {
+    { "expiry", '        if o.state == "o" and (o.expires or 0) <= now then', "        if false then", PO },
+    { "a week", "                s.orders[key] = nil", "", PO },
+})
+
+controlled("public orders: a player who never turns the board on keeps nothing of it", function()
+    local GK = boot()
+    W.advance(3600)
+    GK.PublicSweep()
+    eq(GK.db.publicOrders, nil, "no saved table")
+    eq(#GK.PublicOrders(), 0)
+    eq(GK.PublicCanPost({ key = GANK }), false)
+end, {
+    { "made only when on", "        if not (GK.PublicActive and GK.PublicActive()) then return nil end", "", PO },
+})
 
 say(("\n%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

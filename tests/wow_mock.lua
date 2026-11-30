@@ -149,7 +149,19 @@ function M.boot(opts)
     end
     env.C_Timer = {
         After = function(d, fn) table.insert(M.timers, { at = M.clock + d, fn = fn }) end,
+        NewTicker = function(d, fn)
+            local h = { cancelled = false }
+            function h.Cancel(self) self.cancelled = true end
+            local function Tick()
+                if h.cancelled then return end
+                fn()
+                table.insert(M.timers, { at = M.clock + d, fn = Tick })
+            end
+            table.insert(M.timers, { at = M.clock + d, fn = Tick })
+            return h
+        end,
     }
+    env.UnitLevel = function(unit) return unit == "player" and (opts.level or 60) or nil end
     -- The board's channel (Public.lua). M.channels: the channels we are in, by name, and their numbers. M.joinAnswer
     -- (name): false and a join does nothing, as a locked channel or no room; any other answer joins. M.sendAnswer(text):
     -- what SendAddonMessage answers (nil: Success, 0). M.boardSent collects what went out, M.joins what was asked.
@@ -204,7 +216,8 @@ function M.boot(opts)
     M.rankFlags = nil
 
     local GK = {}
-    for _, file in ipairs({ "Core/Core.lua", "Core/Alts.lua", "Core/Notes.lua", "Core/Import.lua", "Core/Public.lua" }) do
+    for _, file in ipairs({ "Core/Core.lua", "Core/Alts.lua", "Core/Notes.lua", "Core/Import.lua", "Core/Public.lua",
+            "Core/PublicOrders.lua" }) do
         local chunk
         if M.mutate and M.mutate.file == file then
             local f = assert(io.open(M.dir .. file, "rb"))
