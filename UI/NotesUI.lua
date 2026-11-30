@@ -303,7 +303,7 @@ end
 -- ---------------------------------------------------------------------------
 -- The three list pages
 -- ---------------------------------------------------------------------------
--- A page each, because the list is the tab: Shame and Kudos are the friendly ones, over the right page
+-- Shame and Kudos are the friendly ones, one tab since 2026-11-30 (Karma, below), over the right page
 -- (side = "right") - a blacklist and praise, two lists, not one ("vil ikke slå sammen shame og kudos for
 -- shame er blacklist og kudos er ros til spillere vi møter", the owner, 2026-11-16).
 local PAGE_WORD = { watch = "Shame", kudos = "Kudos" }
@@ -386,29 +386,41 @@ function GK.GuildCard(guild)
     return d
 end
 
--- The friendly lists have pages of their own, at the right.
-for _, list in ipairs({ "watch", "kudos" }) do
-    GK.AddLedgerPage({
-        name = PAGE_WORD[list], list = list, sortable = true, side = "right", add = { text = ADD[list], kind = list },
-        max = GK.LIST_MAX,                  -- the latest 25 (Window.lua): "ikke evig pages" (the owner, 2026-11-10)
-        -- its tab folded, down the frame's side (Window.lua): a rogue in the shadows for the ninja looters,
-        -- a gift for a good player
-        icon = "Interface\\Icons\\" .. (list == "watch" and "Ability_Stealth" or "INV_Misc_Gift_02"),
-        items = function() return GK.NotesItems(list) end,
-        headings = { { "Player", 48, nil, "name", "name, A to Z" }, { "Votes", COL_RIGHT, "RIGHT", "votes", "votes" } },
-        -- how many are on it, all of them, and how many of those the page lists when not all
-        sub = function(items, all)
-            all = all or #items
-            local text = ("%s on %s"):format(Plural(all, "player"), PAGE_WORD[list])
-            return all > #items and ("%s - the latest %d here"):format(text, #items) or text
-        end,
-    })
-end
+-- Karma, one tab for the two lists (#17, choice 7): "Kudos is good karma, Shame is bad karma" - the tab is called
+-- Karma (the owner, 2026-11-29). The lists stay two, as the page's views at its top, as Kill orders has its own.
+local karmaView = "watch"
 
---- Open the ledger at the page of a list: "watch" or "kudos"; anything else at the first page.
+GK.AddLedgerPage({
+    name = "Karma", sortable = true, side = "right",
+    views = { "watch", "kudos" },                    -- a card opened from outside finds its row in either
+    setView = function(view) if PAGE_WORD[view] then karmaView = view end end,
+    getView = function() return karmaView end,
+    links = function()
+        return { { text = "Shame", on = karmaView == "watch", click = function() karmaView = "watch" end },
+                 { text = "Kudos", on = karmaView == "kudos", click = function() karmaView = "kudos" end } }
+    end,
+    add = function() return { text = ADD[karmaView], kind = karmaView } end,
+    max = GK.LIST_MAX,                  -- the latest 25 (Window.lua): "ikke evig pages" (the owner, 2026-11-10)
+    -- its tab folded, down the frame's side (Window.lua): a seal of judgement, over both lists
+    icon = "Interface\\Icons\\" .. "Spell_Holy_SealOfWisdom",
+    items = function() return GK.NotesItems(karmaView) end,
+    headings = { { "Player", 48, nil, "name", "name, A to Z" }, { "Votes", COL_RIGHT, "RIGHT", "votes", "votes" } },
+    -- how many are on the view's list, at the right end of the views' row (a page with views has no line under its
+    -- title, Window.lua), and that the page lists the latest of them when not all
+    linksTail = function()
+        local all = #GK.PeopleOn(karmaView)
+        if GK.LIST_MAX and all > GK.LIST_MAX then return ("the latest %d of %d"):format(GK.LIST_MAX, all) end
+        return Plural(all, "player")
+    end,
+})
+
+--- Open the ledger at Karma, on a list's view: "watch" or "kudos"; anything else at the first page.
 function GK.OpenNotes(list)
     for i, def in ipairs(GK.LedgerPages) do
-        if def.list == list then return GK.OpenWindow(i) end
+        if def.name == "Karma" and PAGE_WORD[list] then
+            karmaView = list
+            return GK.OpenWindow(i)
+        end
     end
     GK.OpenWindow(1)
 end
@@ -1144,7 +1156,7 @@ local function PrintHelp()
     print("  /grudge shame <first> <surname> [text]  - put a player on your Shame list")
     print("  /grudge kudos <first> <surname> [text]  - put a player on your Kudos list")
     print("  /grudge move <first> <surname> shame|kudos|none  - move your mark on a player")
-    print("  /grudge notes  - open the Shame page (/grudge kudos opens Kudos)")
+    print("  /grudge notes  - open Karma on Shame (/grudge kudos on Kudos)")
     print("  /grudge import  - take over Guild Grudge's notes (import force: again)")
 end
 

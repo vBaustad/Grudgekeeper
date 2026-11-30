@@ -1517,24 +1517,41 @@ test("the plate's medals: a player on both lists gets only the Shame notes' tags
     eq(table.concat(e.tags, ","), "Ninja looter")
 end)
 
--- Marked had no page from 2026-11-07, and went altogether on 2026-11-22.
-test("the list pages: Shame and Kudos on the right, none with links; Marked has none", function()
+-- Marked had no page from 2026-11-07, and went altogether on 2026-11-22. Shame and Kudos are one tab since 2026-11-30,
+-- Karma, with the two lists as its views (#17, the owner: "Kudos is good karma, Shame is bad karma").
+test("the Karma page: Shame and Kudos as two views of one tab, on the right; Marked has none", function()
     local GK = bootUI()
-    eq(#GK.LedgerPages, 8)
-    local want = { { "Shame", "right", 7 }, { "Kudos", "right", 8 } }
+    eq(#GK.LedgerPages, 7)
     local order = {}
     for i, page in ipairs(GK.LedgerPages) do order[i] = page.name end
-    eq(table.concat(order, "|"), "Kill orders|Leaderboard|Death Note|Grudges|News|You|Shame|Kudos")
-    for _, w in ipairs(want) do
-        local page = GK.LedgerPages[w[3]]
-        eq(page.name, w[1])
-        eq(page.side, w[2])
-        eq(page.sortable, true)
-        eq(page.links, nil, "the list is the tab")
-        eq(#page.headings, 2)
-    end
+    eq(table.concat(order, "|"), "Kill orders|Leaderboard|Death Note|Grudges|News|You|Karma")
+    local page = GK.LedgerPages[7]
+    eq(page.side, "right")
+    eq(page.sortable, true)
+    eq(#page.headings, 2)
+    eq(page.headings[1][1], "Player")
     for i = 1, 6 do eq(GK.LedgerPages[i].side, nil) end
-    eq(GK.LedgerPages[7].headings[1][1], "Player")
+    -- the views: Shame first, each its own list, button and line
+    local links = page.links()
+    eq(links[1].text .. "|" .. links[2].text, "Shame|Kudos")
+    eq(links[1].on, true, "Shame first")
+    eq(page.add().text, "Put someone on Shame")
+    eq(page.add().kind, "watch")
+    GK.AddNote(GANK, nil, "Ninja looter", "watch")
+    GK.AddNote(NICE, nil, "Helpful", "kudos")
+    eq(#page.items(), 1)
+    eq(page.items()[1].name, GK.Show(GANK))
+    eq(page.linksTail(), "1 player", "how many on Shame")
+    links[2].click()
+    eq(page.getView(), "kudos")
+    eq(page.links()[2].on, true)
+    eq(page.add().text, "Give someone kudos")
+    eq(page.add().kind, "kudos")
+    eq(page.items()[1].name, GK.Show(NICE))
+    eq(page.linksTail(), "1 player", "how many on Kudos")
+    eq(table.concat(page.views, ","), "watch,kudos", "a card from outside looks in both")
+    page.setView("nonsense")
+    eq(page.getView(), "kudos", "no view of its own")
     eq(GK.db.notesList, nil, "the list is not a setting any more")
 end)
 
@@ -1543,10 +1560,12 @@ test("GK.OpenNotes opens the page of the list", function()
     local W2 = require("wow_mock")
     GK.OpenNotes("kos")
     eq(W2.opened, 1, "Marked went on 2026-11-22: the kill orders page, as for any unknown list")
+    GK.OpenNotes("kudos")
+    eq(W2.opened, 7, "Karma")
+    eq(GK.LedgerPages[7].getView(), "kudos", "...on the Kudos view")
     GK.OpenNotes("watch")
     eq(W2.opened, 7)
-    GK.OpenNotes("kudos")
-    eq(W2.opened, 8)
+    eq(GK.LedgerPages[7].getView(), "watch", "...and on Shame")
     GK.OpenNotes("names")
     eq(W2.opened, 1, "the nice names' page is gone: the kill orders page, as for any unknown list")
     GK.OpenNotes("somewhere")
@@ -1601,7 +1620,7 @@ test("the page's rows: newest first, with tags, the newest note, the score and m
     local rows = GK.NotesItems("watch")
     eq(#rows, 2)
     eq(rows[1].name, "Older Foe", "the newest news first")
-    eq(GK.LedgerPages[7].sub(rows), "2 players on Shame")
+    eq(GK.LedgerPages[7].linksTail(), "2 players", "Karma on Shame: how many")
     eq(#GK.LedgerPages[7].items(), 2)
 end)
 
@@ -1926,13 +1945,13 @@ test("/grudge: our subcommands act, everything else is Core's, and the help grow
     eq(GK.MyMark(NICE), nil)
     W.units.target = nil
     slash("notes")
-    eq(W2.opened, 7, "the Shame page: Marked, which it opened, went on 2026-11-22")
-    slash("watch")
-    eq(W2.opened, 7)
+    eq(W2.opened, 7, "Karma on Shame: Marked, which it opened, went on 2026-11-22")
+    eq(GK.LedgerPages[7].getView(), "watch")
     slash("kudos")
-    eq(W2.opened, 8)
+    eq(W2.opened, 7)
+    eq(GK.LedgerPages[7].getView(), "kudos")
     slash("watch Nina Nice")
-    eq(W2.opened, 8, "with a name, watch adds")
+    eq(GK.LedgerPages[7].getView(), "kudos", "with a name, watch adds: the page stays as it was")
     eq(GK.MyMark(NICE), "watch")
     slash("note")
     assert(W.printed[#W.printed]:find("Usage: /grudge note"), W.printed[#W.printed])

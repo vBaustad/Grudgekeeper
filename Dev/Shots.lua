@@ -399,7 +399,13 @@ end
 
 local function Ledger(page, row, folded, weekly, view)
     return function()
-        if view then GK.OpenLedgerView(page, view) end
+        if view then
+            GK.OpenLedgerView(page, view)
+            -- a page that keeps its views itself (Karma, NotesUI.lua) is told by its own setView
+            for _, def in ipairs(GK.LedgerPages) do
+                if def.name == page and def.setView then def.setView(view) end
+            end
+        end
         GK.ShowLedgerPage(page, row and ("%s:%s"):format(row[1], cast[row[2]]) or nil, folded, weekly)
         return GK.LedgerFrames()
     end
@@ -415,8 +421,8 @@ local SHOTS = {
     { "killed-us", "Killed us", Ledger("Grudges", { "w", "wanted" }, false, nil, "killed") },
     { "versus", "Versus", Ledger("Grudges", nil, false, nil, "guild") },
     { "news", "News", Ledger("News", nil, false) },
-    { "shame", "Shame", Ledger("Shame", { "p", "shame" }, false) },
-    { "kudos", "Kudos", Ledger("Kudos", { "p", "kudos" }, false) },
+    { "shame", "Shame", Ledger("Karma", { "p", "shame" }, false, nil, "watch") },
+    { "kudos", "Kudos", Ledger("Karma", { "p", "kudos" }, false, nil, "kudos") },
     { "folded", "Folded ledger", Ledger("Kill orders", { "o", "bounty" }, true) },
     { "order-letter", "Kill order letter", function()
         GK.ShowLetter(cast.orderLetter)

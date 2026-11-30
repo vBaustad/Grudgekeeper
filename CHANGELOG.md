@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Shame and Kudos are one tab: Karma.** The two lists stay apart: Shame and Kudos are the two views at the top of the page, each with its own button and players, and a card opened from elsewhere finds its row in either. The ledger has one tab fewer. `/grudge notes` opens Karma on Shame and `/grudge kudos` on Kudos.
 - **No more false rampage orders after login.** Deaths a guildie passed on when you logged in counted as if they had just happened, so your next death to the same enemy could post an automatic kill order for "Killed X, Y and Z in two hours" that never happened. They now count at the time they happened, and a guildie's total against an enemy is no longer counted as a new death at all. Where a guildie's death to them was heard, Killed us shows when it happened. Reported by SnoopDoggyBag.
 - **Your pet's damage counts.** An enemy player only your pet had hurt could give you nothing when they died, not even an assist, and the same once the pet had died before the fight was over. Now it should count as an assist. A pet's row in the game's damage meter has not been seen in a real fight yet, so tell us on CurseForge if it doesn't. Reported on CurseForge.
 - **The bubble's click is no longer lost.** The bubble over the letter that says a kill order target is near went away the moment you pressed the mouse button, and the game targets when you let go. It now stays until you let go.

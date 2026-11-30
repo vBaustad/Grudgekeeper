@@ -3639,7 +3639,7 @@ end
 -- goes first of all, GK.ShowInLedger); a guildie or you on the You page (yours) and the leaderboard; a note's
 -- card on the lists it is from.
 local HOMES = { poster = { "Death Note", "Grudges" }, record = { "You", "Leaderboard" },
-    card = { "Shame", "Kudos" } }
+    card = { "Karma" } }                 -- both its views (RowAtHome)
 
 --- Is this row about whom the spec is: the same kind of card, on the same player (GK.SameName: another
 --- realm spelling, a surname one side left off). A card made by a function says whose it is with key.
