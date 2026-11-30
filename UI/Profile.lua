@@ -920,6 +920,8 @@ local function OnFriendlyMenu(_, root, ctx)
     if not (GK.db and GK.char and GK.MenuLine("menuProfile")) then return end
     local key, unit = GK.MenuKey(ctx)
     if not key then return end
+    -- an enemy in a friendly menu (a name in chat, an addon's unit frame) has no profile to share (NotesUI.lua, MenuEnemy)
+    if GK.MenuEnemy and GK.MenuEnemy(ctx, { key = key }) then return end
     AddLine(root, LABEL, function()
         GK.ShowProfile(FriendSpec(key, unit))
         GK.AskProfile(key)

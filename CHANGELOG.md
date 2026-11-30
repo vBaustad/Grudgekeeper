@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **No Shame or Kudos on an enemy.** Right-clicking an enemy's name in chat, or their target in a unit frame addon that opens the same menu, showed Put on Shame, Give kudos and the profile, which are for players on your side. Now an enemy gets none of them there. Grudgekeeper tells an enemy by their target, by who wrote the chat line, or by a fight or a race it has seen.
 - **No more false rampage orders after login.** Deaths a guildie passed on when you logged in counted as if they had just happened, so your next death to the same enemy could post an automatic kill order for "Killed X, Y and Z in two hours" that never happened. They now count at the time they happened, and a guildie's total against an enemy is no longer counted as a new death at all. Where a guildie's death to them was heard, Killed us shows when it happened. Reported by SnoopDoggyBag.
 - **Your pet's damage counts.** An enemy player only your pet had hurt could give you nothing when they died, not even an assist, and the same once the pet had died before the fight was over. Now it should count as an assist. A pet's row in the game's damage meter has not been seen in a real fight yet, so tell us on CurseForge if it doesn't. Reported on CurseForge.
 - **The bubble's click is no longer lost.** The bubble over the letter that says a kill order target is near went away the moment you pressed the mouse button, and the game targets when you let go. It now stays until you let go.

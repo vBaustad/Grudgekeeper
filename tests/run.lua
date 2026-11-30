@@ -2158,6 +2158,19 @@ test("the right-click menu: Put on Shame and Give kudos on a friendly player, wi
     menu(nil, root, { name = "Chatter One" })
     eq(labels(root), "Put on Shame|Give kudos", "a name in chat: the same two")
     W2.menuKey = nil
+    -- an enemy in a friendly menu: an addon's unit frame on an enemy target, or an enemy's name in chat that we fought
+    -- ("ifølge en kompis så fikk han opp shame og kudos", the owner, 2026-11-30)
+    W2.hostile.mouseover = true
+    root = fakeNode("root")
+    W2.menus["MENU_UNIT_PLAYER"](nil, root, { unit = "mouseover" })
+    eq(#root.kids, 0, "an enemy target in a friendly menu")
+    W2.hostile.mouseover = nil
+    GK.char.foes["Yeller Orc"] = { k = 0, d = 1, last = B }
+    W2.menuKey = "Yeller Orc"
+    root = fakeNode("root")
+    W2.menus["MENU_UNIT_FRIEND"](nil, root, { name = "Yeller Orc" })
+    eq(#root.kids, 0, "an enemy who killed us, by their name in chat")
+    W2.menuKey = nil
 end)
 
 test("the import tells the guild afterwards, once", function()
