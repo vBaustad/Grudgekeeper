@@ -182,8 +182,9 @@ local function Ruled() return { kind = "rule" } end
 local function Section(label) return { kind = "head", label = label } end
 --- A choice of Quick setup: its dropdown, and beside it what the choice does (says()).
 local function Choice(cell, says) return { kind = "choice", cell = cell, says = says } end
---- A line of what a choice comes to: value() gives the words, and true after them for a no (grey).
-local function Fact(label, value) return { kind = "fact", label = label, value = value } end
+--- A line of what a choice comes to: value() gives the words, and true after them for a no (grey). open: the chapter
+--- a click on it turns to.
+local function Fact(label, value, open) return { kind = "fact", label = label, value = value, open = open } end
 --- Words of the page's own, in the quiet grey.
 local function Note(text) return { kind = "note", text = text } end
 --- Two settings on or off side by side, each with its words: the right-click menu's, an enemy's and a friend's.
@@ -262,6 +263,16 @@ end
 local function Shown(key) return GK.db[key] ~= "off" end
 local function Warned(key) return GK.WarnStyle(key) ~= "off" end
 local function Yes(on) return on and "Yes" or "No", not on end
+
+--- The public board as it stands (Public.lua, GK.PublicStatus), grey while it is not on.
+local function BoardSays()
+    if GK.db.publicBoard ~= true or not GK.PublicStatus then return "Off", true end
+    if GK.Mode() == "private" then return "Off while What you share is Nothing", true end
+    local st = GK.PublicStatus()
+    if st.off then return "Off for now: the other side could hear it", true end
+    if st.gaveUp then return "Off for now: its chat channel is locked", true end
+    return st.joined and "On" or "Joining", false
+end
 
 --- A setting of Sharing that sharing Nothing turns off: unticked, grey and kept for when it is on again.
 local function Shared(check)
@@ -391,6 +402,8 @@ function GK.SettingsChapters()
         Fact("Score on the leaderboard", function() return Yes(GK.SharesScore()) end),
         Fact("Where you are", function() return Yes(GK.SharesPlace()) end),
         Fact("Profile outside the guild", function() return Yes(GK.SharesOutside()) end),
+        -- one line here, and the rest on its page (rule 1.2)
+        Fact("Public board", BoardSays, "Public"),
         Ruled(),
         Note("Seals and marks over players are on Nameplates & map. Letters have a page of their own."),
     }
@@ -437,6 +450,26 @@ function GK.SettingsChapters()
             -- (the owner, 2026-11-22)
             Shared(Check("autoOrders", "My deaths can post kill orders",
                 "When someone kills you 3 times in half an hour, or 3 of the guild in two hours.")),
+          } },
+        -- Everything public on a page of its own, beside Sharing: "er vel greit med en 'public' tab elns i options" (the
+        -- owner, 2026-11-30). One switch, off, for the whole board (rule 1.1, docs/public-board-rules.md). Its warning
+        -- and seal rows come with the warning and the seal; a row that does nothing yet is not shown.
+        { group = "GENERAL", name = "Public", title = "Public board",
+          intro = "Kill orders with players on your side outside the guild.",
+          rows = {
+            Shared({ kind = "check", key = "publicBoard", label = "Public board",
+              help = "Post and back kill orders with players on your side outside the guild.",
+              get = function() return GK.db.publicBoard == true end,
+              set = function(on)
+                  if GK.SetPublicBoard then GK.SetPublicBoard(on) else GK.db.publicBoard = on or nil end
+                  GK.Changed()
+              end }),
+            Fact("Status", BoardSays),
+            Ruled(),
+            Note("What goes out: your public orders, the gold you put on others' and your claims, under your name. "
+                .. "Never your kills, deaths, notes or where you are."),
+            Note("Grudgekeeper joins a hidden chat channel only while this is on. What you share: Nothing turns it "
+                .. "off too."),
           } },
         -- In the game's eight boxes are three pages (2026-11-24): "sidebar items under general burde ha bedre navn. i
         -- hvert fall 'in the game'" (the owner). The right-click menu has a box a line.
@@ -768,7 +801,14 @@ end
 --- What a choice comes to: its label in gold, the value in white, or grey for a no.
 local function FactRow(parent, y, r)
     local height = GK.SettingsRowHeight(r)
-    local f = CreateFrame("Frame", nil, parent)
+    -- one that opens its chapter is a button, lit under the mouse
+    local f = CreateFrame(r.open and "Button" or "Frame", nil, parent)
+    if r.open then
+        local lit = f:CreateTexture(nil, "HIGHLIGHT")
+        lit:SetAllPoints()
+        lit:SetColorTexture(1, 0.82, 0, 0.08)
+        f:SetScript("OnClick", function() GK.OpenOptions(r.open) end)
+    end
     f:SetSize(PAGE_W, height)
     f:SetPoint("TOPLEFT", 0, -y)
     f.label = Words(f, 13, GOLD)

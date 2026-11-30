@@ -4570,7 +4570,7 @@ test("settings: Quick setup first, nine chapters in two groups, and every saved 
     local _, chapters, Find = bootSettings()
     local names = {}
     for i, ch in ipairs(chapters) do names[i] = ch.name end
-    eq(table.concat(names, ", "), "Quick setup, Mine, Guildies, Warnings, Letters, Death Note, Sharing, "
+    eq(table.concat(names, ", "), "Quick setup, Mine, Guildies, Warnings, Letters, Death Note, Sharing, Public, "
         .. "Nameplates & map, Right-click menu, Buttons & tabs, Appearance")
     eq(tostring(chapters[1].group) .. "/" .. chapters[4].group .. "/" .. chapters[5].group, "nil/NOTIFICATIONS/GENERAL",
         "Quick setup over the two groups")
@@ -4591,7 +4591,7 @@ test("settings: Quick setup first, nine chapters in two groups, and every saved 
         near = "Warnings", shame = "Warnings",
         anyLetters = "Letters", letters = "Letters", myLetters = "Letters", keepLetters = "Letters",
         deathNoteShared = "Death Note",
-        share = "Sharing", shareOutside = "Sharing", autoOrders = "Sharing",
+        share = "Sharing", shareOutside = "Sharing", autoOrders = "Sharing", publicBoard = "Public",
         tooltip = "Nameplates & map", plateMarks = "Nameplates & map", plateNotes = "Nameplates & map",
         mapPins = "Nameplates & map", inspectTab = "Buttons & tabs", guildButton = "Buttons & tabs",
         minimap = "Buttons & tabs", menuFile = "Right-click menu", menuOrder = "Right-click menu",
@@ -4603,6 +4603,39 @@ test("settings: Quick setup first, nine chapters in two groups, and every saved 
         eq(ch.name, chapter, key)
     end
     for _, ch in ipairs(chapters) do assert(ch.intro, ch.name .. ": what it is about") end
+end)
+
+-- The public board's page (rule 1.2, the owner 2026-11-30): its one switch, off; locked by Nothing as Sharing's are;
+-- what it is doing; and Quick setup's line, which turns to the page.
+test("settings: the Public page's switch joins and leaves the board, Nothing locks it, and Quick setup says so", function()
+    local GK, chapters, Find = bootSettings()
+    local row = Find("publicBoard")
+    local status, quick
+    for _, ch in ipairs(chapters) do
+        for _, r in ipairs(ch.rows) do
+            if r.kind == "fact" and r.label == "Status" and ch.name == "Public" then status = r end
+            if r.kind == "fact" and r.label == "Public board" and ch.name == "Quick setup" then quick = r end
+        end
+    end
+    assert(status and quick, "a status on the page, and a line on Quick setup")
+    eq(quick.open, "Public", "the line turns to the page")
+    eq(row.get(), false, "off as installed")
+    eq(quick.value(), "Off")
+    row.set(true)
+    eq(GK.db.publicBoard, true)
+    eq(W.joins[1], "GKBounty", "in the board's channel")
+    eq(status.value(), "Joining")
+    W.advance(1)
+    eq(status.value(), "On")
+    GK.db.mode = "private"
+    eq(row.enabled(), false, "Nothing locks it")
+    eq(row.why(), "What you share is Nothing.")
+    eq(quick.value(), "Off while What you share is Nothing")
+    GK.db.mode = "normal"
+    row.set(false)
+    eq(GK.db.publicBoard, nil, "off is nil, the default")
+    eq(W.channels.GKBounty, nil, "out of the channel")
+    eq(quick.value(), "Off")
 end)
 
 -- "dette er en settings for deg selv personlig er det ikke. skrevet som om du bestemmer settingen for hele
