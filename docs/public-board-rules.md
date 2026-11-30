@@ -130,11 +130,11 @@ to this file.
 ## Still to learn in the game, before any code (#14)
 
 - (a) Can a channel's owner lock others out?
-- (b) Does the other side hear a channel of the same name? This one can stop the whole idea.
 - (c) Does a channel reach guildies on other internal realms?
 - (e) Does a hidden channel show in chat?
 - (g) Can a client read another player's honour? This only matters for witnesses.
 - (h) Does a GUID stay the same? The seal and the hiding rest on it.
 - (j) The throttle's numbers.
 
-Answered so far: (d) at least 18 channels; (f) as in 8.1; (i) the /who is dropped.
+Answered so far: (b) no, one channel per side under one name (2026-11-30); (d) at least 18 channels; (f) as in
+8.1; (i) the /who is dropped.
