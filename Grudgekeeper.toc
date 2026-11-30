@@ -57,6 +57,7 @@ UI\GuildTab.lua
 UI\Profile.lua
 UI\NotesUI.lua
 UI\Pick.lua
+UI\PublicBoard.lua
 UI\Inspect.lua
 UI\MapPins.lua
 UI\MapPins.xml

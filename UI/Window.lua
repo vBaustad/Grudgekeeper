@@ -360,6 +360,8 @@ function ordersPage.All()
 end
 
 local function OrderItems()
+    -- the public board's orders, a view of their own while the board is on (PublicBoard.lua, rule 7.1)
+    if ordersPage.view == "public" and GK.PublicItems then return GK.PublicItems() end
     local items, me = {}, LIB.Me()
     local gold, free = {}, {}
     for _, o in ipairs(GK.OpenOrders()) do
@@ -924,10 +926,17 @@ GK.LedgerPages = {
       add = { text = "Post a kill order", kind = "order" },
       setView = function(view) ordersPage.All() ordersPage.view = view end,
       links = function()
+          -- Public only while the public board is on (rule 7.3); turned off on it, the page goes back to All
+          local public = GK.PublicActive ~= nil and GK.PublicActive()
+          if ordersPage.view == "public" and not public then ordersPage.view = "all" end
           local v = ordersPage.view
-          return { { text = "All", on = v == "all", click = function() ordersPage.view = "all" end },
+          local links = { { text = "All", on = v == "all", click = function() ordersPage.view = "all" end },
                    { text = "Bounties", on = v == "gold", click = function() ordersPage.view = "gold" end },
                    { text = "Mine", on = v == "mine", click = function() ordersPage.view = "mine" end } }
+          if public then
+              links[#links + 1] = { text = "Public", on = v == "public", click = function() ordersPage.view = "public" end }
+          end
+          return links
       end,
       -- with no open order, your own record rather than a blank page; otherwise the first open order
       default = function(items)
