@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Feign Death is no death.** A hunter's Feign Death counted as a death to whoever had hit them most. Reported on CurseForge.
+
 ## 1.15.0
 
 - **Thank you, Snupy.** Snupy (twitch.tv/snupy) showed Grudgekeeper off on Twitch from early on, got people excited about it and helped it grow, and his feedback has made it better. A grudge kept is a grudge shared, and so is a thank you.
