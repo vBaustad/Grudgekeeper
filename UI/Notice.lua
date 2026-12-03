@@ -15,6 +15,7 @@ local btn
 local warnUntil = 0
 local placing = false            -- shown to be dragged into place, letters or not
 local Replace                    -- the click-to-target button laid over its bubble again (below)
+local PointAtBubble              -- a click with nothing to read, only a warning (below)
 
 local function SavePosition(self)
     local point, _, relPoint, x, y = self:GetPoint(1)
@@ -176,8 +177,12 @@ local function Build()
             GK.OpenWindow(1)
         elseif IsShiftKeyDown() then
             GK.ReadAllLetters()                -- the whole pile at once (Letters.lua)
-        else
+        elseif #GK.char.letters > 0 then
             GK.OpenLetters()
+        else
+            -- nothing to read, so the letter shows for a warning alone: no "no letters" line in chat at every
+            -- click on it (the owner's screenshot, 2026-12-03), the bubble that targets them pops again instead
+            PointAtBubble()
         end
     end)
     btn:SetScript("OnDragStart", function(self)
@@ -499,6 +504,12 @@ local function ShowBubble(key)
         end
     end
     C_Timer.After(WARN_FOR + 0.1, HideBubble)
+end
+
+--- The letter clicked with nothing to read, only a warning up: the bubble pops again, where the click that
+--- targets them is. No bubble (a warning about no one player), and the click does nothing.
+PointAtBubble = function()
+    if bubble and bubble:IsShown() and bubble.pop then bubble.pop:Play() end
 end
 
 -- When the near sound last played for whom: a target stepping out of sight and back in is not the war all

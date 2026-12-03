@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Done says when, even if you were away.** A kill order got while you were offline showed in Done as got "just now" when you logged in. Now it says when it really happened and takes its place in the list by that, and a kill from before the last week no longer shows up as new, as long as the hunter who got them runs this version. With older versions in the guild it shows the time you heard of it, as before. By dakristia.
+- **No chat line from the letter.** Clicking the letter icon while it showed only a warning, with no letters, wrote "no letters" in chat every time. Now the bubble over it, the one that targets them, pops up again.
 
 ## 1.15.0
 
