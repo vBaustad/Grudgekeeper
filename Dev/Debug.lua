@@ -1297,9 +1297,63 @@ do
         Add(("    other players you targeted: %d, and %d of them with another GUID since"):format(seen, changed))
     end
 
+    -- The board's own channel (Core/Public.lua, #19), turned on from here until Settings has its switch (#21). Each
+    -- click says a Z on the board with our side and level, and lists what it heard: a Z from the other side answers
+    -- check (b) with a no, and a guildie on another internal realm who hears ours answers (c). A Z is the test panel's
+    -- own letter, ignored by a normal client. Shift-click turns the board off again.
+    local heardZ, rawBoard = {}, nil
+    local function OnZ(who, fields)
+        if #heardZ >= 50 then table.remove(heardZ, 1) end
+        heardZ[#heardZ + 1] = { who = who, side = fields[3], level = fields[4], d = date("%H:%M:%S") }
+    end
+    -- what the client hands over with a board message, to learn which of its fields name the channel
+    LIB.On("CHAT_MSG_ADDON", function(prefix, _, chatType, _, target, zoneChannelID, localID, name)
+        if prefix == GK.PUBLIC_PREFIX then
+            rawBoard = { tostring(chatType), tostring(target), tostring(zoneChannelID), tostring(localID), tostring(name) }
+        end
+    end)
+
+    local function BoardStatus(side)
+        local st = GK.PublicStatus()
+        local x = st.stats
+        Add(("(b) board %s, channel %s (id %s, %s); sent %d, waiting %d, heard %d, our echo %d, bad sum %d, muted %d"):format(
+            st.on and "on" or "off", tostring(st.channel), tostring(st.id), st.joined and "joined" or "not joined",
+            x.sent, st.waiting, x.heard, x.echo, x.badSum, x.muted))
+        for _, m in ipairs(st.moves) do Add(("    moved off %s: %s %s"):format(m.name, m.why, m.who or "")) end
+        if st.gaveUp then Add("    gave up: " .. st.gaveUp) end
+        if st.off then Add("    off this session: " .. st.off .. " " .. tostring(st.offBy or "")) end
+        for _, h in ipairs(heardZ) do
+            Add(("    heard %s at %s: side %s, level %s%s"):format(h.who, h.d, tostring(h.side), tostring(h.level),
+                h.side ~= side and " - THE OTHER SIDE" or ""))
+        end
+        if rawBoard then
+            Add(("    the last board message came as chatType %s, target %s, zoneChannelID %s, localID %s, name %s"):format(
+                unpack(rawBoard)))
+        end
+    end
+
+    local function CheckBoard()
+        if not (GK.SetPublicBoard and GK.PublicStatus) then
+            Add("(b) this copy has no Core/Public.lua")
+            return
+        end
+        if IsShiftKeyDown() then
+            GK.SetPublicBoard(false)
+            Add("(b) board off")
+            return
+        end
+        GK.OnPublic("Z", OnZ)
+        if not GK.PublicActive() then GK.SetPublicBoard(true) end
+        local side = UnitFactionGroup("player") == "Horde" and "H" or "A"
+        local ok = GK.PublicSend(("Z;1;%s;%d"):format(side, UnitLevel("player") or 0))
+        Add(("(b) ping %s. Shift-click turns the board off again."):format(ok and "in line" or "NOT sent"))
+        BoardStatus(side)
+        C_Timer.After(4, function() BoardStatus(side) end)
+    end
+
     local function Build()
         frame = CreateFrame("Frame", "GrudgekeeperPublicProbe", UIParent)
-        frame:SetSize(640, 440)
+        frame:SetSize(760, 440)
         frame:SetPoint("CENTER")
         frame:SetFrameStrata("DIALOG")
         frame:EnableMouse(true)
@@ -1317,7 +1371,8 @@ do
         close:SetPoint("TOPRIGHT", -2, -2)
         close:SetScript("OnClick", function() frame:Hide() end)
         local actions = { { "Channels (f)", CheckChannels }, { "Channel limit (d)", CheckSlots },
-            { "Who (i)", CheckWho }, { "GUIDs (h)", CheckGuid }, { "Throttle (j)", CheckThrottle } }
+            { "Who (i)", CheckWho }, { "GUIDs (h)", CheckGuid }, { "Throttle (j)", CheckThrottle },
+            { "Board (b)", CheckBoard } }
         for i, a in ipairs(actions) do
             local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
             b:SetSize(118, 22)
@@ -1340,7 +1395,7 @@ do
         box:SetMultiLine(true)
         box:SetAutoFocus(false)
         box:SetFontObject(ChatFontNormal)
-        box:SetWidth(590)
+        box:SetWidth(710)
         box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
         scroll:SetScrollChild(box)
         local copy = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
@@ -1374,4 +1429,88 @@ do
         frame:Show()
         frame:Raise()
     end
+end
+
+-- ---------------------------------------------------------------------------
+-- /grudge debug board: the public board filled with made-up players, to see every page of it alone - "hvordan kan vi
+-- teste alt det her før vi releaser?" (the owner, 2026-12-01). Each message goes through the board's own reader
+-- (GK.PublicReceive), so what a receiver believes is the same as for a real one, and nothing is sent. One order is on
+-- your target when that is an enemy player, so its nameplate brings the near warning; one has backers, one is
+-- claimed, and six players are on the week's leaderboard beside you. Typed again, or at a logout or reload, the
+-- board's orders, rows, hidden players and levels heard are put back as they were - and with them whatever real ones
+-- came meanwhile.
+-- ---------------------------------------------------------------------------
+do
+    local PREFIX = GK.PUBLIC_PREFIX or "GKBoardB"       -- the board's own (Public.lua)
+    local before                      -- { orders, scores, hidden } as they were, while the made-up board is up
+    -- made-up names, none of a real player's (CONTRIBUTING.md)
+    local PLAYERS = { { "Tova Stormsong", 60, "WARRIOR", 180, 20, 6, 5 }, { "Arne Bakke", 58, "MAGE", 140, 16, 4, 8 },
+        { "Sigrid Lunde", 60, "PRIEST", 95, 11, 2, 9 }, { "Brann Hoel", 55, "ROGUE", 60, 7, 1, 3 },
+        { "Ylva Dahl", 60, "HUNTER", 33, 4, 0, 6 }, { "Odd Rustad", 52, "PALADIN", 12, 2, 0, 1 } }
+
+    local function Copy(v) return type(v) == "table" and CopyTable(v) or v end
+
+    --- A made-up player's message, signed as their client signs it, through the board's own door.
+    local function Hear(who, ...)
+        local parts = {}
+        for i = 1, select("#", ...) do
+            local v = select(i, ...)
+            parts[i] = v == nil and "" or tostring(v)
+        end
+        local body = table.concat(parts, ";")
+        GK.PublicReceive(PREFIX, body .. ";" .. GK.PublicSum(body), "CHANNEL", who)
+    end
+
+    local function PutBack()
+        if not before then return end
+        GK.db.publicOrders, GK.db.publicScores, GK.db.publicHidden = before.orders, before.scores, before.hidden
+        GK.db.publicHiddenOn = before.hiddenOn
+        GK.db.publicLevels = before.levels          -- the made-up players' levels go with them (rule 5.3)
+        before = nil
+        GK.Changed()
+        print(GK.TAG .. ": the public board is back as it was before /grudge debug board.")
+    end
+
+    local function Fill()
+        local side = UnitFactionGroup("player") == "Horde" and "H" or "A"
+        local theirs = side == "H" and "Human" or "Orc"         -- a race of the other side, for the made-up targets
+        local t = TheEnemy()
+        local now = time()
+        local runs = now + 40 * 3600
+        -- W;1;id;rev;name;class;raceFile;sex;level;reward;expires;state;hunter;why;side;mylevel
+        -- Tova at the target's own level: never more than 10 above them (rule 2.9), whoever the target is
+        local tl = (t.l and t.l > 0) and t.l or 60
+        Hear("Tova Stormsong", "W", 1, 11, 1, t.key, t.c or "ROGUE", t.rf or theirs, t.sx or 2, t.l or 60, 500000, runs,
+            "o", nil, "g", side, tl)
+        Hear("Arne Bakke", "W", 1, 12, 1, "Gærd Balle", "HUNTER", theirs, 3, 58, 200000, runs, "o", nil, "c", side, 58)
+        Hear("Sigrid Lunde", "G", 1, "Arne Bakke", 12, 50000, 60)
+        Hear("Ylva Dahl", "G", 1, "Arne Bakke", 12, 100000, 60)
+        Hear("Sigrid Lunde", "W", 1, 13, 1, "Grim Hauk", "WARLOCK", theirs, 2, 57, 100000, runs, "o", nil, "k", side, 60)
+        Hear("Brann Hoel", "K", 1, "Sigrid Lunde", 13, 55)
+        -- L;1;level;class;weekId;points;kills;assists;deaths;side - within the guild's bounds and an hour's growth
+        local week = GK.WeekId()
+        for _, p in ipairs(PLAYERS) do
+            -- Tova's row at the level her order said: two levels at once from one player is a lie (rule 5.3)
+            local level = p[1] == "Tova Stormsong" and tl or p[2]
+            Hear(p[1], "L", 1, level, p[3], week, p[4], p[5], p[6], p[7], side)
+        end
+        GK.Changed()
+    end
+
+    --- /grudge debug board: the made-up board up, or typed again, put back.
+    function GK.FakeBoard()
+        if before then return PutBack() end
+        if not (GK.PublicActive and GK.PublicActive() and GK.PublicReceive) then
+            print(GK.TAG .. ": turn the public board on first: Settings, Public board.")
+            return
+        end
+        before = { orders = Copy(GK.db.publicOrders), scores = Copy(GK.db.publicScores),
+            hidden = Copy(GK.db.publicHidden), hiddenOn = Copy(GK.db.publicHiddenOn), levels = Copy(GK.db.publicLevels) }
+        Fill()
+        print(GK.TAG .. ": a made-up public board is up: Kill orders and Leaderboard, Public. Nothing was sent. "
+            .. "/grudge debug board again puts the real one back.")
+        GK.OpenWindow(1)
+    end
+
+    LIB.On("PLAYER_LOGOUT", PutBack)
 end

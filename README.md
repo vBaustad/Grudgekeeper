@@ -7,10 +7,12 @@ leaderboard, and kill orders with a bounty on them.
   your own page and Karma, where Shame and Kudos are its two views. Letters and the settings are the two red buttons beside the X.
 - The kill orders page lists the open orders: those with gold first, the biggest first, then those with
   none, the newest first, with how long ago each was posted.
-- The kill orders page has **All**, **Bounties** and **Mine** under its title. An order is a letter, a warning and a pin when it has gold on it, is a friend's, or is about you
-  (yours, backed by you, in your Death Note, or on someone who killed you).
-- Where a page shows more than one thing - this week or all time, who killed you or the guild, all the news
-  or only the kill orders - tabs under the title switch between them.
+- The kill orders page has **Guild**, **Mine** and **Done** under its title, and **Public** while the public board
+  is on. Guild is every open order, those with gold above a line; Done is what the guild got in the last week, with
+  who got them, where and when. An order is a letter, a warning and a pin when it has gold on it, is a friend's, or
+  is about you (yours, backed by you, in your Death Note, or on someone who killed you).
+- Where a page shows more than one thing - this week or all time, who killed you or the guild, the guild's news
+  or only yours - tabs under the title switch between them.
 - `/grudge post` writes a kill order on your target, or asks who when you have none. Posted on someone
   you saw a moment ago, it tells the guild where: the zone, and their pin on the world map.
 - Each page of the window that you can add to has its action at the top - **Post a kill order**, **Add
@@ -49,8 +51,19 @@ leaderboard, and kill orders with a bounty on them.
   fight, one whose nameplate is up, with a sound of its own; off to begin with), and the two with a sound let you pick it, with
   a play button beside each sound in the menu. Each of the three has a Play sounds of its own, which turns
   off and greys out the sounds on that page.
-- A kill order fulfilled is told the same way - yours as a splash, with the bounty - and it is in the News's
-  Kill orders tab, and for a day first on the guild window's tab: who got them, where and when.
+- A kill order fulfilled is told the same way - yours as a splash, with the bounty - and it is under Kill orders,
+  Done, for a week, and for a day first on the guild window's tab: who got them, where and when.
+- **The public board** (in beta, off until you tick it under Settings, Public board) shares kill orders and a weekly
+  leaderboard with players on your side outside your guild, over a channel kept out of your chat. **Public** at the
+  bottom of Post a kill order puts one up: only on someone who killed you or your guild in the last week, never one
+  more than 10 levels below you, up to 50g from you and 10g from each of ten backers, for 48 hours, and one order per
+  player - anyone else adds gold to it. The first killing blow on the target claims it; whoever put gold on it gets a
+  letter and the mailbox's card, and decides: **Mark as paid** or **I won't pay**. Refusals show on both the payer
+  and the hunter, as counts of the past week. A day after a claim its hunter can press **I was not paid**, and every
+  card counts it against the poster's record of paying out. Leaderboard, **Public** ranks this week's points as each player says
+  them. **Hide** on a public card drops a player, or every order on a target; Settings, Public board lists them under
+  **Manage hidden players**, with Unhide, and hides a player by name there too. Every message carries the sender's level, and one whose level can't be true - lower than before, higher than
+  anyone levels in the time since, or more than one from what your game shows on them - is hidden the same way. While the board is on, each page's title says who sees it: GUILD ONLY, PUBLIC or ONLY YOU.
 - At a mailbox a card beside it lists the bounties you owe - each hunter and their part, in coins - in the game's
   mail window or another addon's, such as TSM's. **Fill in mail** writes the letter in the game's own window (hover
   it to see the letter first), and you press Send. Gold you mail or trade someone you owe marks it paid by itself;
@@ -58,7 +71,7 @@ leaderboard, and kill orders with a bounty on them.
 - `/grudge options` opens the settings, a page of the ledger with its tabs still under it. **Arrange on screen** there, or
   `/grudge arrange`, lets you drag the letter icon, the splash and the toasts where you want them.
 - `/grudge test` puts four sample letters in your pile.
-- `/grudge news` opens the patch notes of this version.
+- `/grudge news` opens the patch notes of this version, and `/grudge news 1.15.0` an earlier one's.
 - The **You** tab is your own page: your card, and your latest kills, assists and deaths.
 - Each of our lines in the game's right-click menu on a player has a box of its own under Settings, **Right-click
   menu**: on an enemy the Grudge file, the kill order, the Death Note and, for an officer, their guild; on a player on

@@ -168,11 +168,17 @@ end
 --- start to the next, so a page never shows what the page before showed: after 1-9 of 10 the last page
 --- used to be 2-10, the list pushed back to fill it ("page turning burde jo ikke vise de samme", the
 --- owner, 2026-11-07).
-function GK.PageStarts(items, perPage)
+--- pin: where a row that stays in sight stands in the list (the leaderboard's own row, def.pinMine). On a page it is not
+--- on it takes the page's last row, so that page holds one row fewer of the rest; on one page nothing changes.
+function GK.PageStarts(items, perPage, pin)
     perPage = perPage or ROWS
+    if pin and #items <= perPage then pin = nil end
     local starts, at = { 0 }, 0
-    while at + perPage < #items do
-        local nextAt = at + perPage
+    while true do
+        local room = perPage
+        if pin and (pin <= at or pin > at + perPage) then room = perPage - 1 end
+        if at + room >= #items then break end
+        local nextAt = at + room
         if items[nextAt] and items[nextAt].header and nextAt - 1 > at then nextAt = nextAt - 1 end
         starts[#starts + 1] = nextAt
         at = nextAt
@@ -336,6 +342,7 @@ local function AgoShort(t)
     if s < 86400 then return ("%dh ago"):format(math.floor(s / 3600)) end
     return ("%dd ago"):format(math.floor(s / 86400))
 end
+GK.AgoShort = AgoShort        -- the Public view's rows say it as these do (PublicBoard.lua)
 
 --- The kill orders page: the open orders, one list with no headings, as in the owner's mockup (2026-11-18).
 --- Those with gold first, the biggest first; a faint line; then those with none, the newest first, with how
@@ -405,6 +412,8 @@ end
 
 local function OrderItems()
     if ordersPage.view == "done" then return DoneItems() end
+    -- the public board's orders, a view of their own while the board is on (PublicBoard.lua, rule 7.1)
+    if ordersPage.view == "public" and GK.PublicItems then return GK.PublicItems() end
     local items, me = {}, LIB.Me()
     local gold, free = {}, {}
     for _, o in ipairs(GK.OpenOrders()) do
@@ -420,6 +429,10 @@ local function OrderItems()
         it.right, it.rightColour = AgoShort(o.t), FADED
         it.rule = i == 1 and #gold > 0 or nil
         items[#items + 1] = it
+    end
+    -- yours on the public board too, under the guild's, each saying PUBLIC (PublicBoard.lua, rule 7.4)
+    if ordersPage.view == "mine" and GK.PublicMineItems then
+        for _, it in ipairs(GK.PublicMineItems()) do items[#items + 1] = it end
     end
     if #items > 0 then return items, "" end
     -- Empty, it says when the last one was: what an empty page is missing is when something last happened on it
@@ -979,10 +992,31 @@ local function ResetText()
     return days and ("-  resets in " .. Plural(days, "day")) or ""
 end
 
+--- The Leaderboard's view: Public only while the public board is on (rule 7.3); turned off on it, back to This week.
+local function LeaderView()
+    if guildView == "public" and not (GK.PublicActive and GK.PublicActive()) then guildView = "week" end
+    return guildView
+end
+
+--- The public leaderboard's Points heading: that its numbers are each player's own word, and what is checked
+--- (PublicScores.lua, rule 6.4), from the numbers themselves.
+local function PublicPointsHelp()
+    local top = 0
+    for _, v in pairs(GK.POINTS) do top = math.max(top, v) end
+    local most = top + GK.REVENGE_BONUS + GK.AVENGE_BONUS
+    return {
+        "Their own word",
+        "Every player on the public board says their own score this week. Nobody can see it is true.",
+        ("Grudgekeeper hides a row that could not be: more than %d points a kill or %d an assist, a number that goes "
+            .. "down, or one that grows faster than anyone plays."):format(most + GK.ORDER_BONUS, most - GK.ASSIST_LESS),
+    }
+end
+
 --- How points are counted, for the Points heading's tooltip: from the numbers themselves (Core.lua), so it
 --- can't say what they no longer are. The news letter left the numbers out to read like him talking, and
 --- sends the reader here.
 local function PointsHelp()
+    if LeaderView() == "public" then return PublicPointsHelp() end
     local P = GK.POINTS
     return {
         "How points are counted",
@@ -1021,14 +1055,30 @@ GK.LedgerPages = {
     { name = "Kill orders", items = OrderItems, icon = MEDIA .. "mark", headings = {},
       add = { text = "Post a kill order", kind = "order" },
       setView = function(view) ordersPage.view = view end,
-      links = function()
-          local v = ordersPage.view
-          return { { text = "Guild", on = v == "guild", click = function() ordersPage.view = "guild" end },
-                   { text = "Mine", on = v == "mine", click = function() ordersPage.view = "mine" end },
-                   { text = "Done", on = v == "done", click = function() ordersPage.view = "done" end } }
+      -- who sees it (PageTag): Mine mixes the guild's and the public board's, so it has none
+      tag = function()
+          if ordersPage.view == "public" then return "PUBLIC" end
+          if ordersPage.view == "mine" then return nil end
+          return "GUILD ONLY"
       end,
-      -- under the list, so nobody takes Done for all there is
+      links = function()
+          -- Public only while the public board is on (rule 7.3); turned off on it, the page goes back to Guild
+          local public = GK.PublicActive ~= nil and GK.PublicActive()
+          if ordersPage.view == "public" and not public then ordersPage.view = "guild" end
+          local v = ordersPage.view
+          local links = { { text = "Guild", on = v == "guild", click = function() ordersPage.view = "guild" end } }
+          if public then
+              links[#links + 1] = { text = "Public", on = v == "public", click = function() ordersPage.view = "public" end }
+          end
+          links[#links + 1] = { text = "Mine", on = v == "mine", click = function() ordersPage.view = "mine" end }
+          links[#links + 1] = { text = "Done", on = v == "done", click = function() ordersPage.view = "done" end }
+          return links
+      end,
+      -- under the list, so nobody takes Done for all there is; and under Public, that a stranger's claim is their word
+      -- (rule 4.1: "You decide whether to pay", the design's line on the Public view, asked for on #47 by Daniel,
+      -- 2026-12-01)
       foot = function()
+          if ordersPage.view == "public" then return "A claim is the claimer's word. You decide whether to pay." end
           if ordersPage.view ~= "done" then return nil end
           return "Kill orders the guild got in the last week. The open ones are under Guild."
       end,
@@ -1041,20 +1091,39 @@ GK.LedgerPages = {
     -- it from 2026-11-29 (#16) until it got its tab back (the owner, 2026-12-01: "jeg tror jeg vil ha News tab
     -- tilbake"). No Only mine and no max: the board keeps you under its top LIST_MAX at your own place (BoardItems), and
     -- its headings sort nothing. The first row is chosen by itself.
+    -- Public (rule 7.2): this week's public leaderboard (PublicScores.lua, PublicBoard.lua), after All time while the
+    -- public board is on (rule 7.3), with the line it stands under at its foot (rule 6.2).
     { name = "Leaderboard", icon = MEDIA .. "rank_1", sortable = true,
       views = { "week", "all" },                            -- where a guildie's card looks (GK.ShowInLedger)
       keepView = true,                                      -- ...the one that is up first (RowAtHome)
       setView = function(view) guildView = view end,
-      getView = function() return guildView end,
+      getView = function() return LeaderView() end,
+      tag = function() return LeaderView() == "public" and "PUBLIC" or "GUILD ONLY" end,       -- PageTag
       onlyMine = function() return false end,
-      items = function() return BoardItems() end,
+      pinMine = true,                                       -- your row at the foot of every page it is not on (Refresh)
+      -- the items come first in a refresh (Refresh), so their LeaderView puts Public back to This week for the rest
+      items = function()
+          if LeaderView() == "public" then return GK.PublicBoardItems() end
+          return BoardItems()
+      end,
       headings = function()
           return { { "#", 12 }, { "Name", NAME_X_RANKED + 4 }, { "K", BOARD_K, "CENTER" }, { "D", BOARD_D, "CENTER" },
               { "A", BOARD_A, "CENTER" }, { "Points", COL_RIGHT, "RIGHT", nil, nil, PointsHelp } }
       end,
       links = function()
-          return { { text = "This week", on = guildView == "week", click = function() guildView = "week" end },
-                   { text = "All time", on = guildView == "all", click = function() guildView = "all" end } }
+          local view = LeaderView()
+          local links = { { text = "This week", on = view == "week", click = function() guildView = "week" end },
+                          { text = "All time", on = view == "all", click = function() guildView = "all" end } }
+          if GK.PublicActive and GK.PublicActive() then
+              links[#links + 1] = { text = "Public", on = view == "public", click = function() guildView = "public" end }
+          end
+          return links
+      end,
+      -- Public says when it resets at its foot, after the line it stands under (rule 6.2)
+      foot = function()
+          if LeaderView() ~= "public" then return nil end
+          local reset = ResetText():gsub("^%-%s+r", "R")
+          return "For fun: every number here is the player's own word." .. (reset ~= "" and (" " .. reset .. ".") or "")
       end,
       -- the week alone resets ("fjern resets in 3 days fra all time", the owner, 2026-11-22)
       linksTail = function() return guildView == "week" and ResetText() or "" end },
@@ -1069,6 +1138,7 @@ GK.LedgerPages = {
       items = DeathListItems,
       icon = ICONS .. "Ability_Hunter_SniperShot",          -- the hunter's mark: marked to be hunted
       add = { text = "Add someone", kind = "track" },
+      tag = function() return "ONLY YOU" end,        -- PageTag: never sent, kept for this account's characters alone
       sub = function() return "The one whose name is written here shall die." end,
       default = function(items)
           if #items > 0 then return nil end
@@ -1080,6 +1150,7 @@ GK.LedgerPages = {
       views = { "me", "killed" },                           -- where a card opened from outside looks (GK.ShowInLedger)
       setView = function(view) grudgesView = view end,
       getView = function() return grudgesView end,
+      tag = function() return "GUILD ONLY" end,      -- PageTag: every view of it
       items = function()
           local view, guild = GrudgesView()
           if view == "guild" then
@@ -1161,6 +1232,7 @@ GK.LedgerPages = {
     -- tilbake" (the owner, 2026-12-01). What happened in the guild, the latest first; the kill orders got stay under
     -- Kill orders' Done, where #16 put them. Guild and Mine at the top the same day, in place of Only mine (newsView).
     { name = "News", sortable = true, max = LIST_MAX, icon = ICONS .. "INV_Scroll_03",
+      tag = function() return "GUILD ONLY" end,      -- PageTag: Mine's lines go to the guild too
       onlyMine = function() return false end,               -- Mine is a view of its own
       setView = function(view) newsView = view == "mine" and "mine" or "guild" end,
       getView = function() return newsView end,
@@ -1173,8 +1245,13 @@ GK.LedgerPages = {
     -- your own page: your card on the right, opened by itself (your row is the first). A step apart with Karma since
     -- 2026-12-01 ("flytt tab You bort ved Karma", the owner), where it was the last of the enemy's side. Past the first
     -- two, so nothing opened by number moves (GK.AddLedgerPage).
+    -- No tag: your record goes to the guild, and with the public board on your week goes to it too, which its line says
+    -- (the design's "You's sub line adds 'your week is on the public board too'").
     { name = "You", items = YouItems, headings = {}, icon = ICONS .. "Ability_Warrior_BattleShout", side = "right",
-      sub = function() return "Your record, and what you did lately" end },
+      sub = function()
+          if GK.PublicActive and GK.PublicActive() then return "Your record; your week is on the public board too" end
+          return "Your record, and what you did lately"
+      end },
 }
 
 --- Adds a page, after the ledger's own unless def.before names the page (by its name) to sit in front of;
@@ -1266,7 +1343,7 @@ local function DetailCard(spec)
     if not spec then return nil end
     if spec.kind == "card" then return spec.make() end
     if spec.kind == "record" then
-        local d = GK.RecordCard(spec.key, spec.unit)
+        local d = GK.RecordCard(spec.key, spec.unit, spec.public)    -- public: from the Public leaderboard
         if d then d.buttons = {} end            -- its one button opens the leaderboard: we are in it
         return d
     end
@@ -1926,7 +2003,7 @@ local function FillRow(row, it, chosen)
     row.face.tex:SetPoint("CENTER", row, "LEFT", x0 - 19, 0)
     row.name:SetPoint("TOPLEFT", x0, -4)
     row.sub:SetPoint("TOPLEFT", x0, -22)
-    local rc = it.rightColour or (it.faded and FADED or INK)
+    local rc = it.rightColour or ((it.faded or it.rightFaded) and FADED or INK)     -- rightFaded: a row of PublicBoard.lua's
     row.right:SetTextColor(rc[1], rc[2], rc[3])
     row.right:SetText(it.right or "")
     -- The name runs to whichever column is there. Before a right-hand number it stops at that number's
@@ -2051,6 +2128,22 @@ local function BuildList(page)
     page.title = page:CreateFontString(nil, "ARTWORK")
     Ink(page.title, BLOOD, TITLE_FONT, 22)
     page.title:SetPoint("TOPLEFT", 10, -10)
+    -- Who sees the page (PageTag): a word in a thin ruled box after the title, as Settings' BETA, its meaning
+    -- under the mouse.
+    page.tag = CreateFrame("Frame", nil, page, "BackdropTemplate")
+    page.tag:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    page.tag.text = page.tag:CreateFontString(nil, "ARTWORK")
+    Ink(page.tag.text, FADED, TEXT_FONT, 10)
+    page.tag.text:SetPoint("CENTER", 0, 0)
+    page.tag:EnableMouse(true)
+    page.tag:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(self.word or "", 1, 1, 1)
+        GameTooltip:AddLine(self.says or "", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    page.tag:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    page.tag:Hide()
     page.sub = page:CreateFontString(nil, "ARTWORK")
     Ink(page.sub, FADED, TEXT_FONT, 11)
     page.sub:SetPoint("TOPLEFT", 12, -44)
@@ -3696,6 +3789,40 @@ local function Chosen(items)
     return nil
 end
 
+-- Who sees each page (the design's "Who sees each page"): "vi må tydeliggjøre ting som hører kun til guild osv i
+-- header/subheader" (the owner, 2026-11-30). A page's def.tag() names its view's: GUILD ONLY, PUBLIC or ONLY YOU, nil
+-- where a page mixes them (Kill orders' Mine, You). Only while the public board is on (picked the same day): without
+-- it nothing is public, and a player who never turns it on sees no new mark.
+local TAG_SAYS = {
+    ["GUILD ONLY"] = "Only your guild sees what is on this page.",
+    PUBLIC = "Players on your side outside the guild see this, not only your guild.",
+    ["ONLY YOU"] = "Nothing on this page is ever sent. Only you see it.",
+}
+
+--- The page's tag: after the title, short of the page's button; where a long button leaves no room there, at the right
+--- end of the views' row when nothing stands there (rowFree); else none, rather than one over something else.
+local function PageTag(list, tag, action, linksEnd, rowFree)
+    local t = list.tag
+    t:Hide()
+    if not tag then return end
+    t.word, t.says = tag, TAG_SAYS[tag]
+    t.text:SetText(tag)
+    local c = tag == "PUBLIC" and BLOOD or FADED
+    t.text:SetTextColor(c[1], c[2], c[3])
+    t:SetBackdropBorderColor(c[1], c[2], c[3], 0.8)
+    local w = math.ceil(TextWidth(t.text)) + 8
+    t:SetSize(w, 16)
+    t:ClearAllPoints()
+    local x = 10 + TextWidth(list.title) + 8
+    if x + w <= PAGE_W - 12 - (action and list.add:GetWidth() or 0) then
+        t:SetPoint("LEFT", list.title, "LEFT", x - 10, 0)
+        t:Show()
+    elseif rowFree and linksEnd + 12 + w <= PAGE_W - 12 then
+        t:SetPoint("RIGHT", list, "TOPRIGHT", -12, -(TAB_INK_Y + 9))
+        t:Show()
+    end
+end
+
 Refresh = function()
     if not (win and win:IsShown()) then return end
     win.letters:Update()                               -- the title bar's letters button and its count
@@ -3723,6 +3850,7 @@ Refresh = function()
     -- the page's views as ink tabs on the paper, under the title, with a rule under the row of them
     local links = def.links and def.links() or {}
     local last
+    local linksEnd = 10                                -- where the row of them ends, from the page's left
     for i, b in ipairs(list.links) do
         local l = links[i]
         b:SetShown(l ~= nil)
@@ -3731,6 +3859,7 @@ Refresh = function()
             b.click, b.tip = l.click, l.tip
             b:ClearAllPoints()
             if last then b:SetPoint("LEFT", last, "RIGHT", TAB_INK_GAP, 0) else b:SetPoint("TOPLEFT", 10, -TAB_INK_Y) end
+            linksEnd = linksEnd + (last and TAB_INK_GAP or 0) + (b:GetWidth() or 0)
             last = b
         end
     end
@@ -3740,11 +3869,24 @@ Refresh = function()
     if mineShown then
         list.mine:Set("Only mine", GK.db.mineOnly == true)
     end
-    -- the tail (the leaderboard's "resets in 1 day") at the tabs' right end, short of Only mine
-    list.reset:ClearAllPoints()
-    list.reset:SetPoint("TOPRIGHT", list, "TOPRIGHT", -(mineShown and list.mine.width + 14 or 12), -(TAB_INK_Y + 3))
-    list.reset:SetText(last and def.linksTail and def.linksTail() or "")
+    -- the tail (the leaderboard's "resets in 1 day") at the tabs' right end, short of Only mine. Where the tabs leave
+    -- it no room (the game's font is wider than ours, and Leaderboard had four tabs while the News was one), in the
+    -- bottom left, level with the page count, where a
+    -- picker would be; on a page with a picker or a foot line there, not at all.
     local pick = last and def.picker and def.picker() or nil
+    local tailRight = mineShown and list.mine.width + 14 or 12
+    local tail = last and def.linksTail and def.linksTail() or ""
+    local tailAtTop = false                            -- the tail stands at the tabs' right end (PageTag)
+    list.reset:ClearAllPoints()
+    list.reset:SetText(tail)
+    if tail ~= "" and TextWidth(list.reset) > PAGE_W - tailRight - linksEnd - 8 then
+        local footed = #items > 0 and def.foot and def.foot() ~= nil
+        list.reset:SetText((pick or footed) and "" or (tail:gsub("^%-%s+r", "R")))
+        list.reset:SetPoint("LEFT", list, "BOTTOMLEFT", 12, 22)
+    else
+        list.reset:SetPoint("TOPRIGHT", list, "TOPRIGHT", -tailRight, -(TAB_INK_Y + 3))
+        tailAtTop = tail ~= ""
+    end
     list.picker:SetShown(pick ~= nil)
     if pick then
         list.picker:Set(pick)
@@ -3771,6 +3913,8 @@ Refresh = function()
         for i, row in ipairs(list.rows) do row:SetPoint("TOPLEFT", 4, -(top + (i - 1) * ROW_H)) end
     end
     if action then list.add:Set(action) end
+    PageTag(list, def.tag and GK.PublicActive and GK.PublicActive() and def.tag() or nil, action, linksEnd,
+        last ~= nil and not tailAtTop and not mineShown)
     list.nudge:SetShown(def.nudge ~= nil and def.nudge() and true or false)
     local sortKey = GK.SortKey(def)
     for i, b in ipairs(list.heads) do
@@ -3791,8 +3935,19 @@ Refresh = function()
             else b:SetPoint("BOTTOMLEFT", list, "TOPLEFT", h[2], -(LIST_TOP - 6)) end
         end
     end
-    -- whole pages: the page the offset falls in, and where it stops
-    local starts = GK.PageStarts(items, perPage)
+    -- whole pages: the page the offset falls in, and where it stops. Your own row on the leaderboard stays in sight: on
+    -- a page it is not on, at its foot under a line ("vår egen rad kan vises og være sticky på bunn om det er mange
+    -- rader/sider", the owner, 2026-12-02)
+    local pin
+    if def.pinMine then
+        for i, it in ipairs(items) do
+            if it.mine then
+                pin = i
+                break
+            end
+        end
+    end
+    local starts = GK.PageStarts(items, perPage, pin)
     list.starts = starts
     local at = 1
     for i, s in ipairs(starts) do
@@ -3800,11 +3955,14 @@ Refresh = function()
     end
     offset = starts[at]
     local stop = starts[at + 1] or #items              -- the last item on this page
+    local pinned = pin and #starts > 1 and (pin <= offset or pin > stop) and items[pin] or nil
     for i, row in ipairs(list.rows) do
         local it = offset + i <= stop and items[i + offset] or nil
+        if not it and pinned and i == stop - offset + 1 then it = pinned end
         if it then
             row:Show()
             FillRow(row, it, chosen ~= nil and it.key == chosen.key)
+            if it == pinned then row.over:Show() end           -- not in its place: the line says so
         else
             -- a row the list no longer reaches, under the mouse: its tooltip goes with it, as a heading's does
             if row.tipped then
@@ -3924,8 +4082,9 @@ function GK.ShowLedgerSettings()
 end
 
 --- The ledger at a page found by its name, in one of its views: Grudges' "me", "killed" or "guild"; Leaderboard's
---- "week", "all", or "board" (the leaderboard, on the week or all time as it was); Kill orders' "guild", "mine" or
---- "done". The News's old "orders" view is Kill orders' Done, and the Leaderboard's "news" view (#16) the News page.
+--- "week", "all", "public" (while the public board is on), or "board" (the leaderboard, on the week or all time as it
+--- was); Kill orders' "guild", "mine" or "done". The News's old "orders" view is Kill orders' Done, and the
+--- Leaderboard's "news" view (#16) the News page.
 function GK.OpenLedgerView(name, view)
     if name == "News" and view == "orders" then name, view = "Kill orders", "done" end
     if name == "Leaderboard" and view == "news" then name, view = "News", nil end
@@ -3933,7 +4092,7 @@ function GK.OpenLedgerView(name, view)
     if name == "Grudges" then grudgesView = (view == "guild" or view == "killed") and view or "me" end
     if name == "Leaderboard" then
         if view == "board" then guildView = guildView == "all" and "all" or "week"
-        else guildView = view == "all" and "all" or "week" end
+        else guildView = (view == "all" or view == "public") and view or "week" end
     end
     if name == "Kill orders" then ordersPage.view = (view == "mine" or view == "done") and view or "guild" end
     if name == "News" then newsView = view == "mine" and "mine" or "guild" end

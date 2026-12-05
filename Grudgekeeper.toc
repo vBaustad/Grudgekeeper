@@ -2,7 +2,7 @@
 ## Title: Grudgekeeper
 ## Notes: Keep score of your world PvP: who you killed, who killed you and how often. A guild leaderboard, and kill orders with a bounty that arrive as sealed letters, with a warning when their target is near.
 ## Author: vebjorn
-## Version: 1.15.0
+## Version: 1.16.0
 ## IconTexture: Interface\AddOns\Grudgekeeper\Media\icon
 ## SavedVariables: GrudgekeeperDB
 ## SavedVariablesPerCharacter: GrudgekeeperCharDB
@@ -32,6 +32,9 @@ Core\Kills.lua
 Core\Guild.lua
 Core\Notes.lua
 Core\Import.lua
+Core\Public.lua
+Core\PublicOrders.lua
+Core\PublicScores.lua
 UI\Letters.lua
 UI\Notice.lua
 Effects\Effects.lua
@@ -55,6 +58,7 @@ UI\GuildTab.lua
 UI\Profile.lua
 UI\NotesUI.lua
 UI\Pick.lua
+UI\PublicBoard.lua
 UI\Inspect.lua
 UI\MapPins.lua
 UI\MapPins.xml

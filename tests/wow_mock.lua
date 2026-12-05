@@ -1,10 +1,32 @@
--- A small fake WoW client and LibForever, enough to load Core.lua, Notes.lua and Import.lua outside the
+-- A small fake WoW client and LibForever, enough to load Core.lua, Notes.lua, Import.lua and Public.lua outside the
 -- game (Lua 5.1) and drive them. One client at a time: boot() builds a fresh one over the same globals.
 -- Time is ours: GetTime() and time() move only when a test calls advance(), which also runs the timers
 -- that fall due, in order.
 local M = {}
 
 M.dir = ""                  -- where the addon's files are (the repo root, with a trailing slash)
+-- A control: { file = "Core/Public.lua", rule = "...", with = "..." } loads that file with the rule, which must be in
+-- it exactly once, put to `with`. The case run so must fail, or it is not looking at the rule.
+M.mutate = nil
+
+--- Load one of the addon's files into GK, with a control's rule cut out of it where M.mutate names that file (run.lua's
+--- controlled): boot's own files, and any a test loads after (UI/PublicBoard.lua).
+function M.loadFile(file, GK)
+    local chunk
+    if M.mutate and M.mutate.file == file then
+        local f = assert(io.open(M.dir .. file, "rb"))
+        -- one line ending, whatever git checked out, so a rule written with a line break matches
+        local src = f:read("*a"):gsub(string.char(13), "")
+        f:close()
+        local a, b = src:find(M.mutate.rule, 1, true)
+        assert(a, "control: the rule is not in " .. file .. ": " .. M.mutate.rule)
+        assert(not src:find(M.mutate.rule, b + 1, true), "control: the rule is in " .. file .. " more than once")
+        chunk = assert((loadstring or load)(src:sub(1, a - 1) .. (M.mutate.with or "") .. src:sub(b + 1), "@" .. file))
+    else
+        chunk = assert(loadfile(M.dir .. file))
+    end
+    chunk("Grudgekeeper", GK)
+end
 M.base = 1800000000         -- time() at clock 0
 
 local function copy(v)
@@ -146,6 +168,54 @@ function M.boot(opts)
     end
     env.C_Timer = {
         After = function(d, fn) table.insert(M.timers, { at = M.clock + d, fn = fn }) end,
+        NewTicker = function(d, fn)
+            local h = { cancelled = false }
+            function h.Cancel(self) self.cancelled = true end
+            local function Tick()
+                if h.cancelled then return end
+                fn()
+                table.insert(M.timers, { at = M.clock + d, fn = Tick })
+            end
+            table.insert(M.timers, { at = M.clock + d, fn = Tick })
+            return h
+        end,
+    }
+    env.UnitLevel = function(unit) return unit == "player" and (opts.level or 60) or nil end
+    -- The board's channel (Public.lua). M.channels: the channels we are in, by name, and their numbers. M.joinAnswer
+    -- (name): false and a join does nothing, as a locked channel or no room; any other answer joins. M.sendAnswer(text):
+    -- what SendAddonMessage answers (nil: Success, 0). M.boardSent collects what went out, M.joins what was asked.
+    -- A message over 255 bytes is refused as the client does (InvalidMessage, 2).
+    M.channels, M.joins, M.boardSent, M.joinAnswer, M.sendAnswer = {}, {}, {}, nil, nil
+    local channelNumber = 4
+    env.GetChannelName = function(name) return M.channels[name] or 0 end
+    env.JoinTemporaryChannel = function(name)
+        table.insert(M.joins, name)
+        if M.joinAnswer and M.joinAnswer(name) == false then return end
+        channelNumber = channelNumber + 1
+        local n = channelNumber
+        M.channels[name] = n
+        -- the client says so a moment later
+        table.insert(M.timers, { at = M.clock + 0.2, fn = function()
+            M.LIB.fire("CHAT_MSG_CHANNEL_NOTICE", "YOU_CHANGED", "", "", n .. ". " .. name, "", "", 0, n, name)
+        end })
+    end
+    env.LeaveChannelByName = function(name) M.channels[name] = nil end
+    -- the chat's filters, by event (Public.lua keeps its channel's lines out of chat)
+    M.chatFilters = {}
+    env.ChatFrame_AddMessageEventFilter = function(event, fn)
+        M.chatFilters[event] = M.chatFilters[event] or {}
+        table.insert(M.chatFilters[event], fn)
+    end
+    env.C_ChatInfo = {
+        RegisterAddonMessagePrefix = function() return true end,
+        SendAddonMessage = function(prefix, text, chatType, target)
+            if #text > 255 then return 2 end
+            local answer = M.sendAnswer and M.sendAnswer(text) or 0
+            if answer == 0 then
+                table.insert(M.boardSent, { prefix = prefix, text = text, dist = chatType, target = target, at = M.clock })
+            end
+            return answer
+        end,
     }
     env.C_AddOns = {
         GetAddOnMetadata = function() return "0.0.0-test" end,
@@ -171,9 +241,9 @@ function M.boot(opts)
     M.rankFlags = nil
 
     local GK = {}
-    for _, file in ipairs({ "Core/Core.lua", "Core/Alts.lua", "Core/Notes.lua", "Core/Import.lua" }) do
-        local chunk = assert(loadfile(M.dir .. file))
-        chunk("Grudgekeeper", GK)
+    for _, file in ipairs({ "Core/Core.lua", "Core/Alts.lua", "Core/Notes.lua", "Core/Import.lua", "Core/Public.lua",
+            "Core/PublicOrders.lua", "Core/PublicScores.lua" }) do
+        M.loadFile(file, GK)
     end
     -- opts.ui: the ledger's side of the notes (NotesUI.lua), with stand-ins for the files it builds on
     if opts.ui then require("ui_mock").load(M, GK) end
@@ -195,6 +265,11 @@ end
 function M.receive(GK, sender, text, dist)
     if (dist or "GUILD") == "GUILD" then M.LIB.guildHeard[sender] = true end
     GK.NotesReceive("GrudgeNotes", text, dist or "GUILD", sender)
+end
+
+--- A message on the board's channel, as the client hands it over (CHAT_MSG_ADDON).
+function M.hearBoard(sender, text)
+    M.LIB.fire("CHAT_MSG_ADDON", "GKBoardB", text, "CHANNEL", sender, "", 0, 5, "GKBounty", 0)
 end
 
 --- What was sent so far, and forget it.

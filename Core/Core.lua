@@ -292,17 +292,17 @@ do
     local ORDERS_ONLY = All(GUILD, "off")
     ORDERS_ONLY.orderDone = "toast"
     GK.SEE = {
-        { id = "standard", name = "Standard", says = "Your big moments, the guild's biggest, and warnings.",
+        { id = "standard", name = "Standard", says = "Your big moments, your guild's biggest ones, and warnings.",
           rows = Rows(MINE_ON, GUILD_STANDARD, WARN_STANDARD) },
-        { id = "all", name = "Everything", says = "Every moment of yours and the guild's, every warning.",
+        { id = "all", name = "Everything", says = "Everything from you and your guild, and every warning.",
           rows = Rows(MINE_ON, All(GUILD, "toast"), All(WARN, "screen")) },
-        { id = "orders", name = "Kill orders", says = "Your moments. From the guild only kill orders fulfilled.",
+        { id = "orders", name = "Kill orders", says = "Your moments, and only completed kill orders from your guild.",
           rows = Rows(MINE_ON, ORDERS_ONLY, WARN_STANDARD) },
-        { id = "mine", name = "Only mine", says = "Your moments and warnings. Nothing from the guild.",
+        { id = "mine", name = "Only mine", says = "Your moments and warnings. Nothing from your guild.",
           rows = Rows(MINE_ON, All(GUILD, "off"), WARN_STANDARD) },
-        { id = "warn", name = "Warnings only", says = "Who is near and who joins your group. No splashes or toasts.",
+        { id = "warn", name = "Warnings only", says = "Only warnings about who's nearby or joins your group.",
           rows = Rows(All(MINE, "off"), All(GUILD, "off"), WARN_STANDARD) },
-        { id = "none", name = "Nothing on screen", says = "No splashes, toasts or warnings. Letters still come.",
+        { id = "none", name = "Nothing on screen", says = "No splashes, toasts or warnings. You still get letters.",
           rows = Rows(All(MINE, "off"), All(GUILD, "off"), All(WARN, "off")) },
     }
     local isGuild, isWarn = All(GUILD, true), All(WARN, true)
@@ -1084,11 +1084,27 @@ function GK.Zone()
     return zoneNow or nil
 end
 
---- The open world: not a dungeon, raid or battleground, where the client hides who is who.
+-- Battlegrounds and arenas by map, for those the client does not call an instance. Mak'gora Arena is fought in
+-- Hyjal Crater, map 2995, whose map row says open world (InstanceType 0), so by IsInInstance alone its deaths
+-- would count as world kills: "exclude hyjal crater bare hardkode inn alle bg id osv sikkert" (the owner,
+-- 2026-12-03). From build 71139: every map in `battlemasterlistxmap` (Alterac Valley 30, Warsong Gulch 489,
+-- Arathi Basin 529, Battle for Blackrock 2777, Mak'gora 2995, Darkspear Islands 2997), Battle for Gilneas 3005
+-- (`map` InstanceType 3, in no queue yet), Warsong Gulch (Winter) 2996, and vanilla's unfinished Azshara Crater
+-- battleground 37 with its barracks 449 and 450 (InstanceType 0; nobody reaches them today).
+local PVP_MAPS = { [30] = true, [37] = true, [449] = true, [450] = true, [489] = true, [529] = true,
+    [2777] = true, [2995] = true, [2996] = true, [2997] = true, [3005] = true }
+
+--- The map we are on: GetInstanceInfo's eighth value (instanceID), a map's id in the open world as inside.
+local function MapID()
+    if not GetInstanceInfo then return nil end
+    return (select(8, GetInstanceInfo()))
+end
+
+--- The open world: not a dungeon, raid, battleground or arena (PVP_MAPS), where the client hides who is who.
 function GK.InWorld()
     if worldNow == nil then
         local inside = IsInInstance()
-        worldNow = not inside
+        worldNow = not inside and not PVP_MAPS[MapID() or 0]
     end
     return worldNow
 end
@@ -1097,11 +1113,13 @@ end
 --- battlegrounds" (the owner, 2026-11-15). Nothing is counted there (GK.InWorld says so already), and
 --- nothing is told: no warning, announcement, letter or letter icon, no Shame alert for the battleground's
 --- raid. What the guild sends meanwhile is kept, and told once you are out. The instance type is the
---- client's own test for one (Blizzard_Game/Vanilla/EventImplementation.lua). Asked each time, never
---- cached: Announce.lua and Letters.lua ask on the very event that changes it, whichever handler runs first.
+--- client's own test for one (Blizzard_Game/Vanilla/EventImplementation.lua), and the map for the arena it
+--- calls open world (PVP_MAPS). Asked each time, never cached: Announce.lua and Letters.lua ask on the very
+--- event that changes it, whichever handler runs first.
 function GK.InBattleground()
     local inside, kind = IsInInstance()
-    return (inside and (kind == "pvp" or kind == "arena")) and true or false
+    if inside and (kind == "pvp" or kind == "arena") then return true end
+    return PVP_MAPS[MapID() or 0] == true
 end
 
 -- Spree tiers: the kill that makes a spree one of these numbers is a milestone. Grudgebound comes again at
@@ -1700,7 +1718,7 @@ local function Help()
     print("  /grudge post  - write a kill order on your target (no enemy targeted: it asks who)")
     print("  /grudge letters  - read your letters")
     print("  /grudge test  - four sample letters, to see what they look like")
-    print("  /grudge news  - the patch notes of this version")
+    print("  /grudge news  - the patch notes of this version (or of one before it: /grudge news 1.15.0)")
     print("  /grudge arrange  - put the letter icon, the splash and the toasts where you want them")
     print("  /grudge spree  - show a sample spree splash and toast (or: spree fulfilled, spree tormentor, spree revenge, spree grudge)")
     print("  /grudge rank  - show a sample new-title splash and toast (or: rank nemesis, rank all)")
@@ -1726,6 +1744,17 @@ SlashCmdList.GRUDGEKEEPER = function(msg)
         GK.OpenLetters()
     elseif cmd == "test" then
         GK.SampleLetters()
+    elseif cmd:match("^news %d") then
+        -- one version's notes: "mulig å se de notesa in game kanskje?" (the owner, 2026-12-01)
+        local version = cmd:match("^news (%S+)")
+        if GK.PATCH_NOTES and GK.PATCH_NOTES[version] then
+            GK.OpenPatchNotes(version)
+        else
+            local have = {}
+            for v in pairs(GK.PATCH_NOTES or {}) do have[#have + 1] = v end
+            table.sort(have)
+            print(("%s: no patch notes for %s. There are: %s."):format(TAG, version, table.concat(have, ", ")))
+        end
     elseif cmd == "news" or cmd == "patch notes" or cmd == "patchnotes" then
         GK.OpenPatchNotes()
     elseif cmd == "arrange" or cmd == "notice" then
@@ -1779,6 +1808,8 @@ SlashCmdList.GRUDGEKEEPER = function(msg)
         GK.TestNewer()                -- a guildie with a newer Grudgekeeper, its line in chat (Debug.lua)
     elseif cmd == "debug public" and GK.PublicProbe then
         GK.PublicProbe()              -- the public board's checks one player can make alone (Debug.lua, #14)
+    elseif cmd == "debug board" and GK.FakeBoard then
+        GK.FakeBoard()                -- the public board filled with made-up players, nothing sent (Debug.lua)
     elseif cmd == "debug meter" then
         GK.MeterProbe()               -- the game's damage meter after a fight (Kills.lua)
     elseif cmd == "debug" then
@@ -1793,8 +1824,9 @@ end
 --- /grudge debug: what the addon can see right now, for telling us what this client allows.
 function GK.Debug()
     local inside, kind = IsInInstance()
-    print(("%s debug: faction %s, guild %s, in instance %s (%s)"):format(TAG, tostring(UnitFactionGroup("player")),
-        tostring(LIB.GuildKey()), tostring(inside), tostring(kind)))
+    print(("%s debug: faction %s, guild %s, in instance %s (%s), map %s"):format(TAG,
+        tostring(UnitFactionGroup("player")), tostring(LIB.GuildKey()), tostring(inside), tostring(kind),
+        tostring(MapID())))
     if LIB.CommStats then
         local sent, received, refused = LIB.CommStats(GK.PREFIX)
         print(("  messages: %s sent, %s received, %s refused"):format(tostring(sent), tostring(received), tostring(refused)))

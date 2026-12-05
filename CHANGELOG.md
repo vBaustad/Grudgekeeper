@@ -1,8 +1,27 @@
 # Changelog
 
-## Unreleased
+## 1.16.0
 
-- **Done says when, even if you were away.** A kill order got while you were offline showed in Done as got "just now" when you logged in. Now it says when it really happened and takes its place in the list by that, and a kill from before the last week no longer shows up as new, as long as the hunter who got them runs this version. With older versions in the guild it shows the time you heard of it, as before. By dakristia.
+- **Public board (beta).** Share kill orders and a weekly leaderboard with your whole faction, not just your guild. It's off by default: turn it on under Settings > Public board. It runs on a hidden channel and never shows in chat.
+- **Early beta: expect problems.** Only a few players have tried the public board so far. Orders, claims and scores can go missing, the rules will change, and the board may be reset. Please tell us here on CurseForge what goes wrong.
+- **Public kill orders.** Choose Public when you post a kill order, and everyone on your faction with the board on can hunt the target. You can post on anyone who killed you or a guildmate in the last 7 days, unless they're more than 10 levels below you. Bounties go up to 50g from you plus 10g from each backer, and orders last 48 hours. Someone camping the flight master? Now your whole faction can get paid to deal with it.
+- **Post it.** The kill order button now says Post it for both guild and public orders (it used to say Seal it), and posting a new order closes the window. Adding gold to an order or editing your own keeps it open.
+- **Public orders look like guild orders.** Bounties show in gold coins, the target's level, race and class appear next to their name, and orders without gold are listed below a line, with when they were posted.
+- **Claims and payment.** The first player to land the killing blow on the target claims the order. Everyone who put gold on it gets a letter, and what you owe shows on the mailbox card, so you can pay by mail or trade. You decide whether you believe the claim: **Mark as paid** or **I won't pay**.
+- **Refusing to pay.** A refusal shows on both you and the hunter, as a count of your debts or their claims this past week. Refuse more than half of what you owe (and at least three) and you can't post or back public orders until that drops. Leave a debt unanswered for 3 days and you can't post new public orders until you answer it.
+- **Low-level claims.** A claim from a player more than 10 levels below the target shows in red, with both levels.
+- **Public leaderboard.** Leaderboard > Public shows this week's points, kills, assists and deaths for everyone on the board, and resets with the weekly reset. Points work the same as on your guild leaderboard. Scores are self-reported, and any that can't be true are hidden for the rest of the week.
+- **Your row stays visible.** On leaderboards with several pages, your own row and rank are pinned to the bottom of every page, on This week, All time and Public.
+- **Hide.** Hide a player from their public order or leaderboard card to block everything they send, or hide a target to hide every order on them. Settings > Public board > Manage hidden players lets you unhide them or hide someone by name.
+- **Level check.** Every public board message includes the sender's level. If it can't be right (lower than before, higher than anyone could have levelled since, or more than one level off from what you see), that player is hidden for you. They show up in your hidden players, where you can unhide them.
+- **Payment history.** A public order's card shows how often its poster has paid out on claims this past week. A day after your claim, you can press **I was not paid** on the card, and it counts against the poster even if they marked it as paid.
+- **Public target nearby.** Get a warning, with your kill order sound, when a public order's target is in sight. It's off by default: turn it on under Settings > Public board.
+- **Who can see this.** While the board is on, each page's title shows who can see it: GUILD ONLY, PUBLIC or ONLY YOU. Kill orders > Mine lists your public orders below your guild orders, marked PUBLIC.
+- **Death Note warnings.** Adding someone to your Death Note or a kill order no longer sets off a warning about them for 10 seconds, so the horn won't go off while you're still dead. The eye over their nameplate still appears right away.
+- **Feign Death.** A hunter's Feign Death no longer counts as a kill or a death. Reported on CurseForge.
+- **Done tab.** Kill orders completed while you were offline now show when they actually happened instead of "just now", and are sorted by that time. Kills older than a week no longer show up as new. This needs the hunter to have this version too. By dakristia.
+- **Older patch notes.** Type `/grudge news 1.15.0` to read an earlier version's notes. `/grudge news` still opens the latest.
+- **Letter icon.** Clicking the letter icon during a warning, when you have no letters, no longer prints "no letters" in chat. The warning bubble pops up again instead.
 
 ## 1.15.0
 

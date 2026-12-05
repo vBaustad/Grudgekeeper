@@ -62,6 +62,15 @@ end
 function GK.LastDeathDebug() return lastDeath end
 function GK.LastAssistDebug() return lastAssist end
 
+--- A hunter's Feign Death, which the game reports as PLAYER_DEAD: "BUG> Feign Death reported me as killed by my rival"
+--- (a player on CurseForge, 2026-12-01). The death was then read like any other, and whoever the recap or the meter
+--- named got it. A secret or missing answer is no feign: a real death must never go uncounted on a guess.
+local function Feigning()
+    local f = UnitIsFeignDeath and UnitIsFeignDeath("player")
+    if Secret(f) then return false end                   -- checked before any comparison of it
+    return f == true
+end
+
 --- A screenshot, a moment later. Only ever from a kill you made (an event), never on a timer of its own.
 function GK.Shot(delay)
     C_Timer.After(delay or 0.3, function() pcall(Screenshot) end)
@@ -140,6 +149,7 @@ function GK.RecordKill(v)
     GK.AddLog({ k = "K", t = now, n = v.key, c = v.c, r = v.r, l = v.l, z = zone, p = points,
         o = orders[1] and orders[1].key or nil, rv = revenge or nil, av = avenged })
     for _, o in ipairs(orders) do GK.Fulfil(o, zone) end
+    if GK.PublicKilled then GK.PublicKilled(v) end      -- a claim on the public board's orders on them (#20)
     GK.SendKill(v, zone, points, avenged, f.k, c.spree, revenge, f.d or 0)
     -- What the kill made of it, for whatever shows it (GK_SPREE, GK_TORMENTOR). Only after the send: the
     -- guild hears the kill first.
@@ -625,6 +635,11 @@ function GK.ResolveDeath()
     deathPending = false
     local id = recapId
     recapId = nil
+    -- still lying there feigning: a Feign Death the start of it missed (Feigning)
+    if Feigning() then
+        lastDeath = "Feign Death: not counted"
+        return
+    end
     if not GK.InWorld() then
         lastDeath = "in an instance: not counted"
         return
@@ -717,6 +732,10 @@ function GK.StartKills()
         if id then recapId = tonumber(id) end
     end)
     LIB.On("PLAYER_DEAD", function()
+        if Feigning() then                       -- a hunter's Feign Death, no death (Feigning)
+            lastDeath = "Feign Death: not counted"
+            return
+        end
         if deathPending then return end
         deathPending = true
         -- in a fight, or one that ended a moment ago: dying ends it (FIGHT_GRACE). Read now, not when the

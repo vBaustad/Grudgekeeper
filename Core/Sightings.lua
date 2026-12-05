@@ -20,6 +20,36 @@ local alerted, shared = {}, {}             -- [order key] = GetTime() of the las
 local plates = {}                          -- nameplate units on screen
 local trackedAt = {}                       -- [key] = GetTime() of the last "Death Note: ... is near"
 
+-- Someone we just put on a kill order or in the Death Note warns only after a moment: "når man legger noen på kill
+-- order, la det gå typ.. 10 sekunder at least før det aktiverer varsler? irriterende om du ligger død og setter dem på
+-- death note elns og insta pinger spilleren" (the owner, 2026-12-01). It warned at once before - tracking someone in
+-- front of you gave the eye and nothing else at first ("og det lager ingen lyd", 2026-11-12) - and still warns, ten
+-- seconds on (GK.JustAdded). The eye comes at once.
+local JUST_ADDED = 10
+local addedAt = {}                         -- [key] = GetTime() we put them on a list; gone once looked at after
+
+local function Quiet(key)
+    local t = key and addedAt[key]
+    if not t then return false end
+    if GetTime() - t < JUST_ADDED then return true end
+    addedAt[key] = nil
+    return false
+end
+
+local function LookAgain()
+    for unit in pairs(plates) do GK.See(unit) end
+    GK.See("target")
+    GK.See("mouseover")
+end
+
+--- We just put them on a list (GK.Track, GK.PostOrder, GK.PublicPost): no warning about them for JUST_ADDED seconds,
+--- then whoever is in sight is looked at again, so one standing in front of you is warned of then.
+function GK.JustAdded(key)
+    if not key then return end
+    addedAt[key] = GetTime()
+    C_Timer.After(JUST_ADDED + 0.1, LookAgain)
+end
+
 function GK.SeenCount() return count end
 
 --- What we saw of someone lately, by GUID or key: { key, guid, c, r, rf, l, t, z } or nil.
@@ -335,12 +365,10 @@ function GK.Track(t)
     list[key] = e
     trackVersion = trackVersion + 1
     GK.Changed()
-    -- Whoever is in sight now is looked at again, so tracking someone in front of you warns at once, as
-    -- their coming into sight would. Only the plates were looked at again before, and the eye came with no
-    -- warning and no sound: "og det lager ingen lyd" (the owner, 2026-11-12).
-    for unit in pairs(plates) do GK.See(unit) end
-    GK.See("target")
-    GK.See("mouseover")
+    -- Whoever is in sight is looked at again ten seconds on, so tracking someone in front of you warns then, as their
+    -- coming into sight would: the eye alone, with no warning and no sound, was "og det lager ingen lyd" (the owner,
+    -- 2026-11-12), and at once was "irriterende om du ligger død og setter dem på death note" (2026-12-01).
+    GK.JustAdded(key)
     return true
 end
 
@@ -369,10 +397,36 @@ end
 --- ALERT_GAP, as a kill order's target. Not asked for in the settings: tracking them was the asking.
 local function TrackedNear(key, e, s)
     e.c, e.r, e.l = s.c or e.c, s.r or e.r, s.l or e.l
+    if Quiet(key) then return end                                -- just written in (GK.JustAdded)
     local now = GetTime()
     if trackedAt[key] and now - trackedAt[key] < ALERT_GAP then return end
     trackedAt[key] = now
     GK.Warn(("Death Note: %s is near!"):format(GK.Show(key)), true, nil, key, key)
+end
+
+-- The target of an open public kill order in sight (rule 7.5; the design's "A near warning for one comes only to a
+-- player who turned it on, only while the target is in sight, and its sound at most once in ten minutes for each
+-- target, as today"): its own row on Settings' Public page, off to begin with, with the guild's sound and its ten
+-- minutes (Notice.lua, NEAR_SOUND_GAP). Never told to the guild and never a pin: a stranger's order is a row and
+-- this warning, nothing more (the design's "Nothing pops up"). An order whose poster we hid says nothing. publicAt
+-- holds only players with an open public order on them: at most the board's 60.
+local publicAt = {}           -- [key] = GetTime() of the last "Public kill order: ... is near"
+local function PublicNear(key)
+    if GK.WarnStyle("alertPublicNear") == "off" or not (GK.PublicActive and GK.PublicActive()) then return end
+    if Quiet(key) then return end                                -- our own public order, just posted
+    if GK.PublicHiddenOn and GK.PublicHiddenOn(key) then return end   -- their orders hidden (rule 5.7)
+    local open = false
+    for _, o in ipairs(GK.PublicOrdersOn and GK.PublicOrdersOn(key) or {}) do
+        if not (GK.PublicHidden and GK.PublicHidden(o.poster)) then
+            open = true
+            break
+        end
+    end
+    if not open then return end
+    local now = GetTime()
+    if publicAt[key] and now - publicAt[key] < ALERT_GAP then return end
+    publicAt[key] = now
+    GK.WarnAs("alertPublicNear", ("Public kill order: %s is near!"):format(GK.Show(key)), true, nil, key, key)
 end
 
 -- One who leads over you in sight warned you until you stood even, from 2026-11-20 until 2026-11-22: "leads over
@@ -469,7 +523,8 @@ local function Spotted(order, s)
         end
     end
     if loud and GK.WarnStyle("alertNear") ~= "off" then
-        if not alerted[order.key] or now - alerted[order.key] > ALERT_GAP then
+        -- not while the order is just posted by us (GK.JustAdded): its warning still speaks for them, so no Death Note's
+        if not Quiet(order.n) and (not alerted[order.key] or now - alerted[order.key] > ALERT_GAP) then
             alerted[order.key] = now
             GK.WarnAs("alertNear", ("%s is near!"):format(GK.Show(order.n)), true, nil, order.n, order.key)
         end
@@ -597,6 +652,8 @@ function GK.See(unit)
     elseif tracked then
         TrackedNear(trackedKey, tracked, s)
     end
+    -- a public order's, where neither the guild's order nor the Death Note is about them: those speak for them
+    if not (order or tracked) then PublicNear(key) end
 end
 
 -- One in your Death Note with you as their target (Settings, Warnings): "skal vi prøve å legge til warning om fiender

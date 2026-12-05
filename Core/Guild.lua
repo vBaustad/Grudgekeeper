@@ -1041,6 +1041,7 @@ function GK.PostOrder(t, reward, note, auto)
                 o.guid, o.c, o.r, o.l = t.guid or o.guid, t.c or o.c, t.r or o.r, t.l or o.l
                 Touched()
                 SendOrder(o)
+                if GK.JustAdded then GK.JustAdded(o.n) end      -- no warning about them for a moment (Sightings.lua)
                 GK.Changed()
                 return o
             end
@@ -1067,6 +1068,8 @@ function GK.PostOrder(t, reward, note, auto)
     Touched()
     Trim(s)
     SendOrder(o)
+    -- no warning about them for a moment: posted standing over our corpse, they are right there (Sightings.lua)
+    if GK.JustAdded then GK.JustAdded(o.n) end
     -- the zone and the pin on the map, when we saw them a moment ago: after the order, so the guild has it to
     -- put the sighting on (Sightings.lua)
     if GK.SightOnPost then GK.SightOnPost(o) end

@@ -395,6 +395,7 @@ GK.AddLedgerPage({
     views = { "watch", "kudos" },                    -- a card opened from outside finds its row in either
     setView = function(view) if PAGE_WORD[view] then karmaView = view end end,
     getView = function() return karmaView end,
+    tag = function() return "GUILD ONLY" end,           -- who sees it (Window.lua, PageTag): both lists are the guild's
     links = function()
         return { { text = "Shame", on = karmaView == "watch", click = function() karmaView = "watch" end },
                  { text = "Kudos", on = karmaView == "kudos", click = function() karmaView = "kudos" end } }

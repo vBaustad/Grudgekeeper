@@ -1052,7 +1052,7 @@ test("kill order sheet: a new order, one of yours, and someone else's pot", func
     eq(p.case, "new")
     eq(p.title, "KILL ORDER")
     eq(p.bounty, "Bounty")
-    eq(p.button, "Seal it")
+    eq(p.button, "Post it")
     eq(p.amount, 0)
     eq(p.note, "")
     eq(p.asksWhy, true)
@@ -3011,6 +3011,32 @@ local function linkTexts(def)
     return table.concat(out, "|")
 end
 
+-- Who sees each page (the design's "Who sees each page"; the owner, 2026-11-30): a tag for each view, none where a
+-- view mixes the guild's and the public board's, and You's line says it instead.
+test("ledger: each page says who sees it - GUILD ONLY, PUBLIC, ONLY YOU - and Mine and You none", function()
+    local GK = bootLedger()
+    GK.SetPublicBoard(true)
+    W.advance(1)
+    local function tagOf(name, view)
+        local def = page(GK, name)
+        if view then def.setView(view) end
+        return def.tag and def.tag() or "none"
+    end
+    eq(tagOf("Kill orders", "guild"), "GUILD ONLY")
+    eq(tagOf("Kill orders", "done"), "GUILD ONLY")
+    eq(tagOf("Kill orders", "public"), "PUBLIC")
+    eq(tagOf("Kill orders", "mine"), "none", "Mine mixes the two")
+    eq(tagOf("Leaderboard", "week"), "GUILD ONLY")
+    eq(tagOf("Leaderboard", "public"), "PUBLIC")
+    eq(tagOf("News"), "GUILD ONLY", "the News, a tab of its own again")
+    eq(tagOf("Death Note"), "ONLY YOU")
+    eq(tagOf("Grudges", "guild"), "GUILD ONLY")
+    eq(tagOf("You"), "none")
+    eq(page(GK, "You").sub(), "Your record; your week is on the public board too", "...its line says it instead")
+    GK.SetPublicBoard(false)
+    eq(page(GK, "You").sub(), "Your record, and what you did lately")
+end)
+
 -- The News a tab of its own again, and You a step apart with Karma (the owner, 2026-12-01: "flytt tab You bort ved
 -- Karma. og jeg tror jeg vil ha News tab tilbake"). From #16 to then the News was a view of Leaderboard.
 test("ledger: Leaderboard is the second tab with This week and All time; the News a tab again; You with Karma", function()
@@ -3699,7 +3725,7 @@ test("what's new: every letter missed, oldest first, once; none on a first insta
     GK.DeliverNews(false)
     eq(#GK.char.letters, 0, "a moment after login, not under the loading screen")
     W.advance(6)
-    eq(#GK.char.letters, 9)
+    eq(#GK.char.letters, 10)
     eq(GK.char.letters[1].news, "1.4.0", "the oldest first")
     eq(GK.char.letters[2].news, "1.5.0")
     eq(GK.char.letters[3].news, "1.6.0")
@@ -3709,17 +3735,18 @@ test("what's new: every letter missed, oldest first, once; none on a first insta
     eq(GK.char.letters[7].news, "1.13.0")
     eq(GK.char.letters[8].news, "1.14.0")
     eq(GK.char.letters[9].news, "1.15.0")
-    eq(GK.db.newsSeen, "1.15.0")
+    eq(GK.char.letters[10].news, "1.16.0")
+    eq(GK.db.newsSeen, "1.16.0")
     GK.DeliverNews(false)                          -- the next login
     W.advance(6)
-    eq(#GK.char.letters, 9, "once")
+    eq(#GK.char.letters, 10, "once")
 
     local GK1 = bootSheets({ me = ME })
     function GK1.NoticeUpdate() end
     GK1.db.newsSeen = "1.4.0"                      -- on 1.4.0: its letter came then
     GK1.DeliverNews(false)
     W.advance(6)
-    eq(#GK1.char.letters, 8)
+    eq(#GK1.char.letters, 9)
     eq(GK1.char.letters[1].news, "1.5.0", "only the ones after it")
     eq(GK1.char.letters[2].news, "1.6.0")
     eq(GK1.char.letters[3].news, "1.7.0")
@@ -3728,13 +3755,14 @@ test("what's new: every letter missed, oldest first, once; none on a first insta
     eq(GK1.char.letters[6].news, "1.13.0")
     eq(GK1.char.letters[7].news, "1.14.0")
     eq(GK1.char.letters[8].news, "1.15.0")
+    eq(GK1.char.letters[9].news, "1.16.0")
 
     local GK2 = bootSheets({ me = ME })
     function GK2.NoticeUpdate() end
     GK2.DeliverNews(true)
     W.advance(6)
     eq(#GK2.char.letters, 0, "a first install: nothing is new")
-    eq(GK2.db.newsSeen, "1.15.0", "and not later either")
+    eq(GK2.db.newsSeen, "1.16.0", "and not later either")
 
     local GK3 = bootSheets({ me = ME })
     function GK3.NoticeUpdate() end
@@ -3742,7 +3770,7 @@ test("what's new: every letter missed, oldest first, once; none on a first insta
     GK3.DeliverNews(false)
     W.advance(6)
     eq(#GK3.char.letters, 0, "letters off: none")
-    eq(GK3.db.newsSeen, "1.15.0")
+    eq(GK3.db.newsSeen, "1.16.0")
 
     local GK4 = bootSheets({ me = ME })
     function GK4.NoticeUpdate() end
@@ -3766,7 +3794,8 @@ test("what's new: short notes from him about no one, each with a button to where
         ["1.12.0"] = { "Patch notes", "A new version of Grudgekeeper is here", "Patch notes" },
         ["1.13.0"] = { "Patch notes", "a quick setup for your settings", "Patch notes" },
         ["1.14.0"] = { "Patch notes", "your grudges across all your characters", "Patch notes" },
-        ["1.15.0"] = { "Patch notes", "pay the bounties you owe", "Patch notes" } }
+        ["1.15.0"] = { "Patch notes", "pay the bounties you owe", "Patch notes" },
+        ["1.16.0"] = { "Patch notes", "the public board", "Patch notes" } }
     for id, w in pairs(want) do
         local d = GK.LetterContent({ id = 1, kind = "news", news = id })
         eq(d.note, true, id)
@@ -5034,7 +5063,7 @@ end)
 local function bootSettings()
     local GK = boot({ me = ME })
     _G.SOUNDKIT = { RAID_WARNING = 1, PVP_THROUGH_QUEUE = 2 }
-    assert(loadfile("UI/Options.lua"))("Grudgekeeper", GK)
+    W.loadFile("UI/Options.lua", GK)          -- through W, so a control can cut a rule out of it
     local chapters = GK.SettingsChapters()
     -- a check row with that key, or a dropdown's cell or a tick on a line with it
     local function Find(key)
@@ -5069,7 +5098,8 @@ test("settings: the Death Note targeting warning is marked BETA, and its help sa
     eq(row.help:sub(1, 9), "In beta. ", "the help begins with it")
     for _, ch in ipairs(chapters) do
         for _, r in ipairs(ch.rows) do
-            if r ~= row then eq(r.tag, nil, "no other row is tagged: " .. tostring(r.label)) end
+            -- but the Public page's beta warning, which carries its own (2026-12-03)
+            if r ~= row and r.kind ~= "beta" then eq(r.tag, nil, "no other row is tagged: " .. tostring(r.label)) end
         end
     end
 end)
@@ -5088,7 +5118,7 @@ test("settings: Quick setup first, nine chapters in two groups, and every saved 
     local _, chapters, Find = bootSettings()
     local names = {}
     for i, ch in ipairs(chapters) do names[i] = ch.name end
-    eq(table.concat(names, ", "), "Quick setup, Mine, Guildies, Warnings, Letters, Death Note, Sharing, "
+    eq(table.concat(names, ", "), "Quick setup, Mine, Guildies, Warnings, Letters, Death Note, Sharing, Public, "
         .. "Nameplates & map, Right-click menu, Buttons & tabs, Appearance")
     eq(tostring(chapters[1].group) .. "/" .. chapters[4].group .. "/" .. chapters[5].group, "nil/NOTIFICATIONS/GENERAL",
         "Quick setup over the two groups")
@@ -5109,7 +5139,7 @@ test("settings: Quick setup first, nine chapters in two groups, and every saved 
         near = "Warnings", shame = "Warnings",
         anyLetters = "Letters", letters = "Letters", myLetters = "Letters", keepLetters = "Letters",
         deathNoteShared = "Death Note",
-        share = "Sharing", shareOutside = "Sharing", autoOrders = "Sharing",
+        share = "Sharing", shareOutside = "Sharing", autoOrders = "Sharing", publicBoard = "Public",
         tooltip = "Nameplates & map", plateMarks = "Nameplates & map", plateNotes = "Nameplates & map",
         mapPins = "Nameplates & map", inspectTab = "Buttons & tabs", guildButton = "Buttons & tabs",
         minimap = "Buttons & tabs", menuFile = "Right-click menu", menuOrder = "Right-click menu",
@@ -5123,14 +5153,62 @@ test("settings: Quick setup first, nine chapters in two groups, and every saved 
     for _, ch in ipairs(chapters) do assert(ch.intro, ch.name .. ": what it is about") end
 end)
 
+-- The public board's page (rule 1.2, the owner 2026-11-30): its one switch, off; locked by Nothing as Sharing's are;
+-- what it is doing; and Quick setup's line, which turns to the page.
+test("settings: the Public page's switch joins and leaves the board, Nothing locks it, and Quick setup says so", function()
+    local GK, chapters, Find = bootSettings()
+    local row = Find("publicBoard")
+    local status, quick
+    for _, ch in ipairs(chapters) do
+        for _, r in ipairs(ch.rows) do
+            if r.kind == "fact" and r.label == "Status" and ch.name == "Public" then status = r end
+            if r.kind == "fact" and r.label == "Public board" and ch.name == "Quick setup" then quick = r end
+        end
+    end
+    assert(status and quick, "a status on the page, and a line on Quick setup")
+    eq(quick.open, "Public", "the line turns to the page")
+    eq(row.get(), false, "off as installed")
+    eq(quick.value(), "Off")
+    row.set(true)
+    eq(GK.db.publicBoard, true)
+    eq(W.joins[1], "GKBounty", "in the board's channel")
+    eq(status.value(), "Connecting")
+    W.advance(1)
+    eq(status.value(), "On")
+    GK.db.mode = "private"
+    eq(row.enabled(), false, "Nothing locks it")
+    eq(row.why(), "Locked while What you share is set to Nothing.")
+    eq(quick.value(), "Off while What you share is set to Nothing")
+    GK.db.mode = "normal"
+    row.set(false)
+    eq(GK.db.publicBoard, nil, "off is nil, the default")
+    eq(W.channels.GKBounty, nil, "out of the channel")
+    eq(quick.value(), "Off")
+end)
+
+-- The page says what goes out under your name, and it has to be all of it (Options.lua): every public message carries
+-- the sender's level (W, G, K, D and L, rule 5.3) and the leaderboard's row their class (PublicScores.lua).
+test("settings: the Public page's note on what is shared names your level and class", function()
+    local _, chapters = bootSettings()
+    local said
+    for _, ch in ipairs(chapters) do
+        for _, r in ipairs(ch.rows) do
+            if ch.name == "Public" and r.kind == "note" and r.text:find("Others see your name", 1, true) then said = r.text end
+        end
+    end
+    assert(said, "the page says what is shared")
+    assert(said:find("level", 1, true), "the level every message carries: " .. said)
+    assert(said:find("class", 1, true), "the class on the leaderboard's row: " .. said)
+end)
+
 -- "dette er en settings for deg selv personlig er det ikke. skrevet som om du bestemmer settingen for hele
 -- guilden" (the owner, 2026-11-22): only the victim's own client posts, so the words are about you, both rules.
 test("settings: the automatic order reads as your own switch, with both its rules", function()
     local _, _, Find = bootSettings()
     local row = Find("autoOrders")
     eq(row.label, "My deaths can post kill orders")
-    assert(row.help:find("you 3 times in half an hour", 1, true), row.help)
-    assert(row.help:find("3 of the guild in two hours", 1, true), row.help)
+    assert(row.help:find("you 3 times in 30 minutes", 1, true), row.help)
+    assert(row.help:find("3 guildmates in 2 hours", 1, true), row.help)
 end)
 
 test("settings: a check row keeps its setting, and does what else the change needs", function()
@@ -5248,7 +5326,7 @@ test("settings: yours splash, toast or off; a guildie's a toast or not, sprees a
     eq(seconds.text(), "7 seconds", "seven seconds until another is picked")
     local times = menuOf(seconds)
     eq(#times, 5)
-    eq(times[3][1], "7 seconds, a splash 3.5")
+    eq(times[3][1], "7 seconds (splash 3.5)")
     times[5][3]()
     eq(GK.db.announceTime, 15, "picked: the seconds, as a number")
     eq(seconds.text(), "15 seconds")
@@ -5497,6 +5575,79 @@ test("settings: no chapter is taller than its page, no line's controls meet, and
         end
         assert(tall <= GK.SETTINGS_ROOM, ("%s: its rows are %d tall, the page %d"):format(ch.name, tall, GK.SETTINGS_ROOM))
     end
+end)
+
+-- FRIZQT__.TTF's advance per character in pixels at 11, 12 and 13, from the space (32) to "~" (126), read from the font
+-- with PIL (2026-12-02): per character they sum to a whole line's width exactly. The game draws FRIZQT about 11% wider
+-- than that (the shared brief: an offline render against the owner's screenshots), so a text is held to its room at that.
+local FRIZ = {
+    [11] = { 3,5,7,7,7,9,9,5,4,4,7,7,3,4,3,5,7,7,7,7,7,7,7,7,7,7,3,3,7,7,7,6,10,8,7,8,8,6,5,9,8,3,3,7,6,11,9,10,7,10,6,7,6,8,7,11,8,7,7,4,4,4,6,6,6,6,7,6,7,7,4,8,7,3,3,6,3,11,7,8,7,7,4,6,4,7,6,9,6,6,6,4,6,4,8 },
+    [12] = { 3,5,8,8,7,10,10,5,4,4,9,8,3,5,3,5,8,8,8,8,8,8,8,8,8,8,3,3,7,8,7,6,10,9,8,9,9,6,5,10,9,3,3,8,6,12,9,11,7,11,7,7,7,8,8,12,9,7,8,4,4,4,6,6,6,7,7,7,8,7,4,9,7,3,3,6,3,11,7,8,8,8,4,6,4,7,7,10,7,7,6,4,7,4,8 },
+    [13] = { 3,5,9,8,8,10,11,5,4,5,9,8,3,5,3,6,8,8,8,8,8,8,8,8,8,8,3,3,8,8,8,7,12,10,9,9,10,8,7,10,10,4,3,9,8,13,11,12,8,12,9,8,7,10,9,13,9,9,9,5,5,4,7,7,7,7,8,7,8,8,4,9,7,3,3,7,3,11,7,9,8,8,4,7,5,7,7,11,7,7,7,4,7,4,9 },
+}
+local GAME_WIDER = 1.11
+
+--- How wide the game draws s in FRIZQT at that size; a byte past ASCII as wide as the widest letter.
+local function Wide(s, size)
+    local t, w = FRIZ[size], 0
+    for i = 1, #s do w = w + (t[s:byte(i) - 31] or t[46]) end
+    return w * GAME_WIDER
+end
+
+--- How many lines s wraps to in a room that wide, a word at a time as the game wraps it.
+local function Lines(s, size, room)
+    local n, line = 1, nil
+    for word in s:gmatch("%S+") do
+        local try = line and (line .. " " .. word) or word
+        if line and Wide(try, size) > room then n, line = n + 1, word else line = try end
+    end
+    return n
+end
+
+-- Words are cut where the game draws them (Options.lua): a help line is one line, cut with "..." past its room, a note
+-- has 40 for two lines, a Quick setup choice's words two lines of 280 beside the dropdown, and a page's intro one line.
+-- The Public board's help ran to 636 of its 526, cut even before the game widens it; One Death Note's help and Their
+-- notes' were cut as the game draws them (found 2026-12-02). Every text is read as the page starts.
+test("settings: every help fits its line, every note and choice its two lines, every intro its one", function()
+    local _, chapters = bootSettings()
+    local cut, looked = {}, 0
+    local function Fits(ch, what, s, size, room, lines)
+        if type(s) == "function" then s = s() end
+        if type(s) ~= "string" or s == "" then return end
+        looked = looked + 1
+        local n = lines == 1 and (Wide(s, size) <= room and 1 or 2) or Lines(s, size, room)
+        if n > lines then
+            cut[#cut + 1] = ("%s, %s: %q is %d wide, past %d line(s) of %d"):format(ch.name, tostring(what), s,
+                math.floor(Wide(s, size)), lines, room)
+        end
+    end
+    for _, ch in ipairs(chapters) do
+        Fits(ch, "intro", ch.intro, 12, 570 - 12, 1)
+        for _, r in ipairs(ch.rows) do
+            if r.kind == "note" then
+                Fits(ch, "a note", r.text, 12, 570 - 20, 2)
+            elseif r.kind == "check" then
+                local room = 570 - (r.child and 30 or 0) - 44           -- TickBox: its words from 40, to 4 short of its end
+                Fits(ch, r.label, r.label, 13, room, 1)
+                Fits(ch, r.label, r.help, 11, room, 1)
+            elseif r.kind == "line" then
+                Fits(ch, r.label, r.help, 11, 570 - 20, 1)
+            elseif r.kind == "hidden" then                                -- its help, or with nobody hidden how to hide
+                Fits(ch, r.label, r.help, 11, 570 - 20, 1)
+                Fits(ch, r.label, r.empty, 11, 570 - 20, 1)
+                Fits(ch, r.button, r.button, 13, 190 - 24, 1)             -- its button: 190 wide, its words inside
+            elseif r.kind == "beta" then                                  -- BetaRow: two lines in the frame, 4 narrower
+                Fits(ch, r.label, r.text, 11, 570 - 4 - 20, 2)
+            elseif r.kind == "choice" then
+                Fits(ch, "a choice", r.says, 12, 570 - 280 - 10, 2)
+            elseif r.kind == "pair" then                                  -- PairRow: the left box 276 wide, the right 290
+                Fits(ch, r.left.label, r.left.help, 11, 280 - 4 - 44, 1)
+                Fits(ch, r.right.label, r.right.help, 11, 570 - 280 - 44, 1)
+            end
+        end
+    end
+    assert(#cut == 0, table.concat(cut, "\n"))
+    assert(looked > 60, "only " .. looked .. " texts looked at")
 end)
 
 -- Search (Options.lua, GK.SearchSettings): a row found by its words lands on its own chapter and row.
@@ -6432,6 +6583,1793 @@ test("alts: the test panel's mode writes nothing", function()
     eq(GK.char.foes["Gank Master"].k, 1, "no removal in test mode")
     eq(GK.ShowAltNudge(), false)
 end)
+
+-- ---------------------------------------------------------------------------
+-- The public board's channel (Core/Public.lua, #19)
+-- ---------------------------------------------------------------------------
+-- Each case comes with controls: the same case with one rule of Public.lua cut out must fail, or it is not looking at
+-- that rule. { what the control cuts, the rule as it stands in the file, what it becomes, the file if not Public.lua }.
+local function controlled(name, fn, controls)
+    test(name, fn)
+    for _, c in ipairs(controls or {}) do
+        test(name .. " [control: " .. c[1] .. "]", function()
+            W.mutate = { file = c[4] or "Core/Public.lua", rule = c[2], with = c[3] }
+            local ok, err = pcall(fn)
+            W.mutate = nil
+            if ok then error("with the rule cut out the case still passes: " .. c[2], 0) end
+            if tostring(err):find("control: the rule is", 1, true) then error(err, 0) end
+        end)
+    end
+end
+
+--- A client with the board on and in its channel; what it sent so far forgotten.
+local function boardOn(opts)
+    local GK, LIB = boot(opts)
+    GK.SetPublicBoard(true)
+    W.advance(1)
+    W.boardSent = {}
+    return GK, LIB
+end
+
+--- A message as a peer's client makes it: the fields, then the sum.
+local function signed(GK, ...)
+    local body = msg(...)
+    return body .. ";" .. GK.PublicSum(body)
+end
+
+local NL = string.char(10)
+local POLSE, GAERD = "P" .. string.char(195, 184) .. "lse Hans", "G" .. string.char(195, 166) .. "rd Balle"
+
+test("public: the sum is FNV-1a of the salt and the text, bytes as they are", function()
+    local GK = boot()
+    -- worked out by hand in Python (2026-11-30): fnv1a32(b"Grudgekeeper public board 1" + text)
+    eq(GK.PublicSum("Z;1"), "aec66baf")
+    eq(GK.PublicSum(msg("W", 1, 7, 2, POLSE, "ROGUE", "Human", 2, 40, 500000, 0, "o", "", "g", "A", 40)), "a937fcbb")
+end)
+
+controlled("public: off until it is turned on; then in the channel, and out again when turned off", function()
+    local GK = boot()
+    W.advance(15)
+    eq(#W.joins, 0, "no channel while the switch is off")
+    eq(GK.PublicSend("Z;1"), false)
+    GK.SetPublicBoard(true)
+    eq(W.joins[1], "GKBounty")
+    assert(W.channels.GKBounty, "in the channel")
+    W.advance(1)                -- the client says we joined
+    assert(GK.PublicSend("Z;1"), "sends once on")
+    eq(#W.boardSent, 1)
+    eq(W.boardSent[1].prefix, "GKBoardB")
+    eq(W.boardSent[1].dist, "CHANNEL")
+    eq(W.boardSent[1].target, tostring(W.channels.GKBounty))
+    GK.SetPublicBoard(false)
+    eq(W.channels.GKBounty, nil, "left")
+    eq(GK.db.publicBoard, nil, "off is nil, the default")
+end, {
+    { "the switch", "GK.db ~= nil and GK.db.publicBoard == true and", "GK.db ~= nil and" },
+})
+
+controlled("public: turned on, the board joins 10 s after the next login", function()
+    boot({ db = { publicBoard = true } })
+    W.advance(9)
+    eq(#W.joins, 0, "not before ten seconds: General and Trade keep their numbers")
+    W.advance(2)
+    eq(W.joins[1], "GKBounty")
+end, {
+    { "the wait", "    C_Timer.After(JOIN_AFTER, function()", "    C_Timer.After(0, function()" },
+})
+
+controlled("public: What you share Nothing keeps it off, and takes us out of the channel", function()
+    local GK = boardOn()
+    assert(W.channels.GKBounty)
+    GK.db.mode = "private"
+    GK.PublicChanged()
+    eq(W.channels.GKBounty, nil, "left")
+    eq(GK.PublicSend("Z;1"), false)
+    W.hearBoard(KARI, signed(GK, "Z", 1))
+    eq(GK.PublicStatus().stats.heard, 0, "nothing heard either")
+end, {
+    { "Nothing", 'GK.Mode() ~= "private" and not GK.testMode', "not GK.testMode" },
+})
+
+controlled("public: one message at a time, two seconds apart, each with its sum", function()
+    local GK = boardOn()
+    for i = 1, 3 do assert(GK.PublicSend(msg("Z", 1, i))) end
+    eq(#W.boardSent, 1, "the first at once")
+    W.advance(1.9)
+    eq(#W.boardSent, 1, "the second waits")
+    W.advance(0.2)
+    eq(#W.boardSent, 2)
+    W.advance(2)
+    eq(#W.boardSent, 3)
+    for i, m in ipairs(W.boardSent) do
+        eq(m.text, msg("Z", 1, i) .. ";" .. GK.PublicSum(msg("Z", 1, i)))
+    end
+end, {
+    { "the gap", "nextAt = now + GAP          -- the next one waits (rule 8.3)", "nextAt = now" },
+})
+
+controlled("public: a throttle answer holds the message and tries again; refused five times, it is let go", function()
+    local GK = boardOn()
+    local refusals = 1
+    W.sendAnswer = function()
+        if refusals > 0 then
+            refusals = refusals - 1
+            return 8
+        end
+        return 0
+    end
+    assert(GK.PublicSend("Z;1"))
+    eq(#W.boardSent, 0, "throttled")
+    W.advance(5)
+    eq(#W.boardSent, 1, "went on the next try")
+    refusals = 99
+    assert(GK.PublicSend("Z;2"))
+    W.advance(60)
+    eq(#W.boardSent, 1)
+    eq(GK.PublicStatus().waiting, 0, "let go")
+    eq(GK.PublicStatus().stats.dropped, 1)
+    W.sendAnswer = nil
+end, {
+    { "holding", "elseif result == ADDON_THROTTLE or result == CHANNEL_THROTTLE then", "elseif false then" },
+})
+
+controlled("public: a message longer than one send is refused, never split", function()
+    local GK = boardOn()
+    eq(GK.PublicSend("Z;" .. string.rep("x", 250)), false)
+    eq(GK.PublicStatus().waiting, 0)
+    eq(#W.boardSent, 0)
+end, {
+    { "the length", "    if #text > MAX_BYTES then", "    if false then" },
+})
+
+controlled("public: a newer message for the same thing takes the waiting one's place", function()
+    local GK = boardOn()
+    assert(GK.PublicSend("Z;0"))
+    assert(GK.PublicSend("Z;old", "order 7"))
+    assert(GK.PublicSend("Z;new", "order 7"))
+    eq(GK.PublicStatus().waiting, 1, "one waits, not two")
+    W.advance(10)
+    eq(#W.boardSent, 2)
+    eq(W.boardSent[2].text, "Z;new;" .. GK.PublicSum("Z;new"))
+end, {
+    { "the key", "                table.remove(queue, i)\n", "" },
+})
+
+-- Every message carries our level as it was when made (rule 5.3, 2026-12-02): a newer one put in an older one's place
+-- would go ahead of messages made before a level up, and read as our level going down. Fails without it: "Z;a;31"
+-- went second, ahead of "Z;b;30".
+controlled("public: a newer message for one waiting goes to the end of the line, so our level never reads as down", function()
+    local GK = boardOn()
+    assert(GK.PublicSend("Z;0"))
+    assert(GK.PublicSend("Z;a;30", "order 7"))
+    assert(GK.PublicSend("Z;b;30", "pledge 3"))
+    assert(GK.PublicSend("Z;a;31", "order 7"))      -- made after a level up
+    eq(GK.PublicStatus().waiting, 2)
+    W.advance(10)
+    eq(#W.boardSent, 3)
+    eq(W.boardSent[2].text, "Z;b;30;" .. GK.PublicSum("Z;b;30"))
+    eq(W.boardSent[3].text, "Z;a;31;" .. GK.PublicSum("Z;a;31"))
+end, {
+    { "to the end", "                table.remove(queue, i)\n                break\n",
+      "                m.text, m.tries = text, 0\n                return true\n" },
+})
+
+controlled("public: a message reaches its reader only with the right sum", function()
+    local GK = boardOn()
+    local heard = {}
+    GK.OnPublic("Z", function(who, fields) heard[#heard + 1] = { who = who, n = fields[3] } end)
+    W.hearBoard(KARI, signed(GK, "Z", 1, "good"))
+    eq(#heard, 1)
+    eq(heard[1].who, KARI)
+    eq(heard[1].n, "good")
+    -- copied and edited by hand: the sum no longer fits
+    W.hearBoard(KARI, (signed(GK, "Z", 1, "good"):gsub("good", "evil")))
+    W.hearBoard(KARI, msg("Z", 1, "no sum"))
+    eq(#heard, 1)
+    eq(GK.PublicStatus().stats.badSum, 2)
+    -- a letter nobody reads is ignored, and someone else's prefix or another chat type never reaches us
+    W.hearBoard(KARI, signed(GK, "Q", 1))
+    W.LIB.fire("CHAT_MSG_ADDON", "GKPublic", signed(GK, "Z", 1, "fork"), "CHANNEL", KARI)
+    W.LIB.fire("CHAT_MSG_ADDON", "GKBoardB", signed(GK, "Z", 1, "guild"), "GUILD", KARI)
+    eq(#heard, 1)
+    eq(GK.PublicStatus().stats.unknown, 1)
+    -- every field comes cleaned: no link, colour or control character gets past the channel
+    W.hearBoard(KARI, signed(GK, "Z", 1, "|cffff0000red|r |Hplayer:x|h[x]|h" .. string.char(7)))
+    eq(#heard, 2)
+    assert(not heard[2].n:find("|", 1, true), "no escape codes: " .. heard[2].n)
+    assert(not heard[2].n:find(string.char(7), 1, true), "no control characters")
+end, {
+    { "the sum", "if not body or GK.PublicSum(body) ~= sum then", "if not body then" },
+    { "cleaning", "out[n] = GK.Clean(text:sub(start, i and i - 1 or nil), 96)", "out[n] = text:sub(start, i and i - 1 or nil)" },
+})
+
+controlled("public: our own echo is dropped before anything is read, by name and by what we sent", function()
+    local GK = boardOn()
+    local heard = 0
+    GK.OnPublic("Z", function() heard = heard + 1 end)
+    assert(GK.PublicSend("Z;1;mine"))
+    W.hearBoard(ME, W.boardSent[1].text)
+    -- the server may name us with a surname the client keeps from us: what we just sent is ours all the same
+    W.hearBoard("Meyer Surname", W.boardSent[1].text)
+    -- and our name, whatever it says: our other PC, or a message we sent before the last twenty
+    W.hearBoard(ME, signed(GK, "Z", 1, "from another PC"))
+    eq(heard, 0)
+    eq(GK.PublicStatus().stats.echo, 3)
+end, {
+    { "our name", "    if IsMe(who) then", "    if false then" },
+    { "what we sent", "        if t == text then", "        if false then" },
+})
+
+controlled("public: a hidden player is dropped before anything is read, and 200 names at most are kept", function()
+    local GK = boardOn()
+    local heard = 0
+    GK.OnPublic("Z", function() heard = heard + 1 end)
+    GK.PublicHide(GAERD)
+    W.hearBoard(GAERD, signed(GK, "Z", 1))
+    eq(heard, 0)
+    eq(GK.PublicStatus().stats.hidden, 1)
+    eq(GK.PublicStatus().senders, 0, "never got as far as the budget")
+    GK.PublicHide(GAERD, false)
+    W.hearBoard(GAERD, signed(GK, "Z", 1))
+    eq(heard, 1)
+    for i = 1, 205 do
+        GK.PublicHide("Name" .. i)
+        W.advance(1)
+    end
+    eq(count(GK.db.publicHidden), 200)
+    eq(GK.PublicHidden("Name1"), false, "the one hidden longest went")
+    eq(GK.PublicHidden("Name205"), true)
+end, {
+    { "hiding", "    if GK.PublicHidden(who) then", "    if false then" },
+    { "the cap", "if n >= MAX_HIDDEN and oldestKey then list[oldestKey] = nil end", "" },
+})
+
+controlled("public: the hidden players listed for Settings, the one hidden last first, and gone when shown again", function()
+    local GK = boardOn()
+    GK.PublicHide(EDVARD)                -- first, and first by name too: the order is the time's, not the names'
+    W.advance(60)
+    GK.PublicHide(KARI)
+    GK.PublicHide(GAERD)                 -- the same second as Kari: by name
+    local list = GK.PublicHiddenList()
+    eq(#list, 3)
+    eq(list[1].who, GAERD, "hidden last, and before Kari by name")
+    eq(list[2].who, KARI, "...the same second")
+    eq(list[3].who, EDVARD, "hidden first, last")
+    eq(list[3].t, W.base + 1, "when")
+    GK.PublicHide(KARI, false)
+    eq(#GK.PublicHiddenList(), 2, "shown again: off the list")
+end, {
+    { "newest first", "        if a.t ~= b.t then return a.t > b.t end", "" },
+})
+
+-- "liker ikke at det blir annonsert slik? det burde være 'gjemt'" (the owner, 2026-12-01)
+controlled("public: every line about the board's channel stays out of chat - notices, joins, leaves, what is typed - no other", function()
+    boardOn()
+    local function Hidden(event, base)
+        for _, fn in ipairs(W.chatFilters[event] or {}) do
+            if fn(nil, event, "text", "Someone", "", "5. " .. base, "", "", 0, 5, base) then return true end
+        end
+        return false
+    end
+    for _, event in ipairs({ "CHAT_MSG_CHANNEL_NOTICE", "CHAT_MSG_CHANNEL_NOTICE_USER", "CHAT_MSG_CHANNEL_JOIN",
+            "CHAT_MSG_CHANNEL_LEAVE", "CHAT_MSG_CHANNEL" }) do
+        eq(Hidden(event, "GKBounty"), true, event)
+        eq(Hidden(event, "GKBounty3"), true, event .. ": the last name too")
+        eq(Hidden(event, "GKTest2"), false, event .. ": a channel not ours")
+    end
+end, {
+    { "joins, leaves and what is typed", '"CHAT_MSG_CHANNEL_LEAVE", "CHAT_MSG_CHANNEL" }) do', "}) do" },
+    { "only ours", "    return Ours(base)", "    return true" },
+})
+
+-- The Public page's row for them (rule 5.5): what it counts, its button to their window (PublicBoard.lua, the
+-- smoke test plays it), and a search for it. The list stood on the page until 2026-12-03.
+test("settings: the Public page counts the hidden players and opens their window, and a search for hidden finds it", function()
+    local GK, chapters = bootSettings()
+    local row, at
+    for ci, ch in ipairs(chapters) do
+        for ri, r in ipairs(ch.rows) do
+            if r.kind == "hidden" then row, at = r, { ci, ri, ch.name } end
+        end
+    end
+    assert(row, "no hidden players on the settings")
+    eq(at[3], "Public", "on the Public page")
+    eq(#row.list(), 0)
+    GK.PublicHide(KARI)
+    eq(row.list()[1].who, KARI)
+    local opened = 0
+    GK.OpenHiddenPlayers = function() opened = opened + 1 end
+    row.open()
+    eq(opened, 1, "its button opens the window")
+    eq(row.button, "Manage hidden players", "the owner's words for it (2026-12-03)")
+    local hit = GK.SearchSettings("hidden players", chapters)[1]
+    assert(hit and hit.chapter == at[1] and hit.row == at[2], "a search finds the row")
+end)
+
+-- The beta said on the Public page (2026-12-03, mockup A): BETA by its name and the warning first, over the switch,
+-- and on no other page. Fails without it: no tag, no box.
+controlled("settings: the Public page says BETA by its name and warns first, over its switch, and no other page does", function()
+    local _, chapters = bootSettings()
+    local public
+    for _, ch in ipairs(chapters) do
+        if ch.name == "Public" then public = ch else
+            eq(ch.tag, nil, ch.name .. ": no tag")
+            for _, r in ipairs(ch.rows) do eq(r.kind == "beta", false, ch.name .. ": no beta box") end
+        end
+    end
+    eq(public.tag, "BETA")
+    local box = public.rows[1]
+    eq(box.kind, "beta", "the warning first")
+    eq(box.tag, "BETA")
+    eq(box.label, "Expect problems")
+    assert(box.text:find("can go missing", 1, true) and box.text:find("CurseForge", 1, true), box.text)
+    eq(public.rows[2].key, "publicBoard", "...and the switch under it")
+    eq(public.rows[2].help:find("beta", 1, true), nil, "the switch's help no longer says it: the box does")
+end, {
+    { "the chapter's tag", '        { group = "GENERAL", name = "Public", title = "Public board", tag = "BETA",',
+      '        { group = "GENERAL", name = "Public", title = "Public board",', "UI/Options.lua" },
+    { "the box", "            BetaBox(),", "", "UI/Options.lua" },
+})
+
+-- Its target near (rule 7.5): on the Public page, off to begin with, locked while the board is off.
+test("settings: the Public page's target near is off to begin with and locked while the board is off", function()
+    local GK, chapters = bootSettings()
+    local row
+    for _, ch in ipairs(chapters) do
+        for _, r in ipairs(ch.rows) do
+            if ch.name == "Public" and r.label == "A public kill order target is near" then row = r end
+        end
+    end
+    assert(row, "no target near on the Public page")
+    local cell = row.parts[1].cell
+    eq(cell.get(), "off", "off to begin with")
+    eq(cell.enabled(), false, "the board off: locked")
+    GK.db.publicBoard = true
+    eq(cell.enabled(), true, "the board on: it can be set")
+    cell.set("chat")
+    eq(GK.WarnStyle("alertPublicNear"), "chat")
+end)
+
+controlled("public: a sender over 10 a minute is not heard again this session", function()
+    local GK = boardOn()
+    local heard = 0
+    GK.OnPublic("Z", function() heard = heard + 1 end)
+    for i = 1, 11 do W.hearBoard(KARI, signed(GK, "Z", 1, i)) end
+    eq(heard, 10)
+    W.advance(3 * 3600)
+    W.hearBoard(KARI, signed(GK, "Z", 1, "later"))
+    eq(heard, 10, "still muted")
+    W.hearBoard(EDVARD, signed(GK, "Z", 1))
+    eq(heard, 11, "others are heard")
+end, {
+    { "a minute's ten", "if s.mn > PER_MINUTE or s.hn > PER_HOUR then", "if s.hn > PER_HOUR then" },
+    { "muted for good", "    if s.muted then return false end", "    if false then return false end" },
+})
+
+controlled("public: a sender over 60 an hour is not heard again either", function()
+    local GK = boardOn()
+    local heard = 0
+    GK.OnPublic("Z", function() heard = heard + 1 end)
+    for i = 1, 61 do
+        W.hearBoard(KARI, signed(GK, "Z", 1, i))
+        W.advance(7)            -- under ten a minute
+    end
+    eq(heard, 60)
+end, {
+    { "an hour's sixty", "if s.mn > PER_MINUTE or s.hn > PER_HOUR then", "if s.mn > PER_MINUTE then" },
+})
+
+controlled("public: 120 a minute from everyone together, and nobody muted for it", function()
+    local GK = boardOn()
+    local heard = 0
+    GK.OnPublic("Z", function() heard = heard + 1 end)
+    for p = 1, 13 do
+        for i = 1, 10 do W.hearBoard("Peer" .. p, signed(GK, "Z", 1, i)) end
+    end
+    eq(heard, 120)
+    eq(GK.PublicStatus().stats.muted, 0)
+    W.advance(61)
+    W.hearBoard("Peer13", signed(GK, "Z", 1, "next minute"))
+    eq(heard, 121, "the last one is heard the next minute")
+end, {
+    { "the channel's budget", "    if minuteCount >= ALL_PER_MINUTE then", "    if false then" },
+})
+
+controlled("public: budgets for 300 senders; a full table lets go of those quiet for an hour", function()
+    local GK = boardOn()
+    local heard = 0
+    GK.OnPublic("Z", function() heard = heard + 1 end)
+    for p = 1, 300 do
+        W.hearBoard("Peer" .. p, signed(GK, "Z", 1))
+        if p % 100 == 0 then W.advance(61) end   -- within the channel's 120 a minute
+    end
+    eq(heard, 300)
+    W.hearBoard("Peer301", signed(GK, "Z", 1))
+    eq(heard, 300, "no room")
+    W.advance(3600)
+    W.hearBoard("Peer301", signed(GK, "Z", 1))
+    eq(heard, 301)
+end, {
+    { "the cap", "        if senderCount >= MAX_SENDERS then" .. NL .. "            stats.overSenders",
+        "        if false then" .. NL .. "            stats.overSenders" },
+    { "letting go", "if not x.muted and now - x.last >= 3600 then", "if false then" },
+})
+
+controlled("public: a password set on the channel moves us to the next name, and hides who set it", function()
+    local GK = boardOn()
+    W.LIB.fire("CHAT_MSG_CHANNEL_NOTICE_USER", "PASSWORD_CHANGED", GAERD, "", "5. GKBounty", "", "", 0, 5, "GKBounty")
+    eq(W.channels.GKBounty, nil, "left the locked one")
+    W.advance(3)
+    assert(W.channels.GKBounty2, "in the next")
+    eq(GK.PublicStatus().channel, "GKBounty2")
+    eq(GK.PublicHidden(GAERD), true)
+    eq(GK.PublicStatus().moves[1].why, "PASSWORD_CHANGED")
+    assert(GK.PublicSend("Z;1"))
+    eq(W.boardSent[#W.boardSent].target, tostring(W.channels.GKBounty2))
+end, {
+    { "hiding who did it", 'if who and who ~= "" then GK.PublicHide(who) end', "" },
+    { "the next name", "state.index, state.joined, state.tries = state.index + 1, false, 0", "state.joined, state.tries = false, 0" },
+})
+
+controlled("public: kicked or banned, we move on and hide who did it; someone else's kick is none of ours", function()
+    local GK = boardOn()
+    W.LIB.fire("CHAT_MSG_CHANNEL_NOTICE_USER", "PLAYER_KICKED", KARI, "", "5. GKBounty", GAERD, "", 0, 5, "GKBounty")
+    eq(GK.PublicStatus().channel, "GKBounty", "Kari's kick")
+    W.LIB.fire("CHAT_MSG_CHANNEL_NOTICE_USER", "PLAYER_KICKED", ME, "", "5. GKBounty", POLSE, "", 0, 5, "GKBounty")
+    W.advance(3)
+    eq(GK.PublicStatus().channel, "GKBounty2")
+    eq(GK.PublicHidden(POLSE), true)
+    eq(GK.PublicHidden(GAERD), false)
+end, {
+    { "ours", "and MeInNotice(player) then", "then" },
+})
+
+controlled("public: a join refused, or never answered, tries the next name; after the last the board gives up", function()
+    local GK = boot()
+    W.joinAnswer = function(name) return name == "never" end
+    GK.SetPublicBoard(true)
+    -- the refusal may not name the channel: in the seconds after we asked, it is ours
+    W.LIB.fire("CHAT_MSG_CHANNEL_NOTICE", "WRONG_PASSWORD", "", "", "", "", "", 0, 0, "")
+    eq(GK.PublicStatus().channel, "GKBounty2")
+    -- GKBounty2 and GKBounty3 say nothing: asked twice, then the next
+    W.advance(60)
+    local st = GK.PublicStatus()
+    eq(st.gaveUp, "NO_ANSWER")
+    eq(st.on, false)
+    eq(#st.moves, 3)
+    eq(GK.PublicSend("Z;1"), false)
+    W.joinAnswer = nil
+end, {
+    { "giving up", "state.gaveUp = why", "" },
+    { "an unnamed refusal", 'or asking and (base == nil or base == "")', "" },
+})
+
+controlled("public: a message from the other side turns the board off for the session; turning it on tries again", function()
+    local GK = boardOn()
+    GK.PublicOtherSide(KARI)
+    eq(W.channels.GKBounty, nil, "left")
+    eq(GK.PublicStatus().off, "OTHER_SIDE")
+    eq(GK.PublicSend("Z;1"), false)
+    GK.SetPublicBoard(true)
+    assert(W.channels.GKBounty, "in again")
+end, {
+    { "turning off", 'state.off = "OTHER_SIDE"', "" },
+})
+
+test("public: the test panel's mode keeps the board out", function()
+    local GK = boot()
+    GK.testMode = true
+    GK.SetPublicBoard(true)
+    eq(#W.joins, 0)
+    GK.testMode = nil
+end)
+
+-- ---------------------------------------------------------------------------
+-- The public board's orders (Core/PublicOrders.lua, #20)
+-- ---------------------------------------------------------------------------
+local PO = "Core/PublicOrders.lua"
+
+--- A W as a peer's client makes it, an open order on Gank Master unless t says otherwise.
+local function order(GK, t)
+    local o = { id = 1, rev = 1, name = GANK, c = "ROGUE", rf = "Orc", sx = 2, l = 40, reward = 200000,
+        expires = time() + 47 * 3600, state = "o", hunter = "", why = "g", side = "A", ml = 50 }
+    for k, v in pairs(t or {}) do o[k] = v end
+    return signed(GK, "W", 1, o.id, o.rev, o.name, o.c, o.rf, o.sx, o.l, o.reward, o.expires, o.state, o.hunter, o.why,
+        o.side, o.ml)
+end
+
+local function held(GK, poster, id)
+    for _, o in ipairs(GK.PublicOrders()) do
+        if o.poster == poster and o.id == id then return o end
+    end
+    return nil
+end
+
+--- Names a character could have, with no digit: Orc Ab, Orc Ac, ...
+local function nameOf(prefix, i)
+    return prefix .. " " .. string.char(65 + math.floor(i / 26), 97 + i % 26)
+end
+
+controlled("public orders: a peer's order is kept, and pledges make its pot; 0 takes one back", function()
+    local GK = boardOn()
+    W.hearBoard(KARI, order(GK))
+    local o = held(GK, KARI, 1)
+    assert(o, "kept")
+    eq(o.n, GANK)
+    eq(o.reward, 200000)
+    eq(o.why, "g")
+    W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, 1, 50000, 40))
+    eq(GK.PublicPot(o), 250000)
+    W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, 1, 0, 40))
+    eq(o.pot[EDVARD], nil, "taken back")
+    eq(GK.PublicPot(o), 200000)
+end, {
+    { "taking back", "    if copper == 0 then", "    if false then", PO },
+})
+
+controlled("public orders: the poster's word goes, but never backwards, never older, never about someone else", function()
+    local GK = boardOn()
+    W.hearBoard(KARI, order(GK))
+    W.hearBoard(KARI, order(GK, { rev = 2, reward = 300000 }))
+    local o = held(GK, KARI, 1)
+    eq(o.reward, 300000, "a newer rev")
+    W.hearBoard(KARI, order(GK, { rev = 2, reward = 100000 }))
+    eq(o.reward, 300000, "the same rev is old news")
+    W.hearBoard(KARI, order(GK, { rev = 3, name = "Other Orc" }))
+    eq(o.n, GANK, "an order is about one player for good")
+    eq(o.rev, 2)
+    W.hearBoard(KARI, order(GK, { rev = 4, state = "x" }))
+    eq(o.state, "x", "withdrawn")
+    W.hearBoard(KARI, order(GK, { rev = 5, state = "o" }))
+    eq(o.state, "x", "never open again")
+end, {
+    { "newer only", "if rev <= o.rev or RANK", "if RANK", PO },
+    { "forward only", "RANK[state] < RANK[o.state] or ", "", PO },
+    { "the same target", "        if target ~= o.n then return end", "", PO },
+})
+
+controlled("public orders: never on you, the poster, a guildie, a friend or our side - and that poster muted", function()
+    local GK = boardOn()
+    W.LIB.roster["Edvard Guild-Realm"] = { rankIndex = 5 }
+    GK.IsFriend = function(key) return key == NICE end
+    W.hearBoard(KARI, order(GK, { id = 1, name = ME }))
+    W.hearBoard(KARI, order(GK, { id = 2, name = KARI }))
+    W.hearBoard(KARI, order(GK, { id = 3, name = "Edvard Guild" }))
+    W.hearBoard(KARI, order(GK, { id = 4, name = NICE }))
+    eq(#GK.PublicOrders(), 0, "none kept")
+    eq(GK.PublicStatus().stats.muted, 0, "nobody muted for these")
+    W.hearBoard(EDVARD, order(GK, { id = 5, name = "Hugh Human", rf = "Human" }))
+    eq(#GK.PublicOrders(), 0, "one of our side")
+    W.hearBoard(EDVARD, order(GK, { id = 6 }))
+    eq(#GK.PublicOrders(), 0, "and Edvard is not heard again")
+    eq(GK.PublicStatus().stats.muted, 1)
+end, {
+    { "you", '    if key == Me() then return "you" end', "", PO },
+    { "the poster", '    if key == poster then return "the poster" end', "", PO },
+    { "a guildie", '    if LIB.KnownGuildie(key) then return "a guildie" end', "", PO },
+    { "a friend", '    if GK.IsFriend and GK.IsFriend(key) then return "a friend" end', "", PO },
+    { "our side", "if GK.EnemyRace(rf) == false or", "if false and", PO },
+    { "the mute", 'if no == "our side" and GK.PublicMute then GK.PublicMute(who) end', "", PO },
+})
+
+-- One order on a player since 2026-12-01 (rule 2.6; the owner picked it of four guards, "Alle fire"): three posters
+-- could each have one until then. Fails without it: a second poster's order was kept beside the first.
+controlled("public orders: 3 open per poster, and one order on a player - the one posted first, on every client", function()
+    local GK = boardOn()
+    for i = 1, 4 do W.hearBoard(KARI, order(GK, { id = i, name = nameOf("Orc", i) })) end
+    eq(#GK.PublicOrders(), 3, "Kari's fourth is not taken")
+    local first = time() + 40 * 3600
+    W.hearBoard(EDVARD, order(GK, { id = 11, name = "Hunted Orc", expires = first }))
+    W.hearBoard("Peer One", order(GK, { id = 12, name = "Hunted Orc", expires = first + 60 }))
+    eq(#GK.PublicOrdersOn("Hunted Orc"), 1, "a second poster adds gold to the one up")
+    eq(GK.PublicOrdersOn("Hunted Orc")[1].poster, EDVARD)
+    -- one that says it went up before Edvard's, eight hours ago, heard only now: the one up stays (Daniel's review on
+    -- #47, point 1: a sender sets its own expiry), and so does it against his "runs out in a second"
+    W.hearBoard("Peer Two", order(GK, { id = 13, name = "Hunted Orc", expires = first - 60 }))
+    W.hearBoard("Peer Three", order(GK, { id = 15, name = "Hunted Orc", expires = time() + 1 }))
+    eq(#GK.PublicOrdersOn("Hunted Orc"), 1)
+    eq(GK.PublicOrdersOn("Hunted Orc")[1].poster, EDVARD, "older than two posted at once: the one up stays")
+    -- two posted at once: the one that went up first takes the place of the other, so every board ends with the same
+    W.hearBoard("Peer Three", order(GK, { id = 16, name = "Fresh Orc", expires = time() + 48 * 3600 }))
+    W.hearBoard("Peer Four", order(GK, { id = 17, name = "Fresh Orc", expires = time() + 48 * 3600 - 120 }))
+    eq(#GK.PublicOrdersOn("Fresh Orc"), 1)
+    eq(GK.PublicOrdersOn("Fresh Orc")[1].poster, "Peer Four", "the one posted first")
+    W.hearBoard("Peer Five", order(GK, { id = 18, name = "Fresh Orc", expires = time() + 48 * 3600 }))
+    eq(GK.PublicOrdersOn("Fresh Orc")[1].poster, "Peer Four", "one posted after it, at once: the first still stays")
+    -- posting where one is up: the gold goes on it
+    GK.char.foes["Hunted Orc"] = { k = 0, d = 1, hits = {}, last = time(), lastDeath = time() - 60 }
+    eq(select(2, GK.PublicCanPost({ key = "Hunted Orc", rf = "Orc", l = 52 })), "Someone has one on them: add your gold to it.")
+    -- ours, posted after one we hear later: ours is withdrawn and says who was first
+    GK.char.foes["Late Orc"] = { k = 0, d = 1, hits = {}, last = time(), lastDeath = time() - 60 }
+    local mine = assert(GK.PublicPost({ key = "Late Orc", rf = "Orc", l = 52 }, 10000, "c"))
+    W.hearBoard(EDVARD, order(GK, { id = 14, name = "Late Orc", expires = mine.expires - 120 }))
+    eq(mine.state, "x", "ours comes down")
+    eq(mine.lostTo, EDVARD)
+    eq(GK.PublicOrdersOn("Late Orc")[1].poster, EDVARD)
+end, {
+    { "per poster", "    if OpenOf(s, who) >= MAX_OPEN_PER_POSTER then return end", "", PO },
+    { "one per target", "        if Earlier(other.expires or 0, other.poster, expires, who) then return end", "", PO },
+    { "the first stays", "    if exp ~= exp2 then return exp < exp2 end", "    if exp ~= exp2 then return exp > exp2 end", PO },
+    { "ours withdrawn", "            other.rev, other.lostTo = other.rev + 1, who", "            other.rev = other.rev + 1", PO },
+    { "posting", '    if OpenOn(s, key, me) then return false, "Someone has one on them: add your gold to it." end', "", PO },
+    { "two at once", "        if expires - LASTS < now - TOGETHER then return end\n", "", PO },
+})
+
+-- One we put gold on is weighed as any other (Daniel's review on #47, point 2; the owner, 2026-12-02: "bygg a og 2"):
+-- kept for its backers alone, their board and everyone else's showed two orders on one player. It comes down for them
+-- too, and says who was first (SayAll says pledges on open orders only). Fails without it: Edvard's order stayed on our
+-- board alone.
+controlled("public orders: one we backed comes down when one posted at once went up first, and says who was first", function()
+    local GK = boardOn()
+    local now = time()
+    W.hearBoard(EDVARD, order(GK, { id = 21, name = "Fresh Orc", expires = now + 48 * 3600 }))
+    assert(GK.PublicPledge(EDVARD, 21, 50000))
+    W.hearBoard(KARI, order(GK, { id = 22, name = "Fresh Orc", expires = now + 48 * 3600 - 60 }))
+    eq(#GK.PublicOrdersOn("Fresh Orc"), 1, "one order on them, as on every client")
+    eq(GK.PublicOrdersOn("Fresh Orc")[1].poster, KARI, "the one posted first")
+    local backed = held(GK, EDVARD, 21)
+    assert(backed, "the one we backed is kept, to say why it came down")
+    eq(backed.state, "x", "withdrawn for us too")
+    eq(backed.lostTo, KARI, "and who was first")
+end, {
+    { "every client", "        if expires - LASTS < now - TOGETHER then return end\n",
+      "        if expires - LASTS < now - TOGETHER then return end\n        if other.poster ~= Me() and Kept(other) then return end\n", PO },
+    { "who was first", "            Close(other, \"x\", now)\n            other.lostTo = who\n", "            s.orders[Key(other.poster, other.id)] = nil\n", PO },
+})
+
+-- Never on someone more than 10 levels below the poster (rule 2.9, 2026-12-01): by the levels the order carries, and
+-- for our own by ours and theirs as we see them. Fails without it: a 60's order on a 30 was kept and could be posted.
+controlled("public orders: none on a player more than 10 levels below the poster; ?? and unknown are let through", function()
+    local GK = boardOn()
+    W.hearBoard(KARI, order(GK, { id = 1, name = nameOf("Orc", 1), l = 39, ml = 50 }))
+    eq(#GK.PublicOrdersOn(nameOf("Orc", 1)), 0, "11 below")
+    W.hearBoard(KARI, order(GK, { id = 2, name = nameOf("Orc", 2), l = 40, ml = 50 }))
+    eq(#GK.PublicOrdersOn(nameOf("Orc", 2)), 1, "10 below is fine")
+    W.hearBoard(KARI, order(GK, { id = 3, name = nameOf("Orc", 3), l = -1, ml = 50 }))
+    eq(#GK.PublicOrdersOn(nameOf("Orc", 3)), 1, "a skull is not below anyone")
+    W.hearBoard(EDVARD, order(GK, { id = 4, name = nameOf("Orc", 4), l = "", ml = 60 }))
+    eq(#GK.PublicOrdersOn(nameOf("Orc", 4)), 1, "an unknown level")
+    GK.char.foes["Low Orc"] = { k = 0, d = 1, hits = {}, last = time(), lastDeath = time() - 60 }
+    eq(select(2, GK.PublicCanPost({ key = "Low Orc", rf = "Orc", l = 45 })), "They are more than 10 levels below you.")
+    assert(GK.PublicCanPost({ key = "Low Orc", rf = "Orc", l = 50 }), "10 below us")
+end, {
+    { "heard", "    if TooFarBelow(f[16], f[9]) then return end", "", PO },
+    { "posted", "    if TooFarBelow(UnitLevel and UnitLevel(\"player\"), t.l) then", "    if false then", PO },
+    { "the gap", "and p - t > LEVEL_GAP", "and p - t > 100", PO },
+    { "a skull", "and p > 0 and t > 0 and", "and", PO },
+})
+
+-- The level history (rule 5.3; the owner, 2026-12-02: "Build it now"). Every message carries its sender's level, and a
+-- level no honest client says hides the sender (rule 5.4). These read the real messages, W, G, K and D as peers make
+-- them, not the positions Public.lua reads them from. Fails without it: every level was believed.
+controlled("public: a level said lower than before hides the sender; a claim said again at the kill's level does not", function()
+    local GK = boardOn()
+    for id = 1, 3 do W.hearBoard(KARI, order(GK, { id = id, name = nameOf("Orc", id), ml = 50 })) end
+    W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, 2, 10000, 44))
+    W.advance(3600)
+    W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, 3, 10000, 47))
+    -- his claim on order 1, made at 44 and said again since (PublicOrders.lua SayAll)
+    W.hearBoard(EDVARD, signed(GK, "K", 1, KARI, 1, 44))
+    eq(held(GK, KARI, 1).hunter, EDVARD, "a claim at the kill's level is read")
+    eq(GK.PublicHidden(EDVARD), false)
+    W.hearBoard(EDVARD, signed(GK, "D", 1, KARI, 2, EDVARD, 1, 46))
+    eq(GK.PublicHidden(EDVARD), true, "46 after 47")
+    eq(GK.PublicStatus().stats.levelLie, 1)
+    W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, 3, 0, 47))
+    eq(held(GK, KARI, 3).pot[EDVARD].c, 10000, "nothing of his is read after")
+end, {
+    { "down", "        if not claim and said < top then return false end\n", "" },
+    { "a claim's own level", 'local claim = letter == "K"', "local claim = false" },
+    { "hidden", "        GK.PublicHide(who)\n", "" },
+})
+
+controlled("public: a level that rises faster than anyone levels hides the sender: 3 minutes a level below 20, 10 from it", function()
+    local GK = boardOn()
+    W.hearBoard(KARI, order(GK, { id = 1, name = nameOf("Orc", 1), l = 15, ml = 10 }))
+    W.advance(60)
+    W.hearBoard(KARI, order(GK, { id = 2, name = nameOf("Orc", 2), l = 15, ml = 12 }))
+    eq(GK.PublicHidden(KARI), false, "two at once: about to make the next, and a pile of quests handed in")
+    W.advance(60)
+    -- from 12 a minute ago a 13 would be fine; from 10 two minutes ago it is not, and 10 is what she is measured from
+    W.hearBoard(KARI, order(GK, { id = 3, name = nameOf("Orc", 3), l = 15, ml = 13 }))
+    eq(GK.PublicHidden(KARI), true, "a third two minutes after the first")
+    W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, 1, 10000, 30))
+    W.advance(25 * 60)
+    W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, 2, 10000, 34))
+    eq(GK.PublicHidden(EDVARD), false, "two at once, and two more in 25 minutes")
+    W.advance(4 * 60)
+    W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, 1, 20000, 35))
+    eq(GK.PublicHidden(EDVARD), true, "a fifth before half an hour is up")
+    -- a message with no level is not read, and hides nobody: an honest client always has its own
+    W.hearBoard("Peer One", order(GK, { id = 1, name = nameOf("Orc", 5), ml = "" }))
+    eq(held(GK, "Peer One", 1), nil, "no level: not read")
+    eq(GK.PublicStatus().stats.noLevel, 1)
+    eq(GK.PublicHidden("Peer One"), false)
+end, {
+    { "the rate", "        if now >= t and said > Reachable(l, now - t) then return false end\n", "" },
+    { "measured from", "said + BURST <= Reachable(l, now - t) then", "true then" },
+    { "10 minutes from 20", "local LOW_LEVELS = 20", "local LOW_LEVELS = 100" },
+    { "no level", "    if not said or said < 1 then return nil end\n", "    if not said then return true end\n" },
+})
+
+controlled("public: a level more than one away from what our own client shows hides the sender", function()
+    local GK = boardOn()
+    local levels = {}
+    _G.UnitLevel = function(unit) return unit == "player" and 60 or levels[unit] end
+    local ok, err = pcall(function()
+        W.units.target, levels.target = KARI, 40
+        W.hearBoard(KARI, order(GK, { id = 1, name = nameOf("Orc", 1), l = 40, ml = 41 }))
+        eq(GK.PublicHidden(KARI), false, "one up: she may have made it since")
+        W.units.mouseover, levels.mouseover = EDVARD, 30
+        W.hearBoard(EDVARD, signed(GK, "K", 1, KARI, 1, 25))
+        eq(GK.PublicHidden(EDVARD), false, "a claim said again at the kill's level")
+        W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, 1, 10000, 28))
+        eq(GK.PublicHidden(EDVARD), true, "two below what we see")
+        _G.IsInGroup = function() return true end
+        W.units.party2, levels.party2 = "Peer One", 20
+        W.hearBoard("Peer One", signed(GK, "G", 1, KARI, 1, 10000, 22))
+        eq(GK.PublicHidden("Peer One"), true, "two above, in our group")
+        W.units.target, levels.target = "Peer Two", -1     -- far above us: the game shows "??"
+        W.hearBoard("Peer Two", signed(GK, "G", 1, KARI, 1, 10000, 60))
+        eq(GK.PublicHidden("Peer Two"), false, "a skull says nothing")
+    end)
+    _G.IsInGroup = nil
+    if not ok then error(err, 0) end
+end, {
+    { "what we see", "    if seen and (said > seen + 1 or (not claim and said < seen - 1)) then return false end\n", "" },
+    { "below what we see", " or (not claim and said < seen - 1)", "" },
+    { "the group", "    if IsInGroup and IsInGroup() then\n", "    if false then\n" },
+    { "a skull", "    return (l and l > 0) and l or nil\n", "    return l\n" },
+})
+
+controlled("public: the level history is kept in the saved file, 300 senders, the one heard longest ago going first", function()
+    local GK = boardOn()
+    W.hearBoard(KARI, order(GK, { id = 1, name = nameOf("Orc", 1), ml = 50 }))
+    W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, 1, 10000, 20))
+    local GK2 = boardOn({ db = GK.db })
+    W.advance(GK.DAY)
+    W.hearBoard(EDVARD, signed(GK2, "G", 1, KARI, 1, 20000, 45))
+    eq(GK2.PublicHidden(EDVARD), false, "a day later: anything up")
+    W.hearBoard(KARI, signed(GK2, "G", 1, EDVARD, 1, 10000, 49))
+    eq(GK2.PublicHidden(KARI), true, "lower than she said in the session before")
+    -- 300 senders kept: the 301st takes the place of the one heard longest ago
+    for i = 1, 298 do
+        W.hearBoard(nameOf("Peer", i), signed(GK2, "G", 1, KARI, 1, 10000, 30))
+        W.advance(0.6)              -- 120 a minute from everyone together
+    end
+    eq(count(GK2.db.publicLevels), 300)
+    W.advance(3601)                 -- the budgets' own 300 let go of those quiet for an hour
+    W.hearBoard("Peer Last", signed(GK2, "G", 1, KARI, 1, 10000, 30))
+    eq(count(GK2.db.publicLevels), 300)
+    -- Kari was last heard in the session before: her lie keeps nothing of what it said
+    eq(GK2.db.publicLevels[KARI], nil, "Kari, heard longest ago, went")
+    assert(GK2.db.publicLevels["Peer Last"], "the new one is kept")
+    assert(GK2.db.publicLevels[EDVARD], "Edvard, heard a day later, stays")
+end, {
+    { "kept", "    GK.db.publicLevels = type(GK.db.publicLevels) == \"table\" and GK.db.publicLevels or {}\n    local list = GK.db.publicLevels\n",
+      "    local list = {}\n" },
+    { "the cap", "        if n >= MAX_LEVELS and oldKey then list[oldKey] = nil end\n", "" },
+    { "heard longest ago", "if not oldest or at2 < oldest then", "if not oldest or at2 > oldest then" },
+})
+
+--- The public board's pages (UI/PublicBoard.lua) over a booted board, with stand-ins for what other UI files give it.
+local function boardPages(GK)
+    GK.Ago = GK.Ago or function() return "3 days ago" end
+    GK.Describe = GK.Describe or function() return "" end
+    GK.MoneyText = GK.MoneyText or function(c) return tostring(c) end
+    W.loadFile("UI/PublicBoard.lua", GK)
+    return GK
+end
+
+-- A public order's card says how its poster has paid out this past week (rule 4.7, 2026-12-01), as this client heard
+-- it: a claim under a day old is not yet unpaid. Fails without it: the card had no such line.
+controlled("public orders: a poster's record - paid of claimed this past week, a fresh claim not counted", function()
+    local GK = boardPages((boardOn()))
+    eq(select(2, GK.PublicPosterRecord(KARI)), 0, "nothing heard")
+    for i = 1, 3 do W.hearBoard(KARI, order(GK, { id = i, name = nameOf("Orc", i) })) end
+    W.hearBoard(KARI, order(GK, { id = 1, rev = 2, name = nameOf("Orc", 1), state = "c", hunter = EDVARD }))
+    W.hearBoard(KARI, order(GK, { id = 2, rev = 2, name = nameOf("Orc", 2), state = "c", hunter = EDVARD }))
+    eq(select(2, GK.PublicPosterRecord(KARI)), 0, "claimed just now: not unpaid yet")
+    W.advance(GK.DAY + 60)
+    W.hearBoard(KARI, order(GK, { id = 2, rev = 3, name = nameOf("Orc", 2), state = "p", hunter = EDVARD,
+        expires = time() + 3600 }))
+    local paid, claimed = GK.PublicPosterRecord(KARI)
+    eq(paid, 1)
+    eq(claimed, 2, "one paid, one claimed a day ago and not")
+    local card = GK.PublicCard(KARI, 3)
+    local said
+    for _, l in ipairs(card.lines) do if l:find("^Paid out:") then said = l end end
+    eq(said, "Paid out: 1 of 2 claims this past week")
+    -- drawn as the guild's poster (2026-12-01, "litt kjedelig design"): three tiles, the order's facts, and the pot
+    local rich = card.rich
+    eq(rich and rich.kicker, "Public order")
+    eq(rich.tiles[1][2], "Bounty")
+    eq(rich.tiles[2][2], "Runs out")
+    eq(rich.tiles[3][1], "1/2", "the poster's record in a tile")
+    eq(rich.sections[1].head, "The order")
+    eq(rich.sections[1].rows[1][1], "Posted by")
+    eq(rich.sections[2], nil, "no pot section with the poster's gold alone")
+    W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, 3, 50000, 40))
+    rich = GK.PublicCard(KARI, 3).rich
+    eq(rich.sections[2] and rich.sections[2].head, "The pot", "a pledge: the pot gets its section")
+    eq(#rich.sections[2].rows, 2, "the poster's reward and Edvard's pledge")
+end, {
+    { "the poster", "    d.rich = RichOrder(o, mine, d, facts)", "", "UI/PublicBoard.lua" },
+    { "paid", '            if o.state == "p" and not o.notPaid then', '            if false then', PO },
+    { "a day", "            elseif o.state == \"p\" or (o.state == \"c\" and age >= PAID_AFTER) then",
+      "            elseif o.state == \"p\" or o.state == \"c\" then", PO },
+})
+
+-- "This past week" is a week (Daniel's review on #47, 2026-12-01, point 4): an order we backed is kept 30 days, and the
+-- poster's record counted all of it. Fails without it: a claim paid eight days ago still read as 1 of 1.
+controlled("public orders: a poster's record counts this past week only, though we keep what we backed a month", function()
+    local GK = boardPages((boardOn()))
+    W.hearBoard(KARI, order(GK, { id = 1, name = nameOf("Orc", 1) }))
+    assert(GK.PublicPledge(KARI, 1, 50000))
+    W.hearBoard(EDVARD, signed(GK, "K", 1, KARI, 1, 45))
+    W.hearBoard(KARI, order(GK, { id = 1, rev = 2, name = nameOf("Orc", 1), state = "p", hunter = EDVARD,
+        expires = time() + 3600 }))
+    local paid, claimed = GK.PublicPosterRecord(KARI)
+    eq(paid, 1, "paid just now")
+    eq(claimed, 1)
+    W.advance(8 * GK.DAY)
+    assert(held(GK, KARI, 1), "we backed it, so it is kept")
+    paid, claimed = GK.PublicPosterRecord(KARI)
+    eq(claimed, 0, "eight days ago is not this past week")
+    eq(paid, 0)
+end, {
+    { "a week", "        if o.poster == poster and age < KEEP_CLOSED then\n", "        if o.poster == poster then\n", PO },
+})
+
+-- Rule 4.4 on the public board (picked 2026-11-30, built 2026-12-01): a share owed 3 days with no answer stops our own
+-- new public orders; paid, or "I won't pay", lifts it. Fails without it: posting went on with the debt unanswered.
+controlled("public orders: a share owed 3 days with no answer stops new orders; paying or refusing lifts it", function()
+    local GK = boardOn()
+    W.hearBoard(KARI, order(GK, { id = 1, name = nameOf("Orc", 1) }))
+    assert(GK.PublicPledge(KARI, 1, 50000))
+    W.hearBoard(EDVARD, signed(GK, "K", 1, KARI, 1, 45))
+    local o = held(GK, KARI, 1)
+    assert(o.owed, "we owe Edvard our pledge")
+    local t = { key = GANK, rf = "Orc", l = 52 }
+    GK.char.foes[GANK] = { k = 0, d = 1, hits = {}, last = time(), lastDeath = time() - 60 }
+    assert(GK.PublicCanPost(t), "a fresh debt stops nothing")
+    W.advance(3 * GK.DAY + 60)
+    GK.char.foes[GANK].lastDeath = time() - 60
+    eq(select(2, GK.PublicCanPost(t)), "You owe Edvard a public bounty from 3 days ago: pay it, or answer it on its card.")
+    GK.PublicRefuse(o)
+    assert(GK.PublicCanPost(t), "I won't pay: a dispute, never a lock (rule 4.5)")
+    o.owed.refused = nil
+    GK.PublicPaid(o)
+    assert(GK.PublicCanPost(t), "paid")
+end, {
+    { "the lock", "        if d and not d.paid and not d.refused and now - (d.t or now) >= OWED_LOCK then",
+      "        if false then", PO },
+    { "three days", "local OWED_LOCK = 3 * GK.DAY", "local OWED_LOCK = 30 * GK.DAY", PO },
+})
+
+-- Rule 3.6, choice 14 (the owner's draft A, Daniel agrees, 2026-12-01): a claimer more than 10 levels under the target
+-- in red, with both levels and the gap, as the claim and the order say them. Fails without it: no level was kept.
+controlled("public orders: a claimer more than 10 levels under the target shows in red, with the levels, never as proof", function()
+    local GK = boardPages((boardOn()))
+    W.hearBoard(KARI, order(GK, { id = 1, name = nameOf("Orc", 1), l = 55, ml = 55 }))
+    W.hearBoard(KARI, order(GK, { id = 2, name = nameOf("Orc", 2), l = 55, ml = 55 }))
+    W.hearBoard(EDVARD, signed(GK, "K", 1, KARI, 1, 40))
+    W.hearBoard("Peer One", signed(GK, "K", 1, KARI, 2, 50))
+    local gap, h, lvl = GK.PublicClaimGap(held(GK, KARI, 1))
+    eq(gap, 15, "40 claiming a 55")
+    eq(h, 40)
+    eq(lvl, 55)
+    eq(GK.PublicClaimGap(held(GK, KARI, 2)), nil, "5 under is nothing to show")
+    local said
+    for _, l in ipairs(GK.PublicCard(KARI, 1).lines) do if l:find("^Level:") then said = l end end
+    assert(said and said:find("Edvard is 15 levels below the target %(40 against 55%)%."), tostring(said))
+    assert(said:find("|cff", 1, true), "in red")
+    for _, l in ipairs(GK.PublicCard(KARI, 2).lines) do assert(not l:find("^Level:"), "no level line at 5 under") end
+end, {
+    { "the gap", "or t - h <= CLAIM_GAP then return nil end", "then return nil end", PO },
+    { "the level kept", "o.hunter, o.claim = who, { h = who, t = now, heard = true, l = GK.ValidLevel(f[5]) }",
+      "o.hunter, o.claim = who, { h = who, t = now, heard = true }", PO },
+})
+
+-- A dispute on both sides (rule 4.6, 2026-12-01: Daniel's proposal, and the owner's "burde både hunter og den som
+-- disputer få mark?" - yes, as counts of totals): said on the channel, read only from someone with gold on that order
+-- and only for its hunter, taken back by paying. Fails without it: disputes were never sent, and nothing showed on either.
+controlled("public orders: a dispute shows on both, as counts, only from someone with gold on it, and paying takes it back", function()
+    local GK = boardPages((boardOn()))
+    W.hearBoard(KARI, order(GK, { id = 1, name = GANK }))
+    W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, 1, 50000, 40))
+    W.hearBoard("Peer One", signed(GK, "K", 1, KARI, 1, 45))
+    W.hearBoard("Peer Two", signed(GK, "D", 1, KARI, 1, "Peer One", 1, 40))
+    eq(select(2, GK.PublicHunterRecord("Peer One")), 0, "no gold on it: no dispute")
+    W.hearBoard(EDVARD, signed(GK, "D", 1, KARI, 1, "Peer Three", 1, 40))
+    eq(select(2, GK.PublicHunterRecord("Peer One")), 0, "another hunter named: nothing")
+    W.hearBoard(EDVARD, signed(GK, "D", 1, KARI, 1, "Peer One", 1, 40))
+    local claims, disputed = GK.PublicHunterRecord("Peer One")
+    eq(claims, 1)
+    eq(disputed, 1, "Edvard had gold on it: the hunter shows it")
+    local owed, refused = GK.PublicPayerRecord(EDVARD)
+    eq(owed, 1)
+    eq(refused, 1, "...and so does Edvard")
+    eq(select(2, GK.PublicPayerRecord(KARI)), 0, "Kari paid nothing back, but refused nothing either")
+    local claimer
+    for _, l in ipairs(GK.PublicCard(KARI, 1).lines) do if l:find("^Claimer:") then claimer = l end end
+    eq(claimer, "Claimer: Peer, 1 claim this past week, 1 disputed")
+    W.hearBoard(EDVARD, signed(GK, "D", 1, KARI, 1, "Peer One", 0, 40))
+    eq(select(2, GK.PublicHunterRecord("Peer One")), 0, "taken back")
+    -- ours: refusing says it, paying after takes it back
+    W.hearBoard(KARI, order(GK, { id = 2, name = nameOf("Orc", 2) }))
+    assert(GK.PublicPledge(KARI, 2, 50000))
+    W.hearBoard("Peer One", signed(GK, "K", 1, KARI, 2, 45))
+    local o = held(GK, KARI, 2)
+    W.advance(10)
+    W.boardSent = {}
+    assert(GK.PublicRefuse(o))
+    W.advance(5)
+    local function Ds(on)
+        local head, n = "D;1;" .. KARI .. ";2;Peer One;" .. on .. ";", 0
+        for _, m in ipairs(W.boardSent) do if m.text:sub(1, #head) == head then n = n + 1 end end
+        return n
+    end
+    eq(Ds(1), 1, "our dispute said")
+    eq(select(2, GK.PublicPayerRecord(ME)), 1, "and shown on us too")
+    local told
+    for _, l in ipairs(GK.PublicCard(KARI, 2).lines) do if l:find("^You said you won't pay") then told = l end end
+    eq(told, "You said you won't pay: it shows on you and on Peer. Paying after takes it back.",
+        "the card says it shows, not that it is never sent")
+    assert(GK.PublicPaid(o))
+    W.advance(5)
+    eq(Ds(0), 1, "paid after all: taken back")
+    eq(select(2, GK.PublicPayerRecord(ME)), 0)
+end, {
+    { "gold on it", "    if not hadGold then return end", "", PO },
+    { "its hunter", "or o.hunter ~= hunter or who == hunter then return end", "or who == hunter then return end", PO },
+    { "taken back", "    o.disputes[who] = on == 1 and time() or nil", "    o.disputes[who] = time()", PO },
+    { "ours said", "    SayDispute(o, true)\n    if GK.Changed then GK.Changed() end", "    if GK.Changed then GK.Changed() end", PO },
+})
+
+-- The hunter's "I was not paid" (rule 4.7; Daniel's review on #47, 2026-12-01, point 3; the owner, 2026-12-02: "Ja, i
+-- 1.16"): only the poster could say a claim was paid, so one who marked every claim paid read as 3 of 3. Fails
+-- without it: the order stayed paid on the poster's record whatever its hunter said.
+controlled("public orders: a hunter's \"I was not paid\" counts on the poster though marked paid, only from its hunter, a day on", function()
+    local GK = boardPages((boardOn()))
+    W.hearBoard(KARI, order(GK, { id = 1, name = GANK }))
+    W.hearBoard("Peer One", signed(GK, "K", 1, KARI, 1, 45))
+    W.hearBoard(KARI, order(GK, { id = 1, rev = 2, name = GANK, state = "p", hunter = "Peer One",
+        expires = time() + 3600 }))
+    local paid, claimed = GK.PublicPosterRecord(KARI)
+    eq(paid, 1, "marked paid")
+    eq(claimed, 1)
+    W.hearBoard("Peer One", signed(GK, "N", 1, KARI, 1, 1, 45))
+    eq(GK.PublicPosterRecord(KARI), 1, "too soon: a poster has a day to pay")
+    W.advance(GK.DAY + 60)
+    W.hearBoard("Peer Two", signed(GK, "N", 1, KARI, 1, 1, 45))
+    eq(GK.PublicPosterRecord(KARI), 1, "not its hunter: nothing")
+    W.hearBoard("Peer One", signed(GK, "N", 1, KARI, 1, 1))
+    eq(GK.PublicPosterRecord(KARI), 1, "no level: not read")
+    W.hearBoard("Peer One", signed(GK, "N", 1, KARI, 1, 1, 45))
+    paid, claimed = GK.PublicPosterRecord(KARI)
+    eq(paid, 0, "its hunter says not paid: one word against the other, and it counts unpaid")
+    eq(claimed, 1)
+    local said
+    for _, l in ipairs(GK.PublicCard(KARI, 1).lines) do if l:find("not paid") then said = l end end
+    eq(said, "Peer One says they were not paid.")
+    eq(GK.PublicCard(KARI, 1).rich.tiles[3][1], "0/1", "the record's tile too")
+    W.hearBoard("Peer One", signed(GK, "N", 1, KARI, 1, 0, 45))
+    eq(GK.PublicPosterRecord(KARI), 1, "taken back")
+end, {
+    { "a day", "    if on == 1 and time() - (o.closedAt or time()) < PAID_AFTER then return end\n", "", PO },
+    { "its hunter", "    if who ~= o.hunter or who == o.poster then return end", "    if who == o.poster then return end", PO },
+    { "a level", "D = 7, N = 6, L = 3 }", "D = 7, L = 3 }", "Core/Public.lua" },
+    { "counted", '            if o.state == "p" and not o.notPaid then', '            if o.state == "p" then', PO },
+    { "taken back", "    o.notPaid = on == 1 and time() or nil", "    o.notPaid = time()", PO },
+    { "the line", '            Say(nil, ("%s says they were not paid."):format(GK.Show(o.hunter)))', "", "UI/PublicBoard.lua" },
+})
+
+-- Ours: a day after our claim the card offers "I was not paid", said on the board and again with our orders, until we
+-- take it back or the order leaves the past week. Fails without it: a hunter had no way to say it at all.
+controlled("public orders: our \"I was not paid\" - a day after our claim, said and said again, taken back", function()
+    local GK = boardPages((boardOn()))
+    W.hearBoard(KARI, order(GK, { id = 1, name = GANK, expires = time() + 3 * 3600 }))
+    W.advance(10)
+    GK.PublicKilled({ key = GANK })
+    W.advance(30)
+    local o = held(GK, KARI, 1)
+    eq(o.hunter, ME)
+    W.hearBoard(KARI, order(GK, { id = 1, rev = 2, name = GANK, state = "p", hunter = ME, expires = time() + 3 * 3600 }))
+    eq(GK.PublicCanSayNotPaid(o), false, "not before a day: the poster has that long to pay")
+    eq(GK.PublicCard(KARI, 1).buttons[1], nil)
+    W.advance(GK.DAY)
+    eq(GK.PublicCard(KARI, 1).buttons[1][1], "I was not paid")
+    local function Ns(on)
+        local head, n = "N;1;" .. KARI .. ";1;" .. on .. ";", 0
+        for _, m in ipairs(W.boardSent) do if m.text:sub(1, #head) == head then n = n + 1 end end
+        return n
+    end
+    W.boardSent = {}
+    GK.PublicCard(KARI, 1).buttons[1][2]()
+    W.advance(5)
+    eq(Ns(1), 1, "said on the board")
+    eq(GK.PublicPosterRecord(KARI), 0, "and counted on our own client too")
+    local told
+    for _, l in ipairs(GK.PublicCard(KARI, 1).lines) do if l:find("not paid") then told = l end end
+    eq(told, "You said you were not paid: it counts on Kari's record until you take it back.")
+    W.boardSent = {}
+    W.advance(20 * 60)
+    assert(Ns(1) >= 1, "said again with ours, for a client that joins later")
+    eq(GK.PublicCard(KARI, 1).buttons[1][1], "I was paid")
+    W.boardSent = {}
+    GK.PublicCard(KARI, 1).buttons[1][2]()
+    W.advance(5)
+    eq(Ns(0), 1, "taken back")
+    eq(GK.PublicPosterRecord(KARI), 1)
+    W.advance(7 * GK.DAY)
+    eq(GK.PublicCanSayNotPaid(o), false, "past the week: the record no longer counts it")
+end, {
+    { "a day on", "    return age >= PAID_AFTER and age < KEEP_CLOSED", "    return age < KEEP_CLOSED", PO },
+    { "the week", "    return age >= PAID_AFTER and age < KEEP_CLOSED", "    return age >= PAID_AFTER", PO },
+    { "said", "    SayNotPaid(o, on)\n    if GK.Changed", "    if GK.Changed", PO },
+    { "said again", "if o.notPaid and o.hunter == me and o.poster ~= me and now - (o.closedAt or now) < KEEP_CLOSED then",
+      "if false then", PO },
+    { "the button", "    elseif GK.PublicCanSayNotPaid and GK.PublicCanSayNotPaid(o) then", "    elseif false then",
+      "UI/PublicBoard.lua" },
+})
+
+-- The refusal lock (rule 4.8, the owner, 2026-12-01: "hva med bounty lock hvis du har X disputes?", then "bygge"): at
+-- least 3 refused this past week and more than half of what was owed, and every client takes no new order and no new
+-- gold from that player. Fails without it: a dodger kept posting and backing.
+controlled("public orders: the refusal lock - 3 refused and over half of it, on every client; 3 of 6 is no lock", function()
+    local GK = boardOn()
+    -- six orders: Edvard backs four of them, Gærd all six; all six claimed
+    local PEER6 = GAERD
+    for id = 1, 3 do
+        W.hearBoard(KARI, order(GK, { id = id, name = nameOf("Orc", id) }))
+        W.hearBoard("Peer Four", order(GK, { id = id, name = nameOf("Orc", 3 + id) }))
+    end
+    for id = 1, 3 do
+        W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, id, 10000, 40))
+        W.hearBoard(PEER6, signed(GK, "G", 1, KARI, id, 10000, 40))
+        W.hearBoard(PEER6, signed(GK, "G", 1, "Peer Four", id, 10000, 40))
+    end
+    W.hearBoard(EDVARD, signed(GK, "G", 1, "Peer Four", 1, 10000, 40))
+    W.hearBoard("Peer Eight", signed(GK, "G", 1, "Peer Four", 2, 10000, 40))
+    for id = 1, 3 do
+        W.hearBoard("Peer One", signed(GK, "K", 1, KARI, id, 45))
+        W.hearBoard("Peer Two", signed(GK, "K", 1, "Peer Four", id, 45))
+    end
+    -- one refused of one: all of it, but under the floor
+    W.hearBoard("Peer Eight", signed(GK, "D", 1, "Peer Four", 2, "Peer Two", 1, 40))
+    W.hearBoard("Peer Eight", order(GK, { id = 1, name = nameOf("Orc", 20), ml = 40 }))
+    assert(held(GK, "Peer Eight", 1), "1 refused of 1: under the floor, no lock")
+    -- Edvard refuses three of the four he owed; Gærd three of her six
+    for id = 1, 2 do W.hearBoard(EDVARD, signed(GK, "D", 1, KARI, id, "Peer One", 1, 40)) end
+    W.hearBoard(EDVARD, order(GK, { id = 8, name = nameOf("Orc", 8), ml = 40 }))
+    assert(held(GK, EDVARD, 8), "2 refused of 4: no lock")
+    W.hearBoard(EDVARD, signed(GK, "D", 1, KARI, 3, "Peer One", 1, 40))
+    W.hearBoard(EDVARD, order(GK, { id = 9, name = nameOf("Orc", 9), ml = 40 }))
+    eq(held(GK, EDVARD, 9), nil, "3 refused of 4: his new order is not taken")
+    W.hearBoard("Peer Five", order(GK, { id = 1, name = nameOf("Orc", 15) }))
+    W.hearBoard(EDVARD, signed(GK, "G", 1, "Peer Five", 1, 10000, 40))
+    eq(held(GK, "Peer Five", 1).pot[EDVARD], nil, "...nor new gold")
+    for id = 1, 3 do W.hearBoard(PEER6, signed(GK, "D", 1, KARI, id, "Peer One", 1, 40)) end
+    W.hearBoard(PEER6, order(GK, { id = 10, name = nameOf("Orc", 10), ml = 40 }))
+    assert(held(GK, PEER6, 10), "3 refused of 6: not more than half, no lock")
+end, {
+    { "the share", "return refused >= REFUSE_MIN and refused * 2 > owed, refused, owed",
+      "return refused >= REFUSE_MIN, refused, owed", PO },
+    { "the floor", "return refused >= REFUSE_MIN and refused * 2 > owed, refused, owed",
+      "return refused * 2 > owed, refused, owed", PO },
+    { "orders", "    if Refuser(who) then return end                      -- rule 4.8, by the refusals we heard this past week\n",
+      "", PO },
+    { "gold", "    if Refuser(who) and (not o.pot[who] or copper > (o.pot[who].c or 0)) then return end\n", "", PO },
+})
+
+-- Ours under the refusal lock (rule 4.8): posting and new gold say why; taking a pledge back still works.
+controlled("public orders: under the refusal lock we post and back nothing new, and say why", function()
+    local GK = boardOn()
+    local owed = {}
+    for id = 1, 3 do
+        W.hearBoard(KARI, order(GK, { id = id, name = nameOf("Orc", id) }))
+        assert(GK.PublicPledge(KARI, id, 10000))
+        W.hearBoard("Peer One", signed(GK, "K", 1, KARI, id, 45))
+        owed[id] = held(GK, KARI, id)
+    end
+    for id = 1, 2 do assert(GK.PublicRefuse(owed[id])) end
+    GK.char.foes[GANK] = { k = 0, d = 1, hits = {}, last = time(), lastDeath = time() - 60 }
+    local t = { key = GANK, rf = "Orc", l = 52 }
+    assert(GK.PublicCanPost(t), "2 refused of 3: no lock")
+    assert(GK.PublicRefuse(owed[3]))
+    eq(select(2, GK.PublicCanPost(t)), "You refused to pay 3 of 3 public bounties this past week: no new ones for now.")
+    W.hearBoard("Peer Two", order(GK, { id = 1, name = nameOf("Orc", 4) }))
+    eq(select(2, GK.PublicPledge("Peer Two", 1, 10000)),
+        "You refused to pay 3 of 3 public bounties this past week: no new gold for now.")
+end, {
+    { "posting", '    if locked then\n        return false, ("You refused to pay %d of %d public bounties this past week: no new ones for now."):format(refused, owed)\n    end\n', "", PO },
+    { "backing", "    if locked and copper > 0 then", "    if false then", PO },
+})
+
+-- Hide this target (rule 5.7, 2026-12-01): every order on a player, whoever posted it, off your board and its near
+-- warning, but your own; listed with the hidden players, and Unhide brings it back. Fails without it: no such hide.
+controlled("public orders: hide a target - their orders off the board but yours, listed, and back by Unhide", function()
+    local GK = boardPages((boardOn()))
+    W.hearBoard(KARI, order(GK, { id = 1, name = GANK }))
+    W.hearBoard(EDVARD, order(GK, { id = 2, name = nameOf("Orc", 2) }))
+    eq(#GK.PublicItems(), 2)
+    GK.PublicHideOrdersOn(GANK)
+    eq(#GK.PublicItems(), 1, "Kari's order on them is gone from the board")
+    eq(GK.PublicItems()[1].name, nameOf("Orc", 2))
+    local list = GK.PublicHiddenList()
+    eq(#list, 1)
+    eq(list[1].who, GANK)
+    eq(list[1].on, true, "listed as a target")
+    eq(GK.PublicHidden(KARI), false, "Kari herself is not hidden")
+    GK.PublicHideOrdersOn(GANK, false)
+    eq(#GK.PublicItems(), 2, "Unhide")
+    eq(#GK.PublicHiddenList(), 0)
+end, {
+    { "the board", "    if o.poster ~= Me() and GK.PublicHiddenOn and GK.PublicHiddenOn(o.n) then return false end", "",
+      "UI/PublicBoard.lua" },
+    { "the list", "        out[#out + 1] = { who = who, t = type(t) == \"number\" and t or 0, on = true }", "",
+      "Core/Public.lua" },
+})
+
+controlled("public orders: 5 new a day per poster, withdrawn or not", function()
+    local GK = boardOn()
+    for i = 1, 3 do W.hearBoard(KARI, order(GK, { id = i, name = nameOf("Orc", i) })) end
+    for i = 1, 3 do W.hearBoard(KARI, order(GK, { id = i, rev = 2, name = nameOf("Orc", i), state = "x" })) end
+    for i = 4, 6 do W.hearBoard(KARI, order(GK, { id = i, name = nameOf("Orc", i) })) end
+    eq(#GK.PublicOrdersOn(nameOf("Orc", 4)), 1)
+    eq(#GK.PublicOrdersOn(nameOf("Orc", 5)), 1)
+    eq(#GK.PublicOrdersOn(nameOf("Orc", 6)), 0, "the sixth today")
+    W.advance(GK.DAY + 60)
+    W.hearBoard(KARI, order(GK, { id = 7, name = nameOf("Orc", 7), expires = time() + 3600 }))
+    eq(#GK.PublicOrdersOn(nameOf("Orc", 7)), 1, "a new day")
+end, {
+    { "a day's five", "    if c.dn >= MAX_NEW_PER_DAY then return end", "", PO },
+})
+
+controlled("public orders: 20 new posters an hour, and 60 open orders on the board", function()
+    local GK = boardOn()
+    for i = 1, 21 do W.hearBoard(nameOf("Peer", i), order(GK, { id = 1, name = nameOf("Orc", i) })) end
+    eq(#GK.PublicOrders(), 20, "the 21st new poster this hour waits")
+    -- the twenty fill the board with two more each
+    for i = 1, 20 do
+        for j = 2, 3 do W.hearBoard(nameOf("Peer", i), order(GK, { id = j, name = nameOf("Orc", 100 + i * 3 + j) })) end
+    end
+    eq(#GK.PublicOrders(), 60)
+    W.advance(3601)
+    W.hearBoard(nameOf("Peer", 21), order(GK, { id = 1, name = nameOf("Orc", 21), expires = time() + 3600 }))
+    eq(#GK.PublicOrders(), 60, "a full board takes no new one")
+end, {
+    { "new posters", "        if newPosters.n >= NEW_POSTERS_PER_HOUR then return end", "", PO },
+    { "a full board", "    if not other and OpenCount(s) >= MAX_OPEN then return end", "", PO },
+})
+
+controlled("public orders: the first claim closes the order and pauses the target a day; the poster's own claims nothing", function()
+    local GK = boardOn()
+    W.hearBoard(KARI, order(GK))
+    W.hearBoard(KARI, signed(GK, "K", 1, KARI, 1, 50))
+    eq(held(GK, KARI, 1).state, "o", "the poster's own claim")
+    W.hearBoard(EDVARD, signed(GK, "K", 1, KARI, 1, 45))
+    local o = held(GK, KARI, 1)
+    eq(o.state, "c")
+    eq(o.hunter, EDVARD)
+    eq(o.claim.heard, true)
+    W.hearBoard("Peer One", signed(GK, "K", 1, KARI, 1, 45))
+    eq(o.hunter, EDVARD, "a later claim finds it closed")
+    W.hearBoard("Peer Two", order(GK, { id = 9 }))
+    eq(#GK.PublicOrdersOn(GANK), 0, "nobody posts them for a day")
+    W.advance(GK.DAY + 60)
+    W.hearBoard("Peer Two", order(GK, { id = 9, expires = time() + 3600 }))
+    eq(#GK.PublicOrdersOn(GANK), 1, "after it, they can")
+end, {
+    { "the poster", "    if who == o.poster then return end           -- a poster does not claim their own order", "", PO },
+    { "the pause", "    Pause(s, o.n, now)                           -- nobody posts them for a day (rule 2.7)", "", PO },
+    { "paused targets", "    if Paused(s, target, now) then return end", "", PO },
+})
+
+controlled("public orders: a hunter's claims count 3 an hour", function()
+    local GK = boardOn()
+    for i = 1, 4 do W.hearBoard(nameOf("Peer", i), order(GK, { id = 1, name = nameOf("Orc", i) })) end
+    for i = 1, 4 do W.hearBoard(EDVARD, signed(GK, "K", 1, nameOf("Peer", i), 1, 45)) end
+    local claimed = 0
+    for _, o in ipairs(GK.PublicOrders()) do
+        if o.state == "c" then claimed = claimed + 1 end
+    end
+    eq(claimed, 3)
+end, {
+    { "a hunter's", "if c.hn >= CLAIMS_PER_HOUR or c.dn >= CLAIMS_PER_DAY then return end   -- a hunter's, as heard",
+        "if false then return end", PO },
+})
+
+controlled("public orders: a K we never heard, named by the poster's W, shows as such", function()
+    local GK = boardOn()
+    W.hearBoard(KARI, order(GK))
+    W.hearBoard(KARI, order(GK, { rev = 2, state = "c", hunter = EDVARD }))
+    local o = held(GK, KARI, 1)
+    eq(o.state, "c")
+    eq(o.hunter, EDVARD)
+    eq(o.claim.heard, false)
+end, {
+    { "who claimed", "            o.hunter, o.claim = hunter, { h = hunter, t = now, heard = false }", "", PO },
+})
+
+controlled("public orders: a pledge is at most 10g, from at most 10 backers, never the poster's, only while open", function()
+    local GK = boardOn()
+    W.hearBoard(KARI, order(GK))
+    local o = held(GK, KARI, 1)
+    W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, 1, 100001, 40))
+    eq(o.pot[EDVARD], nil, "over 10g")
+    W.hearBoard(KARI, signed(GK, "G", 1, KARI, 1, 5000, 50))
+    eq(o.pot[KARI], nil, "the poster's own")
+    for i = 1, 11 do W.hearBoard(nameOf("Peer", i), signed(GK, "G", 1, KARI, 1, 1000, 40)) end
+    local n = 0
+    for _ in pairs(o.pot) do n = n + 1 end
+    eq(n, 10, "ten backers")
+    W.hearBoard(EDVARD, signed(GK, "K", 1, KARI, 1, 40))
+    W.hearBoard(nameOf("Peer", 1), signed(GK, "G", 1, KARI, 1, 9000, 40))
+    eq(o.pot[nameOf("Peer", 1)].c, 1000, "after the claim, nothing changes")
+end, {
+    { "ten backers", "    if not o.pot[who] and Count(o.pot) >= MAX_BACKERS then return end", "", PO },
+    { "the poster's own", "    if who == o.poster then return end           -- the poster's own gold is the reward", "", PO },
+})
+
+controlled("public orders: a W from the other side turns the board off", function()
+    local GK = boardOn()
+    W.hearBoard(KARI, order(GK, { side = "H" }))
+    eq(GK.PublicStatus().off, "OTHER_SIDE")
+    eq(#GK.PublicOrders(), 0)
+end, {
+    { "the other side", "        GK.PublicOtherSide(who)", "", PO },
+})
+
+controlled("public orders: a target's name must look like a character's; letters past ASCII are letters", function()
+    local GK = boardOn()
+    for i, bad in ipairs({ "Gank-Master", "Pwn 1337", "a", "Three Word Name", "Orc_Name" }) do
+        W.hearBoard(KARI, order(GK, { id = i, name = bad }))
+    end
+    eq(#GK.PublicOrders(), 0, "none of those")
+    local IVAN = string.char(208, 152, 208, 178, 208, 176, 208, 189) .. " " .. string.char(208, 159, 208, 181)
+    W.hearBoard(KARI, order(GK, { id = 7, name = POLSE }))
+    W.hearBoard(KARI, order(GK, { id = 8, name = IVAN }))
+    eq(#GK.PublicOrders(), 2)
+end, {
+    { "the name", "or #s > 48 or s:find(NAME_BAD) then return false end", "then return false end", PO },
+})
+
+controlled("public orders: ours - only on one who killed us or the guild lately, said on the channel, withdrawn", function()
+    local GK = boardOn()
+    local t = { key = GANK, c = "ROGUE", rf = "Orc", sx = 2, l = 52 }      -- within 10 of our 60 (rule 2.9)
+    local ok, why = GK.PublicCanPost(t)
+    eq(ok, false)
+    eq(why, "Only someone who killed you or your guild in the last 7 days.")
+    GK.char.foes[GANK] = { k = 0, d = 1, hits = {}, last = time(), lastDeath = time() - 3600 }
+    assert(GK.PublicCanPost(t), "killed us an hour ago")
+    local o = assert(GK.PublicPost(t, 200000, "c"))
+    W.advance(3)
+    local sent = W.boardSent[#W.boardSent].text
+    eq(sent, msg("W", 1, o.id, 1, GANK, "ROGUE", "Orc", 2, 52, 200000, o.expires, "o", "", "c", "A", 60) .. ";"
+        .. GK.PublicSum(msg("W", 1, o.id, 1, GANK, "ROGUE", "Orc", 2, 52, 200000, o.expires, "o", "", "c", "A", 60)))
+    eq(o.expires, time() - 3 + 48 * 3600, "48 hours")
+    eq(select(2, GK.PublicCanPost(t)), "You have one on them already.")
+    eq(GK.PublicPost({ key = "Other Orc" }, 600000, "c"), nil, "over 50g, or not a grudge")
+    assert(GK.PublicWithdraw(o.id))
+    W.advance(3)
+    assert(W.boardSent[#W.boardSent].text:find(";2;" .. GANK, 1, true), "rev 2")
+    eq(o.state, "x")
+    -- a guildie's death to them counts too
+    GK.char.foes[GANK] = nil
+    table.insert(GK.Store().feed, 1, { t = time() - 60, who = EDVARD, kind = "D", n = "Guild Killer", c = "MAGE", l = 50 })
+    assert(GK.PublicCanPost({ key = "Guild Killer", rf = "Troll" }), "killed a guildie a minute ago")
+end, {
+    { "a grudge", "    if f and (f.lastDeath or 0) >= now - GRUDGE_FOR then return true end", "", PO },
+    { "the guild's", 'if type(e) == "table" and e.kind == "D" and e.n == key', "if false and e.n == key", PO },
+})
+
+controlled("public orders: our killing blow claims every open order on them but our own, 3 an hour", function()
+    local GK = boardOn()
+    for i = 1, 4 do W.hearBoard(nameOf("Peer", i), order(GK, { id = 1, name = nameOf("Orc", i) })) end
+    W.advance(10)
+    W.boardSent = {}
+    for i = 1, 4 do GK.PublicKilled({ key = nameOf("Orc", i) }) end
+    W.advance(30)
+    local ks = 0
+    for _, m in ipairs(W.boardSent) do
+        if m.text:sub(1, 2) == "K;" then ks = ks + 1 end
+    end
+    eq(ks, 3, "three claims this hour")
+    eq(held(GK, nameOf("Peer", 1), 1).hunter, ME)
+    eq(W.boardSent[1].text, msg("K", 1, nameOf("Peer", 1), 1, 60) .. ";" .. GK.PublicSum(msg("K", 1, nameOf("Peer", 1), 1, 60)))
+end, {
+    { "a claim", 'if o.n == v.key and o.state == "o" and o.poster ~= me then', "if false then", PO },
+    { "our own three", "if c.hn >= CLAIMS_PER_HOUR or c.dn >= CLAIMS_PER_DAY then return end   -- our own",
+        "if false then return end", PO },
+})
+
+-- Rule 3.7 (the owner, 2026-12-01: "Ja, gjenta", on Daniel's question what happens while the poster is offline): our
+-- claim is said again with our orders, until its poster says it is paid or the order would have run out. Fails without
+-- it: a claim went out once, and a poster away at the time never heard it.
+controlled("public orders: our claim said again until it is paid or the order would have run out", function()
+    local GK = boardOn()
+    W.hearBoard(KARI, order(GK, { id = 1, name = GANK, expires = time() + 3 * 3600 }))
+    -- runs out before the minute after joining says ours again (AFTER_JOIN), let alone the quarter's
+    W.hearBoard(KARI, order(GK, { id = 2, name = nameOf("Orc", 2), expires = time() + 40 }))
+    W.advance(10)
+    GK.PublicKilled({ key = GANK })
+    GK.PublicKilled({ key = nameOf("Orc", 2) })
+    local function Ks(id)
+        local head, n = "K;1;" .. KARI .. ";" .. id .. ";", 0
+        for _, m in ipairs(W.boardSent) do if m.text:sub(1, #head) == head then n = n + 1 end end
+        return n
+    end
+    W.advance(30)
+    W.boardSent = {}
+    W.advance(20 * 60)
+    assert(Ks(1) >= 1, "said again within the quarter")
+    eq(Ks(2), 0, "not past when the order would have run out")
+    -- the poster says it is paid: no more
+    W.hearBoard(KARI, order(GK, { id = 1, rev = 2, name = GANK, state = "p", hunter = ME, expires = time() + 3 * 3600 }))
+    W.boardSent = {}
+    W.advance(20 * 60)
+    eq(Ks(1), 0, "paid: not said again")
+end, {
+    { "said again", 'elseif o.state == "c" and o.hunter == me and o.poster ~= me and (o.expires or 0) > now then',
+      "elseif false then", PO },
+    { "while it would run", 'and o.poster ~= me and (o.expires or 0) > now then', "and o.poster ~= me then", PO },
+})
+
+controlled("public orders: ours said again every quarter of an hour, and a minute after joining", function()
+    local GK = boardOn()
+    GK.char.foes[GANK] = { k = 0, d = 1, hits = {}, last = time(), lastDeath = time() }
+    local o = assert(GK.PublicPost({ key = GANK, rf = "Orc" }, 10000, "k"))
+    W.hearBoard(KARI, order(GK, { name = "Other Orc" }))
+    assert(GK.PublicPledge(KARI, 1, 20000))
+    W.advance(70)                -- past the first join's minute
+    -- out and in again: a minute later, ours again
+    GK.SetPublicBoard(false)
+    GK.SetPublicBoard(true)
+    W.boardSent = {}
+    W.advance(59)
+    eq(#W.boardSent, 0, "not before the minute")
+    W.advance(5)
+    local kinds = {}
+    for _, m in ipairs(W.boardSent) do kinds[m.text:sub(1, 1)] = (kinds[m.text:sub(1, 1)] or 0) + 1 end
+    eq(kinds.W, 1, "our order")
+    eq(kinds.G, 1, "and our pledge")
+    -- and on the quarter hour, without asking
+    W.boardSent = {}
+    W.advance(30 * 60)
+    assert(#W.boardSent >= 2, "said again")
+    eq(o.state, "o")
+end, {
+    { "after joining", 'LIB.Listen("GK_PUBLIC_JOINED", function()', 'LIB.Listen("GK_NOTHING", function()', PO },
+    { "the quarter hour", "    C_Timer.NewTicker(SAY_AGAIN - SAY_JITTER, Again)", "", PO },
+})
+
+--- Steps the clock a second at a time, and for every message we send has a stand-in say one at that moment, so the
+--- receiver's own budget (Within, Core/Public.lua) counts our timing. How often that stand-in was muted.
+local function OurPace(GK, seconds)
+    local seen, before = #W.boardSent, GK.PublicStatus().stats.muted
+    for _ = 1, seconds do
+        W.advance(1)
+        for i = seen + 1, #W.boardSent do W.hearBoard("Pace Keeper", signed(GK, "Z", 1, i)) end
+        seen = #W.boardSent
+    end
+    return GK.PublicStatus().stats.muted - before
+end
+
+--- A client that has put gold on n orders, with those first pledges sent and a round said again about to start.
+local function backerOf(n, opts)
+    local GK = boardOn(opts)
+    for i = 1, n do W.hearBoard(nameOf("Peer", i), order(GK, { id = 1, name = nameOf("Orc", i) })) end
+    for i = 1, n do assert(GK.PublicPledge(nameOf("Peer", i), 1, 10000)) end
+    W.advance(10 * 60)
+    GK.SetPublicBoard(false)
+    GK.SetPublicBoard(true)          -- said again a minute after joining
+    W.boardSent = {}
+    return GK
+end
+
+-- What we send stays under what a receiver hears from one sender (rule 8.3, 2026-12-02): every round said all of ours
+-- again at once, 2 s apart, and a backer of 12 orders went past 10 in a minute, muted by every client for the session.
+-- Fails without it: muted at the 11th message of the first round. 20 orders here, and each still said again within
+-- the hour.
+controlled("public: what we say again stays under what a receiver hears from us: a backer of 20 orders is never muted", function()
+    local GK = backerOf(20)
+    eq(OurPace(GK, 2 * 3600), 0, "never muted, in two hours of rounds")
+    local said, n = {}, 0
+    for _, m in ipairs(W.boardSent) do
+        local poster = m.at > W.clock - 3600 and m.text:match("^G;1;([^;]+)")
+        if poster and not said[poster] then said[poster], n = true, n + 1 end
+    end
+    eq(n, 20, "and each pledge said again in the last hour")
+end, {
+    { "a minute", "local AGAIN_MINUTE, AGAIN_HOUR = 6, 40", "local AGAIN_MINUTE, AGAIN_HOUR = 30, 40" },
+    { "an hour", "local AGAIN_MINUTE, AGAIN_HOUR = 6, 40", "local AGAIN_MINUTE, AGAIN_HOUR = 6, 400" },
+    { "waits for room", "    if wait > 0 then return Later(wait) end\n", "" },
+})
+
+-- One said again over one still waiting from the round before keeps its place: with new messages taking much of the
+-- hour, the end of every round would otherwise go behind the next round's and never be said. Fails without it: the
+-- first in line went to the back.
+controlled("public: said again over one still waiting, it keeps its place in the line", function()
+    local GK = boardOn()
+    for i = 1, 20 do assert(GK.PublicSend("Z;1;new;" .. i)) end
+    W.advance(5 * 60)
+    for i = 21, 40 do assert(GK.PublicSend("Z;1;new;" .. i)) end
+    W.advance(5 * 60)                 -- 40 new ones sent: nothing said again this hour
+    for i = 1, 5 do assert(GK.PublicSend("Z;1;again;" .. i, "r" .. i, true)) end
+    assert(GK.PublicSend("Z;1;again;1b", "r1", true))
+    W.boardSent = {}
+    W.advance(3600)
+    local first = W.boardSent[1] and W.boardSent[1].text or ""
+    eq(first:match("^Z;1;again;([^;]+)"), "1b", "the first in line, said in its place with the newer words")
+    eq(#W.boardSent, 5)
+end, {
+    { "in its place", "                if again then\n                    m.text, m.tries = text, 0\n                    return true\n                end\n", "" },
+})
+
+-- Responsive all the same (the owner, 2026-12-02: "vi vil vel ha det responsivt også"): a claim made while a round is
+-- being said goes out next, not behind the repeats. Fails without it: it waited behind ten pledges, 6 a minute.
+controlled("public: a new message goes ahead of what we say again", function()
+    local GK = backerOf(12)
+    W.advance(64)                    -- the round has begun: a few said, the rest waiting
+    W.hearBoard("Peer Zero", order(GK, { id = 1, name = GANK }))
+    local mark = #W.boardSent
+    GK.PublicKilled({ key = GANK })
+    W.advance(3)
+    local k = W.boardSent[mark + 1]
+    assert(k and k.text:sub(1, 2) == "K;", "our claim the next to go, within 3 s")
+end, {
+    { "new first", "        if not m.again then return i, Room(now, false) end", "        if false then return i, Room(now, false) end" },
+    { "marked", '"G#" .. Key(o.poster, o.id), again)', '"G#" .. Key(o.poster, o.id))', PO },
+})
+
+-- New ones go first, so one said again that was made before a level up would follow one made after it and read as our
+-- level going down: every client would hide us (rule 5.3). A level up lets go of every one waiting. Fails without it:
+-- pledges at level 30 went out after our claim at 31.
+controlled("public: a level up lets go of what waits to be said again, so our level never reads as down", function()
+    local GK = backerOf(12, { level = 30 })
+    W.advance(64)
+    UnitLevel = function(unit) return unit == "player" and 31 or nil end
+    W.LIB.fire("PLAYER_LEVEL_UP", 31)
+    W.hearBoard("Peer Zero", order(GK, { id = 1, name = GANK }))
+    GK.PublicKilled({ key = GANK })
+    local mark = #W.boardSent
+    W.advance(10 * 60)
+    local k, low = nil, 0
+    for i = mark + 1, #W.boardSent do
+        local f = W.boardSent[i].text
+        if f:sub(1, 2) == "K;" then k = i end
+        if k and f:sub(1, 2) == "G;" and f:match("^G;1;[^;]+;1;%d+;(%d+);") == "30" then low = low + 1 end
+    end
+    assert(k, "our claim went out")
+    eq(low, 0, "no pledge at 30 after our claim at 31")
+end, {
+    { "lets go", "        if queue[i].again then table.remove(queue, i) end\n", "" },
+})
+
+controlled("public orders: an open order past its time closes, ours said so, and closed ones go after a week", function()
+    local GK = boardOn()
+    W.hearBoard(KARI, order(GK, { expires = time() + 100 }))
+    W.advance(200)
+    GK.PublicSweep()
+    eq(held(GK, KARI, 1).state, "e")
+    W.advance(8 * GK.DAY)
+    GK.PublicSweep()
+    eq(held(GK, KARI, 1), nil, "gone after a week")
+end, {
+    { "expiry", '        if o.state == "o" and (o.expires or 0) <= now then', "        if false then", PO },
+    { "a week", "                s.orders[key] = nil", "", PO },
+})
+
+controlled("public orders: a player who never turns the board on keeps nothing of it", function()
+    local GK = boot()
+    W.advance(3600)
+    GK.PublicSweep()
+    eq(GK.db.publicOrders, nil, "no saved table")
+    eq(#GK.PublicOrders(), 0)
+    eq(GK.PublicCanPost({ key = GANK }), false)
+end, {
+    { "made only when on", "        if not (GK.PublicActive and GK.PublicActive()) then return nil end", "", PO },
+})
+
+-- What we owe on a public claim (rules 4.1-4.6): kept with the order, a letter for it, and paid or refused by us alone.
+local function letters(GK)
+    local got = {}
+    GK.PublicClaimLetter = function(o, share) got[#got + 1] = { o = o, share = share } end
+    return got
+end
+
+controlled("public orders: a claim on an order we backed is what we owe its hunter, with a letter; paying takes it off", function()
+    local GK = boardOn()
+    local got = letters(GK)
+    W.hearBoard(KARI, order(GK))
+    assert(GK.PublicPledge(KARI, 1, 30000))
+    W.hearBoard(EDVARD, signed(GK, "K", 1, KARI, 1, 45))
+    local owed = GK.PublicOwed()
+    eq(#owed, 1)
+    eq(owed[1].to, EDVARD)
+    eq(owed[1].share, 30000)
+    eq(owed[1].public, true)
+    eq(#got, 1, "a letter")
+    eq(got[1].share, 30000)
+    W.hearBoard("Peer One", signed(GK, "K", 1, KARI, 1, 45))
+    eq(#got, 1, "a later claim makes no second debt")
+    assert(GK.PublicPaid(owed[1].o))
+    eq(#GK.PublicOwed(), 0, "paid: off the list")
+    eq(GK.PublicPaid(owed[1].o), false, "paid once")
+end, {
+    { "the debt", "    Owe(o, now)" .. NL .. "    -- ours: the order says so", "    -- ours: the order says so", PO },
+    { "the letter", "    if GK.PublicClaimLetter then GK.PublicClaimLetter(o, share) end", "", PO },
+    { "paid leaves", "if d and not d.paid and not d.refused then", "if d then", PO },
+})
+
+controlled("public orders: a W naming a hunter whose K we missed is a debt too", function()
+    local GK = boardOn()
+    letters(GK)
+    W.hearBoard(KARI, order(GK))
+    assert(GK.PublicPledge(KARI, 1, 20000))
+    W.hearBoard(KARI, order(GK, { rev = 2, state = "c", hunter = EDVARD }))
+    eq(#GK.PublicOwed(), 1)
+    eq(GK.PublicOwed()[1].to, EDVARD)
+end, {
+    { "the debt from a W", "            Pause(s, o.n, now)" .. NL .. "            Owe(o, now)", "            Pause(s, o.n, now)", PO },
+})
+
+controlled("public orders: as its poster we owe our reward, and paying says paid on the order", function()
+    local GK = boardOn()
+    letters(GK)
+    GK.char.foes[GANK] = { k = 0, d = 1, hits = {}, last = time(), lastDeath = time() }
+    local o = assert(GK.PublicPost({ key = GANK, rf = "Orc" }, 200000, "g"))
+    W.hearBoard(KARI, signed(GK, "K", 1, ME, o.id, 50))
+    eq(o.state, "c")
+    local owed = GK.PublicOwed()
+    eq(#owed, 1)
+    eq(owed[1].to, KARI)
+    eq(owed[1].share, 200000)
+    W.advance(10)
+    W.boardSent = {}
+    assert(GK.PublicPaid(o))
+    eq(o.state, "p", "paid by the poster")
+    W.advance(5)
+    local last = W.boardSent[#W.boardSent]
+    assert(last and last.text:find(";p;" .. KARI .. ";", 1, true), "the order says paid: " .. tostring(last and last.text))
+end, {
+    { "paid on the order", '        Close(o, "p", time())', "", PO },
+})
+
+controlled("public orders: no debt for our own kill or where we put nothing in; refusing keeps a dispute here", function()
+    local GK = boardOn()
+    letters(GK)
+    W.hearBoard(KARI, order(GK, { id = 1, name = nameOf("Orc", 1) }))
+    W.hearBoard(EDVARD, signed(GK, "K", 1, KARI, 1, 45))
+    eq(#GK.PublicOwed(), 0, "no gold of ours in it")
+    -- our own kill, made on another PC: the poster's order names us as its hunter
+    W.hearBoard(KARI, order(GK, { id = 2, name = nameOf("Orc", 2) }))
+    assert(GK.PublicPledge(KARI, 2, 10000))
+    W.hearBoard(KARI, order(GK, { id = 2, rev = 2, name = nameOf("Orc", 2), state = "c", hunter = ME }))
+    eq(#GK.PublicOwed(), 0, "our own kill: nobody to pay")
+    W.hearBoard(KARI, order(GK, { id = 3, name = nameOf("Orc", 3) }))
+    assert(GK.PublicPledge(KARI, 3, 10000))
+    W.hearBoard(EDVARD, signed(GK, "K", 1, KARI, 3, 45))
+    local owed = GK.PublicOwed()
+    eq(#owed, 1)
+    assert(GK.PublicRefuse(owed[1].o))
+    eq(#GK.PublicOwed(), 0, "not convinced: off the mailbox's card")
+    assert(owed[1].o.owed.refused, "kept as a dispute")
+end, {
+    { "our own kill", "or not o.hunter or o.hunter == Me() then return end", "or not o.hunter then return end", PO },
+    { "nothing in", "if share <= 0 or o.owed", "if o.owed", PO },
+})
+
+-- ---------------------------------------------------------------------------
+-- The public leaderboard (Core/PublicScores.lua, rules 6.1-6.6)
+-- ---------------------------------------------------------------------------
+local PS = "Core/PublicScores.lua"
+
+--- A client with the board on, its class a rogue's, and this week's score as given.
+local function scoresOn(week, opts)
+    _G.UnitClass = function() return "Rogue", "ROGUE" end
+    local GK, LIB = boardOn(opts)
+    local w = GK.Week()
+    for k, v in pairs(week or {}) do w[k] = v end
+    return GK, LIB
+end
+
+--- An L as a peer's client makes it: points, kills, assists, deaths this week, and t for the rest.
+local function score(GK, p, k, a, d, t)
+    t = t or {}
+    return signed(GK, "L", 1, t.level or 50, t.class or "WARRIOR", t.week or GK.WeekId(), p, k, a, d, t.side or "A")
+end
+
+--- The L messages we sent since the last look, and forget them.
+local function sentScores()
+    local out = {}
+    for _, m in ipairs(W.boardSent) do
+        if m.text:sub(1, 2) == "L;" then out[#out + 1] = m.text end
+    end
+    W.boardSent = {}
+    return out
+end
+
+controlled("public leaderboard: a peer's row is ranked with ours by points, a newer one replaces it, a hidden player's goes", function()
+    local GK = scoresOn({ p = 30, k = 5, a = 2, d = 1 })
+    W.hearBoard(KARI, score(GK, 40, 6, 1, 2))
+    local rows = GK.PublicScores()
+    eq(#rows, 2)
+    eq(rows[1].who, KARI)
+    eq(rows[1].p, 40)
+    eq(rows[1].c, "WARRIOR")
+    eq(rows[1].l, 50)
+    eq(rows[2].me, true, "ours, under theirs")
+    eq(rows[2].p, 30)
+    W.advance(60)
+    W.hearBoard(KARI, score(GK, 50, 8, 1, 3))
+    eq(GK.PublicScore(KARI).p, 50, "their newer word")
+    eq(GK.PublicScore(KARI).d, 3)
+    GK.PublicHide(KARI)
+    eq(GK.PublicScore(KARI), nil, "hidden by us: off the board")
+    eq(#GK.PublicScores(), 1)
+end, {
+    { "reading L", 'GK.OnPublic("L", OnScore)', "", PS },
+    { "a newer row", "        for _, k in ipairs(NUMS) do r[k] = x[k] end", "", PS },
+    { "hidden players", "and not (GK.PublicHidden and GK.PublicHidden(who))", "", PS },
+})
+
+controlled("public leaderboard: held to the guild's bounds - 9 a kill, 5 an assist, never down, no faster than GROW an hour", function()
+    local GK = scoresOn()
+    -- more points than one kill can make
+    W.hearBoard(KARI, score(GK, 10, 1, 0, 0))
+    eq(GK.PublicScore(KARI), nil, "10 points from one kill")
+    W.hearBoard(KARI, score(GK, 9, 1, 0, 0))
+    eq(GK.PublicScore(KARI), nil, "hidden for the week: not taken in again")
+    W.hearBoard(NICE, score(GK, 14, 1, 1, 0))
+    eq(GK.PublicScore(NICE).p, 14, "9 for the kill and 5 for the assist")
+    -- a number that goes down
+    W.hearBoard(EDVARD, score(GK, 18, 2, 0, 1))
+    eq(GK.PublicScore(EDVARD).p, 18)
+    W.advance(60)
+    W.hearBoard(EDVARD, score(GK, 18, 2, 0, 0))
+    eq(GK.PublicScore(EDVARD), nil, "a death taken back")
+    -- growth: an hour's worth at once, then GROW an hour
+    W.hearBoard("Peer One", score(GK, 20, 3, 0, 0))
+    W.hearBoard("Peer Two", score(GK, 20, 3, 0, 0))
+    W.advance(60)
+    W.hearBoard("Peer One", score(GK, 620, 73, 0, 0))
+    eq(GK.PublicScore("Peer One"), nil, "600 points in a minute")
+    W.advance(2 * 3600)
+    W.hearBoard("Peer Two", score(GK, 520, 63, 0, 0))
+    eq(GK.PublicScore("Peer Two").p, 520, "500 in two hours: within three hours' worth")
+end, {
+    { "points a kill", "    if x.p > kill * x.k + assist * x.a then return false end", "", PS },
+    { "never down", "        if r and x[k] < (r[k] or 0) then return false end", "", PS },
+    { "growth", "        if x[k] - from > GROW[k] * hours then return false end", "", PS },
+})
+
+controlled("public leaderboard: a new row is no bigger than the week so far allows", function()
+    _G.C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return 7 * 24 * 3600 - 2 * 3600 end }
+    local ok, err = pcall(function()
+        local GK = scoresOn()
+        W.hearBoard(KARI, score(GK, 700, 80, 0, 0))
+        eq(GK.PublicScore(KARI), nil, "700 points two hours into the week")
+        W.hearBoard(EDVARD, score(GK, 500, 60, 0, 0))
+        eq(GK.PublicScore(EDVARD).p, 500, "500 is within three hours' worth")
+    end)
+    _G.C_DateAndTime = nil
+    if not ok then error(err, 0) end
+end, {
+    { "the week so far", 'if ok and type(secs) == "number" and not', 'if false and not', PS },
+})
+
+controlled("public leaderboard: not another week's row, a bad number, or one from the other side - that turns it off", function()
+    local GK = scoresOn()
+    W.hearBoard(KARI, score(GK, 10, 2, 0, 0, { week = GK.WeekId() + 1 }))
+    eq(GK.PublicScore(KARI), nil, "another week's")
+    W.hearBoard(EDVARD, score(GK, "x", 2, 0, 0))
+    eq(GK.PublicScore(EDVARD), nil, "not a number")
+    W.hearBoard(NICE, score(GK, 10, 2, 0, 0, { side = "H" }))
+    eq(GK.PublicScore(NICE), nil, "the other side's")
+    eq(GK.PublicStatus().off, "OTHER_SIDE", "the board goes off (rule 8.6)")
+end, {
+    { "this week only", "    if Int(f[5], 0, 2 ^ 31) ~= s.week then return end", "", PS },
+    { "the other side", "    if side ~= Side() then", "    if false then", PS },
+})
+
+controlled("public leaderboard: 100 rows kept, and a new one only in place of a lower one", function()
+    local GK = scoresOn()
+    for i = 1, 100 do W.hearBoard(nameOf("Peer", i), score(GK, i, i, 0, 0)) end
+    eq(#GK.PublicScores(), 101, "100 and ours")
+    W.hearBoard("Peer Low", score(GK, 1, 1, 0, 0))
+    eq(GK.PublicScore("Peer Low"), nil, "no higher than the lowest")
+    W.hearBoard("Peer High", score(GK, 500, 60, 0, 0))
+    eq(GK.PublicScore("Peer High").p, 500, "taken in")
+    eq(GK.PublicScore(nameOf("Peer", 1)), nil, "in the lowest one's place")
+    eq(#GK.PublicScores(), 101)
+end, {
+    { "a hundred", "    if Count(s, false) >= TOP then", "    if false then", PS },
+    { "only a higher", "        if not lowKey or x.p <= low then return end", "        if not lowKey then return end", PS },
+})
+
+controlled("public leaderboard: ours goes when it changed - every 15 minutes near the top, else hourly - and after joining", function()
+    local GK = scoresOn()
+    W.advance(120)
+    eq(#sentScores(), 0, "an empty week says nothing, after joining or later")
+    local w = GK.Week()
+    w.p, w.k = 5, 1
+    W.advance(63)
+    local said = sentScores()
+    eq(#said, 1, "a change goes")
+    assert(said[1]:find("^L;1;60;ROGUE;" .. GK.WeekId() .. ";5;1;0;0;A;%x+$"), said[1])
+    w.p, w.k = 10, 2
+    W.advance(5 * 60)
+    eq(#sentScores(), 0, "not within 15 minutes")
+    W.advance(11 * 60)
+    eq(#sentScores(), 1, "after 15")
+    W.advance(30 * 60)
+    eq(#sentScores(), 0, "unchanged: nothing")
+    -- out of reach of the top 100: hourly
+    for i = 1, 100 do W.hearBoard(nameOf("Peer", i), score(GK, 1000 + i, 130, 0, 0)) end
+    w.p, w.k = 15, 3
+    W.advance(16 * 60)
+    eq(#sentScores(), 0, "far down: not after 15 minutes")
+    W.advance(30 * 60)
+    eq(#sentScores(), 1, "after an hour")
+    -- joining again: ours, changed or not, 60 s after
+    GK.SetPublicBoard(false)
+    GK.SetPublicBoard(true)
+    W.advance(30)
+    eq(#sentScores(), 0, "not at once")
+    W.advance(35)
+    eq(#sentScores(), 1, "60 s after joining")
+end, {
+    { "an empty week", "    if not s or w.p + w.k + w.a + w.d == 0 then return end", "    if not s then return end", PS },
+    { "only a change", "        if text == said.text then return end", "", PS },
+    { "15 minutes", "        if t - said.at < ((not bar or w.p > bar) and SOON or LATER) then return end", "", PS },
+    { "hourly", "and SOON or LATER) then return end", "and SOON or SOON) then return end", PS },
+    { "after joining", "C_Timer.After(AFTER_JOIN, function() SayMine(true) end)",
+      "C_Timer.After(AFTER_JOIN, function() SayMine(false) end)", PS },
+})
+
+-- Our own message never comes back to us, so nothing kept the row of a character we had logged off: the alt stood on
+-- every board but ours ("jeg logget av alten min og inn på mainen og ser ikke alten min på leaderboardet", the owner,
+-- 2026-12-02).
+controlled("public leaderboard: ours is kept once it has gone, so the account's other characters see it", function()
+    local A = scoresOn({ p = 7, k = 1, d = 2 }, { me = "Kari-Realm" })
+    local alt = A.Lib.Me()                 -- the name alone, as the board keys it (Core.lua's GK.Lib)
+    W.advance(63)
+    assert(#sentScores() >= 1, "the alt says its week")      -- the minute's look and the join's, both
+    eq(#A.PublicScores(), 1, "on the alt: its own row once, from the week")
+    local saved = { db = A.db, char = A.char }
+    local M = scoresOn(nil, { me = "Edvard-Realm", db = saved.db })
+    local r = M.PublicScore(alt)
+    if not r then error("the alt is not on the main's board", 0) end
+    eq(r.me, nil, "the alt's row, not the main's")
+    eq(r.p .. "/" .. r.k .. "/" .. r.d, "7/1/2", "what the alt said")
+    eq(r.c, "ROGUE")
+    eq(r.l, 60)
+    eq(#M.PublicScores(), 2, "the alt and the main")
+    local A2 = scoresOn(nil, { me = "Kari-Realm", db = saved.db, char = saved.char })
+    eq(#A2.PublicScores(), 1, "back on the alt: its row once, not twice")
+    eq(A2.PublicScores()[1].me, true)
+end, {
+    { "kept once it has gone", "        KeepMine(s, w, level, cls, t)", "", PS },
+})
+
+controlled("public leaderboard: our own kept row is not one of the hundred ours must beat", function()
+    local GK = scoresOn({ p = 500, k = 60 })
+    for i = 1, 99 do W.hearBoard(nameOf("Peer", i), score(GK, 1000 + i, 130, 0, 0)) end
+    W.hearBoard("Peer Low", score(GK, 3, 1, 0, 0))
+    W.advance(63)
+    assert(#sentScores() >= 1, "ours goes, and is kept")     -- the minute's look and the join's, both
+    W.advance(120)
+    sentScores()                                 -- the second of them goes out a moment later
+    -- a death: the text changes and the points do not. The hundredth peer has 3, so ours still could make the top 100
+    GK.Week().d = 1
+    W.advance(16 * 60)
+    eq(#sentScores(), 1, "after 15 minutes, not an hour: our own 500 is not the bar")
+end, {
+    { "not our own row", "        if not r.hidden and who ~= me then", "        if not r.hidden then", PS },
+})
 
 say(("\n%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

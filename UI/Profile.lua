@@ -455,8 +455,9 @@ local function Latest(key, me)
     return nil
 end
 
---- A guildie, or you: their record as they last sent it (B). nil when we have none.
-function GK.RecordCard(key, unit)
+--- A guildie, or you: their record as they last sent it (B). nil when we have none. public: opened from the Public
+--- leaderboard, so the place is theirs there.
+function GK.RecordCard(key, unit, public)
     local me = LIB.IsMyStoredName(key)
     local r
     if me then
@@ -490,8 +491,23 @@ function GK.RecordCard(key, unit)
     -- this week" read as four on a list that showed one (the owner, 2026-11-06).
     local rank, of = Place(false)
     local weekRank, weekOf = Place(true)
+    -- Opened from the Public leaderboard, the card says the place there, and nothing else changes: the points are the
+    -- same on both, the public board says the guild's week (PublicScores.lua) ("jeg vil ikke dele poeng, bare rank",
+    -- "i public vises public rank liksom", the owner, 2026-12-02). The seal goes by it as the Public list's does.
+    local pubRank, pubOf, pubP
+    if public then
+        local list = GK.PublicScores and GK.PublicScores() or {}
+        for i, e in ipairs(list) do
+            if (me and e.me) or (not me and e.who == key) then
+                pubRank, pubOf, pubP = i, #list, e.p
+                break
+            end
+        end
+    end
     local where = GK.Describe(r.l, r.c)
-    if rank and of > 1 then
+    if public then
+        if pubRank then where = ("#%d of %d on Public this week"):format(pubRank, pubOf) end
+    elseif rank and of > 1 then
         where = ("#%d of %d all time%s"):format(rank, of,
             weekRank and (", #%d of %d this week"):format(weekRank, weekOf) or "")
     end
@@ -515,16 +531,25 @@ function GK.RecordCard(key, unit)
     local info = GK.Describe(r.l, r.c)
     if not me and r.t and time() - r.t > QUIET_FOR then info = info .. " \194\183 last heard " .. GK.Ago(r.t) end
     local streak, best = r.st or 0, math.max(r.bs or 0, r.st or 0)
-    local rich = { head = d.title, sub = d.name, info = info,
-        kicker = (weekRank and ("#%d this week"):format(weekRank)) or (rank and ("#%d all time"):format(rank)) or nil,
-        seal = weekRank and weekRank <= 3 and wp > 0 and ("rank_" .. weekRank) or nil,
+    local kicker, sealRank, place
+    if public then
+        kicker = pubRank and ("#%d this week - public"):format(pubRank) or "Public"
+        sealRank = pubRank and (pubP or 0) > 0 and pubRank or nil
+        place = { pubRank and ("#" .. pubRank) or "-", "Place", pubRank and ("of %d on Public"):format(pubOf) or "" }
+    else
+        kicker = (weekRank and ("#%d this week"):format(weekRank)) or (rank and ("#%d all time"):format(rank)) or nil
+        sealRank = weekRank and wp > 0 and weekRank or nil
+        place = { rank and ("#" .. rank) or "-", "Place", rank and ("of %d all time"):format(of) or "" }
+    end
+    local rich = { head = d.title, sub = d.name, info = info, kicker = kicker,
+        seal = sealRank and sealRank <= 3 and ("rank_" .. sealRank) or nil,
         tiles = {
             { tostring(p), Counted(p, "Point"), Week(r.wp) },
             { tostring(r.k or 0), Counted(r.k or 0, "Kill"), Week(r.wk) },
             { tostring(r.d or 0), Counted(r.d or 0, "Death"), Week(r.wd) },
-            { rank and ("#" .. rank) or "-", "Place", rank and ("of %d all time"):format(of) or "" } },
+            place },
         bar = Progress(p), sections = {} }
-    rich.sealNum = rich.seal and tostring(weekRank) or nil
+    rich.sealNum = rich.seal and tostring(sealRank) or nil
     -- Only the highlights there are: four rows of "none yet" and "nobody yet" were most of the card for a
     -- new player, and made the rest hard to find (the owner, 2026-11-06). The bounties go with the orders
     -- they were won on.

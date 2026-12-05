@@ -455,7 +455,13 @@ function GK.OpenPicker(k, t)
     frame:SetSize(wide and WIDE_W or W, wide and WIDE_H or H)
     frame.divider:SetShown(wide)
     frame.cancel:ClearAllPoints()
-    if wide then frame.cancel:SetPoint("BOTTOMRIGHT", -166, 14) else frame.cancel:SetPoint("BOTTOMRIGHT", -16, 14) end
+    -- wide: at the foot of the list's half, by the line between the halves. Beside the seal it was under the poster's
+    -- Guild and Public (Post.lua) once those came (2026-12-01).
+    if wide then
+        frame.cancel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMLEFT", W - 16, 14)
+    else
+        frame.cancel:SetPoint("BOTTOMRIGHT", -16, 14)
+    end
     frame.cancel:SetText(wide and (CLOSE or "Close") or (CANCEL or "Cancel"))
     frame.title:SetText(KINDS[k].title)
     frame.box.hint:SetText(KINDS[k].hint or HINT)
@@ -473,6 +479,11 @@ end
 --- The rows again, where the half has changed one (Post.lua).
 function GK.PickRefill()
     if frame and frame:IsShown() then Fill() end
+end
+
+--- Close the window: a new kill order was posted (Post.lua's header).
+function GK.ClosePicker()
+    if frame and frame:IsShown() then frame:Hide() end
 end
 
 LIB.On("GROUP_ROSTER_UPDATE", function() GK.GroupChanged() end)
