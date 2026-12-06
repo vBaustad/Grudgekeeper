@@ -1846,8 +1846,8 @@ end
 -- The two skins (GK.db.look): the Grudgekeeper's parchment, and the game's own classic dark panels in gold
 -- and white, as Guild Grudge had them ("lage en classic stil som setter bakgrunner osv til classic
 -- fargene og ikke parchments" - "vi vil ha 2 skins", the owner, 2026-11-06). They dress the windows in the
--- game's frame: the ledger, the note and the who-picker. The letters, the kill order's scroll and the
--- profile cards are the Grudgekeeper's own paper in both.
+-- game's frame: the ledger, the note and the who-picker, and the letters since 2026-12-06 (Letters.lua). The
+-- kill order's scroll and the profile cards are the Grudgekeeper's own paper in both.
 -- Whatever a skin dresses is drawn in GK.INK, GK.FADED or GK.BLOOD, through GK.Ink and GK.Paint, which
 -- remember what they drew: a skin writes its colours into those three tables (every file holds the same
 -- tables) and GK.SetLook draws it all again, then calls what GK.OnLook registered - a window's

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Letters in the Classic skin.** With the Classic skin, letters and kill orders now open in the same bronze frame and dark panel as the ledger, with white and gold text. They used to stay on parchment whichever skin you chose. The Parchment skin looks the same as before.
+
 ## 1.16.0
 
 - **Public board (beta).** Share kill orders and a weekly leaderboard with your whole faction, not just your guild. It's off by default: turn it on under Settings > Public board. It runs on a hidden channel and never shows in chat.
