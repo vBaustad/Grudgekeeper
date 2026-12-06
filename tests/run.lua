@@ -5705,6 +5705,158 @@ test("settings search: a sound's menu is not searched, and the results fit the p
     assert(GK.SEARCH_SHOWN * GK.SEARCH_ROW + 24 <= GK.SETTINGS_ROOM, "the results run past the page")
 end)
 
+do
+    local function withSettingsUI(fn)
+        local GK = bootSettings()
+        local ui = require("settings_mock").install(GK)
+        local ok, err = pcall(fn, GK, ui, GrudgekeeperAPI)
+        ui.restore()
+        if not ok then error(err, 0) end
+    end
+
+    test("settings sections: invalid and duplicate registrations leave valid definitions unchanged", function()
+        withSettingsUI(function(_, _, api)
+            for _, def in ipairs({
+                false, {}, { id = "no namespace" }, { id = "Pack:Page", title = " " },
+                { id = "Pack:Page", title = "|cffbad" }, { id = "Pack:Page", title = "line\nbreak" },
+                { id = "Pack:Page", title = string.rep("a", 61) },
+                { id = "Pack:Page", title = "Page", create = true },
+                { id = "Pack:Page", title = "Page", create = function() end, refresh = true },
+            }) do
+                local ok, why = api.RegisterSettingsSection(def)
+                eq(ok, nil)
+                assert(type(why) == "string" and #why > 0)
+            end
+            assert(api.RegisterSettingsSection({ id = "Pack:Page", title = "Page", create = function() end }))
+            local ok, why = api.RegisterSettingsSection({ id = "Pack:Page", title = "Other", create = function() end })
+            eq(ok, nil)
+            eq(why, "section id already registered")
+            eq(api.OpenSettingsSection("unknown:Page"), nil)
+        end)
+    end)
+
+    test("settings sections: no companion preserves the built-in menu and default navigation", function()
+        withSettingsUI(function(GK, ui)
+            GK.OpenOptions()
+            eq(ui.options.title:GetText(), "Quick setup")
+            eq(ui.options.chapters[1].parent, ui.options)
+            GK.OpenOptions("Mine")
+            GK.OpenOptions()
+            eq(ui.options.title:GetText(), "My notifications")
+            ui.options:Hide()
+            GK.OpenOptions()
+            eq(ui.options.title:GetText(), "My notifications")
+        end)
+    end)
+
+    test("settings sections: lazy panels follow selection, ancestor visibility and refresh", function()
+        withSettingsUI(function(GK, ui, api)
+            local made, refreshed, shows, hides = 0, 0, 0, 0
+            local panel
+            local def = { id = "Pack:Page", title = "Mine",
+                create = function(parent)
+                    made, panel = made + 1, parent
+                    eq(parent:IsShown(), false, "creation is hidden")
+                    parent:HookScript("OnShow", function() shows = shows + 1 end)
+                    parent:HookScript("OnHide", function() hides = hides + 1 end)
+                end,
+                refresh = function(parent)
+                    eq(parent, panel)
+                    refreshed = refreshed + 1
+                end }
+            assert(api.RegisterSettingsSection(def))
+            def.title, def.create = "Mutated", function() error("definition not copied") end
+            GK.OpenOptions("Mine") -- the built-in still wins over a duplicate custom title
+            eq(made, 0)
+            eq(ui.options.title:GetText(), "My notifications")
+            api.OpenSettingsSection("Pack:Page")
+            eq(made, 1)
+            eq(refreshed, 1)
+            eq(shows, 1)
+            eq(ui.options.title:GetText(), "Mine")
+            GK.OpenOptions()
+            eq(ui.options.title:GetText(), "Mine", "default open keeps the selected custom ID")
+            eq(refreshed, 2)
+            GK.Lib.Fire("GRUDGEKEEPER_CHANGED")
+            eq(refreshed, 3)
+            ui.ledger:Hide()
+            eq(hides, 1)
+            GK.Lib.Fire("GRUDGEKEEPER_CHANGED")
+            eq(refreshed, 3, "no refresh while an ancestor is hidden")
+            api.OpenSettingsSection("Pack:Page")
+            eq(refreshed, 4, "one refresh on reopen")
+            eq(shows, 2)
+            GK.OpenOptions("Appearance")
+            eq(panel:IsShown(), false)
+            eq(hides, 2)
+            GK.Lib.Fire("GRUDGEKEEPER_CHANGED")
+            eq(refreshed, 4, "no refresh of a deselected panel")
+            api.OpenSettingsSection("Pack:Page")
+            eq(made, 1, "same panel reused")
+            eq(refreshed, 5)
+            ui.options:Hide() -- leave settings for a ledger tab without closing the ledger
+            eq(hides, 3)
+            GK.Lib.Fire("GRUDGEKEEPER_CHANGED")
+            eq(refreshed, 5)
+            GK.OpenOptions()
+            eq(refreshed, 6)
+            eq(shows, 4)
+        end)
+    end)
+
+    test("settings sections: built menu freezes registration and keeps search and built-in controls", function()
+        withSettingsUI(function(GK, ui, api)
+            local builtins = GK.SettingsChapters()
+            for i = 1, 20 do
+                assert(api.RegisterSettingsSection({
+                    id = "Pack:Page" .. i, title = "Companion " .. i, create = function() end,
+                }))
+            end
+            api.OpenSettingsSection("Pack:Page20")
+            eq(#ui.options.chapters, #builtins + 20)
+            eq(ui.options.title:GetText(), "Companion 20")
+            local menu = ui.options.chapters[1].parent
+            eq(menu.parent.scrollChild, menu, "chapters belong to the scroll viewport")
+            assert(menu.height > 1000, "all custom chapters contribute to scroll extent")
+            assert(menu.parent.scroll > 0, "opening a page below the viewport scrolls it into view")
+            local ok, why = api.RegisterSettingsSection({
+                id = "Late:Page", title = "Late", create = function() error("late panel") end,
+            })
+            eq(ok, nil)
+            eq(why, "settings already built; register before the first options open")
+            eq(api.OpenSettingsSection("Late:Page"), nil)
+            eq(ui.options.title:GetText(), "Companion 20", "failed registration does not change selection")
+            eq(#ui.options.chapters, #builtins + 20)
+            local search
+            for _, f in ipairs(ui.frames) do
+                if f.template == "SearchBoxTemplate" then search = f end
+            end
+            search:SetText("Companion 20")
+            search:RunScript("OnEnterPressed")
+            eq(ui.options.title:GetText(), "Companion 20", "custom title found without building its controls")
+            search:SetText("Ledger and letter sounds")
+            search:RunScript("OnEnterPressed")
+            eq(ui.options.title:GetText(), "Appearance")
+            eq(search:GetText(), "")
+            for i, ch in ipairs(builtins) do
+                ui.options.chapters[i]:RunScript("OnClick")
+                eq(ui.options.title:GetText(), ch.title)
+            end
+            local row
+            for _, page in pairs(ui.options.pages) do
+                for _, r in ipairs(page.rows) do
+                    if r.setting.key == "sound" then row = r end
+                end
+            end
+            assert(row, "built-in setting rendered")
+            local before = GK.db.sound
+            row:RunScript("OnClick")
+            eq(GK.db.sound, not before, "built-in setting still changes saved value")
+            eq(row.box.checked, GK.db.sound, "built-in control refreshed")
+        end)
+    end)
+end
+
 test("settings: a sound to pick for the warnings alone; what is a splash or toast has a box", function()
     local GK, chapters, Find = bootSettings()
     local played = {}

@@ -688,8 +688,41 @@ local OFF_WORDS = "|cff8d8d8d%s|r"
 local CHECKBOX, DROPDOWN = "MinimalCheckboxTemplate", "WowStyle1DropdownTemplate"
 
 local win, chapters
+local customSections, customIDs = {}, {}
+
+--- Companion addons register before the first options open; the menu is a session-long snapshot.
+function GK.RegisterSettingsSection(def)
+    if type(def) ~= "table" or type(def.id) ~= "string" or not def.id:match("^[%w_%-%.]+:[%w_%-%.]+$") then
+        return nil, "id must be AddonName:SectionName"
+    end
+    if type(def.title) ~= "string" or not def.title:find("%S") or #def.title > 60
+            or def.title:find("[%c|]") then
+        return nil, "title must be plain text, 1-60 bytes"
+    end
+    if type(def.create) ~= "function" or (def.refresh ~= nil and type(def.refresh) ~= "function") then
+        return nil, "create must be a function; refresh must be a function or nil"
+    end
+    if customIDs[def.id] then return nil, "section id already registered" end
+    if chapters then return nil, "settings already built; register before the first options open" end
+    local section = { id = def.id, group = "ADDONS", name = def.title, title = def.title,
+        intro = "", rows = {}, create = def.create, refresh = def.refresh }
+    customIDs[def.id] = section
+    customSections[#customSections + 1] = section
+    return true
+end
+
+-- Only the supported companion surface is global, not Grudgekeeper's private addon table.
+GrudgekeeperAPI = {
+    RegisterSettingsSection = GK.RegisterSettingsSection,
+    OpenSettingsSection = function(id)
+        if not customIDs[id] then return nil, "unknown section id" end
+        return GK.OpenOptions(id)
+    end,
+}
+
 local current = 1
 local buttons, pages = {}, {}
+local menuScroll
 local pageTitle, pageTag, pageIntro, host
 local search, results                    -- the search box over the page, and the page of what it found
 local reopen = false                     -- closed to move things on screen: open again when that is done
@@ -1035,6 +1068,13 @@ local function BuildPage(i)
     local page = CreateFrame("Frame", nil, host)
     page:SetAllPoints(host)
     page.rows = {}
+    local ch = chapters[i]
+    if ch.create then
+        page:Hide()
+        ch.create(page)
+        pages[i] = page
+        return page
+    end
     local y, n = 0, 0
     for _, r in ipairs(chapters[i].rows) do
         if r.stripe then n = n + 1 else n = 0 end
@@ -1050,6 +1090,8 @@ end
 RefreshPage = function()
     local page = pages[current]
     if not page then return end
+    local ch = chapters[current]
+    if ch.refresh then ch.refresh(page) end
     for _, row in ipairs(page.rows) do row:Refresh() end
 end
 
@@ -1072,6 +1114,11 @@ local function Select(i)
         local c = chosen and WHITE or GOLD
         b.name:SetTextColor(c[1], c[2], c[3])
     end
+    if menuScroll then
+        local top, offset, height = buttons[current].menuY, menuScroll:GetVerticalScroll(), menuScroll:GetHeight()
+        if top < offset then menuScroll:SetVerticalScroll(top)
+        elseif top + 25 > offset + height then menuScroll:SetVerticalScroll(top + 25 - height) end
+    end
     local ch = chapters[current]
     pageTitle:SetText(ch.title)
     pageTag.text:SetText(ch.tag or "")
@@ -1081,7 +1128,7 @@ local function Select(i)
     for n, page in pairs(pages) do page:SetShown(n == current) end
     if not pages[current] then BuildPage(current) end
     pages[current]:Show()
-    RefreshPage()
+    if win:IsVisible() then RefreshPage() end
 end
 
 --- A search's hit: turn to its chapter, and light its row a moment so the eye finds it.
@@ -1219,19 +1266,31 @@ end
 --- hover strips. Names and nothing else: with seals and lines it read as a list of things ("fjern ikoner og
 --- gjør det mer som ordentlig settings", the owner, 2026-11-13).
 local function BuildMenu()
-    local y, group = MENU_TOP, nil
+    local menu, width, x, y = win, MENU_W, MENU_X, MENU_TOP
+    if #customSections > 0 then
+        menuScroll = CreateFrame("ScrollFrame", nil, win, "UIPanelScrollFrameTemplate")
+        menuScroll:SetPoint("TOPLEFT", MENU_X, -MENU_TOP)
+        menuScroll:SetPoint("BOTTOMLEFT", MENU_X, 100)
+        width, x, y = MENU_W - 24, 0, 0
+        menuScroll:SetWidth(width)
+        menu = CreateFrame("Frame", nil, menuScroll)
+        menu:SetWidth(width)
+        menuScroll:SetScrollChild(menu)
+    end
+    local group
     for i, ch in ipairs(chapters) do
         if ch.group ~= group then
             if i > 1 then y = y + 20 end           -- under Quick setup, which has no group over it, too
             group = ch.group
-            local head = Words(win, 11, QUIET)
-            head:SetPoint("TOPLEFT", MENU_X + 6, -y)
+            local head = Words(menu, 11, QUIET)
+            head:SetPoint("TOPLEFT", x + 6, -y)
             head:SetText(group)
             y = y + 20
         end
-        local b = CreateFrame("Button", nil, win)
-        b:SetSize(MENU_W, 25)
-        b:SetPoint("TOPLEFT", MENU_X, -y)
+        local b = CreateFrame("Button", nil, menu)
+        b:SetSize(width, 25)
+        b:SetPoint("TOPLEFT", x, -y)
+        b.menuY = y
         b.lit = b:CreateTexture(nil, "BACKGROUND")
         b.lit:SetAtlas("Options_List_Active")
         b.lit:SetAllPoints()
@@ -1242,6 +1301,7 @@ local function BuildMenu()
         b.glow:Hide()
         b.name = Words(b, 14, GOLD)
         b.name:SetPoint("LEFT", 18, 0)
+        if menuScroll then b.name:SetWidth(width - 20) end
         b.name:SetText(ch.name)
         if ch.tag then b.tag = Tag(b, ch.tag, b.name) end          -- Public's BETA (2026-12-03)
         b:SetScript("OnClick", function()
@@ -1253,10 +1313,12 @@ local function BuildMenu()
         buttons[i] = b
         y = y + MENU_STEP
     end
+    if menuScroll then menu:SetHeight(y) end
 end
 
 local function Build()
     chapters = GK.SettingsChapters()
+    for _, section in ipairs(customSections) do chapters[#chapters + 1] = section end
     win = GK.LedgerSettingsPage()            -- the ledger's frame, X and tabs round these pages
     BuildMenu()
 
@@ -1298,8 +1360,9 @@ local function Build()
     BuildSearch()
 
     win.chapters, win.pages, win.title, win.titleTag = buttons, pages, pageTitle, pageTag
+    win:HookScript("OnShow", function() RefreshPage() end)
     -- a setting changed from somewhere else (the minimap button's own menu): drawn again
-    LIB.Listen("GRUDGEKEEPER_CHANGED", function() if win:IsShown() then RefreshPage() end end)
+    LIB.Listen("GRUDGEKEEPER_CHANGED", function() if win:IsVisible() then RefreshPage() end end)
 end
 
 --- Open the settings, in a fight too: plain frames, nothing of the game's own. chapter: its name, to turn
@@ -1308,7 +1371,7 @@ function GK.OpenOptions(chapter)
     if not win then Build() end
     local turnTo = current
     for i, ch in ipairs(chapters) do
-        if ch.name == chapter then turnTo = i end
+        if chapter and (ch.id == chapter or (not ch.id and ch.name == chapter)) then turnTo = i end
     end
     Select(turnTo)
     GK.ShowLedgerSettings()

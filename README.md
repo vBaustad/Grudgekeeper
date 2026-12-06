@@ -115,6 +115,9 @@ group's killing blows (`PARTY_KILL`), an enemy player's death when someone else 
 the game's damage meter once a fight is over (for assists), the
 death recap, and the enemy players you can see (nameplates, target, mouseover). Open world only - instances and battlegrounds hide who is who.
 
+Companion addon authors: [add a custom settings section](docs/settings-sections.md)
+inside Grudgekeeper's options. This hosts configuration, not voice or visual replacements.
+
 Uses LibForever-1.0 (fetched by the packager, see `.pkgmeta`). MIT licence.
 
 The Grudgekeeper's voice calling out each kill spree tier (`Media/voice_*.mp3`), and the sound effects and
