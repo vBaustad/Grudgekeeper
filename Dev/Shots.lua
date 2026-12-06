@@ -268,6 +268,12 @@ local function Fill()
     local m = e.mordrek
     cast.orderLetter = Letter("order", { n = m.key, c = m.c, r = m.r, l = m.l, rf = m.rf, sx = m.sx,
         by = g.brannoc.key, reward = bounty.reward, note = bounty.note, o = bounty.key, times = 9 }, 5 * H)
+    -- and the other two a skin dresses differently, for /grudge shots letters: the stamp, and the blood
+    local v = e.vexmora
+    cast.completeLetter = Letter("complete", { n = v.key, c = v.c, r = v.r, l = v.l, by = me, reward = 200000,
+        doneBy = g.isolde.key, z = zones[1] }, 4 * H)
+    cast.slainLetter = Letter("slain", { n = m.key, c = m.c, r = m.r, l = m.l, times = 5, z = zones[1],
+        spell = SPELL[m.c] }, 3 * H)
 
     cast.bounty, cast.top, cast.wanted = bounty.key, g.brannoc.key, e.mordrek.key
     cast.shame, cast.kudos = x.pellam.key, x.tamsin.key
@@ -480,6 +486,28 @@ local SHOTS = {
 }
 GK.shotList = SHOTS          -- for tools/smoke_grudgekeeper.py
 
+-- /grudge shots letters: each letter in both skins, to hold one against the other and the classic one
+-- against the ledger's frame. Finding a real kill order, a fulfilled one and a death to test with in the
+-- game is too much work ("this is unacceptable", 2026-12-06), so one command takes them all.
+local function Letter(i)
+    return function()
+        GK.ShowLetter(cast[i])
+        return { _G.GrudgekeeperLetter }
+    end
+end
+local LETTERS = {
+    { "letter-order", "Kill order letter", Letter("orderLetter"), 1.8 },
+    { "letter-complete", "Order complete letter", Letter("completeLetter"), 1.8 },
+    { "letter-slain", "Slain letter", Letter("slainLetter"), 1.8 },
+    { "letter-ledger", "Kill order beside the ledger", function()
+        GK.ShowLedgerPage("Kill orders", nil, false)
+        GK.ShowLetter(cast.orderLetter)
+        local frames = GK.LedgerFrames()
+        frames[#frames + 1] = _G.GrudgekeeperLetter
+        return frames
+    end, 1.8 },
+}
+
 local Status
 
 --- Take the shots in the list, one after another, then call done(taken). The panel is see-through while
@@ -633,6 +661,28 @@ function GK.OpenShots()
     panel:SetAlpha(1)            -- closed halfway through a run, it was left see-through
     panel:Show()
     panel:Raise()
+end
+
+--- /grudge shots letters: open the panel, take LETTERS in the classic skin and then in parchment, and close
+--- it again, which puts the skin and everything else back.
+function GK.ShotLetters()
+    if running then return end
+    if not GK.shotMode then GK.OpenShots() end
+    if not GK.shotMode then return end
+    local total = 0
+    local function Skin(look, after)
+        GK.SetLook(look)
+        Run(LETTERS, function(n)
+            total = total + n
+            after()
+        end)
+    end
+    Skin("classic", function()
+        Skin("parchment", function()
+            GK.CloseShots()
+            print(("%s: %d letter pictures taken, in your Screenshots folder."):format(GK.TAG, total))
+        end)
+    end)
 end
 
 --- Close the panel and put everything back. (Escape hides it without this call: OnHide restores too.)
