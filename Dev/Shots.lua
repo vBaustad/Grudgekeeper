@@ -494,7 +494,6 @@ GK.shotList = SHOTS          -- for tools/smoke_grudgekeeper.py
 -- run opened the wrong letters, and the parchment one none at all.
 local function Letter(i)
     return function()
-        cast.pile = cast.pile or CopyTable(GK.char.letters)
         GK.char.letters = CopyTable(cast.pile)
         GK.ShowLetter(cast[i])
         return { _G.GrudgekeeperLetter }
