@@ -274,6 +274,7 @@ local function Fill()
         doneBy = g.isolde.key, z = zones[1] }, 4 * H)
     cast.slainLetter = Letter("slain", { n = m.key, c = m.c, r = m.r, l = m.l, times = 5, z = zones[1],
         spell = SPELL[m.c] }, 3 * H)
+    cast.pile = CopyTable(c.letters)
 
     cast.bounty, cast.top, cast.wanted = bounty.key, g.brannoc.key, e.mordrek.key
     cast.shame, cast.kudos = x.pellam.key, x.tamsin.key
@@ -489,8 +490,12 @@ GK.shotList = SHOTS          -- for tools/smoke_grudgekeeper.py
 -- /grudge shots letters: each letter in both skins, to hold one against the other and the classic one
 -- against the ledger's frame. Finding a real kill order, a fulfilled one and a death to test with in the
 -- game is too much work ("this is unacceptable", 2026-12-06), so one command takes them all.
+-- Reading a letter prunes the pile (Letters.lua), so each shot starts from the pile as Fill left it: the second
+-- run opened the wrong letters, and the parchment one none at all.
 local function Letter(i)
     return function()
+        cast.pile = cast.pile or CopyTable(GK.char.letters)
+        GK.char.letters = CopyTable(cast.pile)
         GK.ShowLetter(cast[i])
         return { _G.GrudgekeeperLetter }
     end
@@ -501,7 +506,7 @@ local LETTERS = {
     { "letter-slain", "Slain letter", Letter("slainLetter"), 1.8 },
     { "letter-ledger", "Kill order beside the ledger", function()
         GK.ShowLedgerPage("Kill orders", nil, false)
-        GK.ShowLetter(cast.orderLetter)
+        Letter("orderLetter")()
         local frames = GK.LedgerFrames()
         frames[#frames + 1] = _G.GrudgekeeperLetter
         return frames
