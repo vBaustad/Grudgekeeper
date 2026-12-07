@@ -362,14 +362,14 @@ end
 -- ---------------------------------------------------------------------------
 -- The public leaderboard (Core/PublicScores.lua): the Leaderboard tab's Public view
 -- ---------------------------------------------------------------------------
---- The Public view of Leaderboard: this week's rows on our side's board, the top 25 and you at your own place under them
+--- The Public view of Leaderboard: this week's rows on our side's board, the top 100 and you at your own place under them
 --- if you are further down (the guild board's way, Window.lua's BoardItems). Your row and a guildie's open their record;
 --- a stranger's opens a card of what they said, with Hide.
 function GK.PublicBoardItems()
     if not (GK.PublicActive and GK.PublicActive()) then
         return {}, "The public board is off. Turn it on in Settings, Public board."
     end
-    local items, max = {}, GK.LIST_MAX or 25
+    local items, max = {}, GK.BOARD_MAX or 100      -- the guild board's (Window.lua, #66)
     for i, r in ipairs(GK.PublicScores and GK.PublicScores() or {}) do
         if i <= max or r.me then
             local who = r.who
