@@ -102,7 +102,8 @@ local function ReadKillingBlows(timed)
     kbCount = n
 end
 
---- Our pet's target as it changes: its GUID, and whether it is a player (nil when the game won't say).
+--- Our pet's target as it changes: its GUID, and whether it is a player (nil when the game won't say). The same one
+--- again is only seen again (seen), so a long fight on one enemy keeps one entry that is still fresh.
 local function NotePetTarget()
     if not UnitExists("pettarget") then return end
     local g = UnitGUID("pettarget")
@@ -110,7 +111,7 @@ local function NotePetTarget()
     local player = UnitIsPlayer("pettarget")
     if Secret(player) then player = nil end
     local last = petTargets[#petTargets]
-    if last and last.guid == g then return end
+    if last and last.guid == g then last.seen = GetTime() return end
     Note(petTargets, { guid = g, player = player })
 end
 
@@ -124,7 +125,7 @@ local function BlowAt(guid, died)
     end
     if #rises == 0 then return nil, "killing blows did not go up" end
     for _, e in ipairs(xpLines) do
-        if Near(e) then return nil, "killing blows went up, with an XP line: a mob's" end
+        if Near(e) then return nil, "killing blows went up, with an XP line: a mob" end
     end
     local own = 0
     for _, e in ipairs(ownBlows) do
@@ -134,10 +135,11 @@ local function BlowAt(guid, died)
     for _, d in ipairs(aloneDeaths) do
         if d.guid ~= guid and Near(d) then return nil, "killing blows went up, but another enemy died then too" end
     end
-    local on                                    -- what the pet was on last, as they died
+    local on                                    -- what the pet was on last as they died, if seen in the last half minute
     for i = #petTargets, 1, -1 do
-        if petTargets[i].at <= died + 0.5 then
-            on = petTargets[i]
+        local t = petTargets[i]
+        if t.at <= died + 0.5 then
+            if (t.seen or t.at) >= died - KB_KEEP then on = t end
             break
         end
     end
