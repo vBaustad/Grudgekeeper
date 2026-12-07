@@ -2027,7 +2027,10 @@ local function FillLetter(L)
     end
     f.seal:SetTexture(MEDIA .. d.seal)
     f.blood:SetShown(d.blood == true)
-    f.stamp:Hide()
+    -- the same letter filled again (a change to its order, 0.2 s after GK.ShowLetter's own GK.Changed) keeps the
+    -- stamp it came down with: hidden here, it was gone before the letter had finished opening
+    if f.filled ~= L or not d.stamp then f.stamp:Hide() end
+    f.filled = L
     f.stampName = d.stamp
     if d.stamp then f.stamp:SetTexture(MEDIA .. d.stamp) end
 
