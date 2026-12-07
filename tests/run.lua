@@ -8582,5 +8582,67 @@ end, {
     { "not our own row", "        if not r.hidden and not r.mine and who ~= me then", "        if not r.hidden then", PS },
 })
 
+-- ---------------------------------------------------------------------------
+-- The FULFILLED stamp (Letters.lua)
+-- ---------------------------------------------------------------------------
+--- Letters.lua on frames that remember whether they are shown. The letter window is _G.GrudgekeeperLetter once a
+--- letter is shown. Returns GK and a function that puts back the globals it replaced.
+local function bootStampLetter()
+    local GK = boot({ me = ME })
+    local saved = { CreateFrame = _G.CreateFrame, UIParent = _G.UIParent, GrudgekeeperLetter = _G.GrudgekeeperLetter }
+    local object = {}
+    object.__index = function(self, method)
+        if method:find("^%l") then return nil end
+        if method == "SetShown" then return function(f, on) rawset(f, "shown", on and true or false) end end
+        if method == "Show" then return function(f) rawset(f, "shown", true) end end
+        if method == "Hide" then return function(f) rawset(f, "shown", false) end end
+        if method == "IsShown" then return function(f) return rawget(f, "shown") ~= false end end
+        if method == "SetText" then return function(f, text) rawset(f, "text", text) end end
+        if method == "GetText" then return function(f) return rawget(f, "text") end end
+        if method:find("^GetString") or method == "GetTextWidth" then return function() return 12 end end
+        if method == "GetFrameLevel" then return function() return 1 end end
+        if method:find("^Create") then return function() return setmetatable({}, object) end end
+        return function() end
+    end
+    _G.UIParent = setmetatable({}, object)
+    _G.CreateFrame = function(_, name)
+        local f = setmetatable({}, object)
+        if name then _G[name] = f end
+        return f
+    end
+    _G.GrudgekeeperLetter = nil
+    W.loadFile("UI/Letters.lua", GK)
+    function GK.OrderOn() return nil end
+    function GK.Pot(o) return o.reward or 0, 0 end
+    function GK.NoticeUpdate() end                     -- the letter icon's (Notice.lua, not loaded)
+    -- what a fulfilled order's letter asks, as bootSheets has it (Guild.lua, not loaded)
+    function GK.Helped() return false end
+    function GK.NameList(keys) return table.concat(keys, " and ") end
+    function GK.CanTellOrder() return false end
+    function GK.TellOrder() return false end
+    return GK, function()
+        for k, v in pairs(saved) do _G[k] = v end
+    end
+end
+
+controlled("letters: the FULFILLED stamp stays on an order complete letter after the letter is filled again", function()
+    local GK, restore = bootStampLetter()
+    local ok, err = pcall(function()
+        GK.char.letters = { { id = 1, kind = "complete", n = GANK, c = "MAGE", l = 60, by = ME, doneBy = KARI,
+            reward = 20000 } }
+        GK.StartLetters(false)
+        GK.ShowLetter(1)
+        local f = assert(_G.GrudgekeeperLetter, "the letter window was made")
+        eq(f.stamp.shown, true, "the stamp comes down as the letter opens")
+        W.advance(1)                                    -- GK.ShowLetter's GK.Changed fills the open letter again
+        eq(f.stamp.shown, true, "and is still there once the letter has opened")
+    end)
+    restore()
+    if not ok then error(err, 0) end
+end, {
+    { "hidden on every fill", "    if f.filled ~= L or not d.stamp then f.stamp:Hide() end", "    f.stamp:Hide()",
+      "UI/Letters.lua" },
+})
+
 say(("\n%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)
