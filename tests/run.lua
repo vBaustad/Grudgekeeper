@@ -2542,6 +2542,124 @@ test("assist: the points of an assist that cross a title bring no letter, as a k
     eq(#letters, 0, "no letter: the title's splash says it")
 end)
 
+-- "Pet kills only giving assists makes no sense for a BM hunter" (a player on CurseForge, 2026-11-27), three times
+-- more since (#60): PARTY_KILL never names a pet's blow, so its death came as a stranger's. The game's own count of
+-- your killing blows (statistic 1487) rising as they die says it was yours - when nothing else explains the rise.
+test("a pet's kill: killing blows up as they die, and nothing else to explain it, is a kill, not an assist", function()
+    local stat, FOE2 = 100, "Player-1-000FOE2"
+    local function Hunter(opts)
+        local GK, LIB = bootKills()
+        local guid = _G.UnitGUID
+        _G.UnitGUID = function(unit)
+            if unit == "pet" then return "Pet-0-WOLF" end
+            if unit == "pettarget" then return opts.petOn end
+            return guid(unit)
+        end
+        _G.UnitExists = function(unit) return _G.UnitGUID(unit) ~= nil end
+        _G.UnitIsPlayer = function(unit)
+            local g = _G.UnitGUID(unit)
+            return g ~= nil and g:find("^Player%-") ~= nil
+        end
+        local info = _G.GetPlayerInfoByGUID
+        _G.GetPlayerInfoByGUID = function(g)
+            if g == FOE2 then return "Rogue", "ROGUE", "Orc", "Orc", 2, "Edvard Kniv", "Realm" end
+            return info(g)
+        end
+        _G.C_DamageMeter.GetCombatSessionFromType = function()
+            local list = { { sourceGUID = FOE_GUID } }
+            if opts.mob then list[2] = { sourceGUID = "Creature-0-1-1-1-3000-0000BEAR" } end
+            return { combatSources = list }
+        end
+        stat = 100
+        _G.GetStatistic = function(id) return id == 1487 and tostring(stat) or "--" end
+        LIB.fire("PLAYER_ENTERING_WORLD")                           -- where the count stands
+        return GK, LIB
+    end
+    local function Blow(LIB)
+        stat = stat + 1
+        LIB.fire("CRITERIA_UPDATE")
+    end
+    local function Says(GK, words, what)
+        assert(GK.LastAssistDebug():find(words, 1, true), what .. ": /grudge debug says " .. GK.LastAssistDebug())
+    end
+    -- the pet on them, the count up as they die: a kill
+    local GK, LIB = Hunter({ petOn = FOE_GUID })
+    GK.OnUnitDied(FOE_GUID)
+    Blow(LIB)
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "1/0", "the pet's kill: a kill")
+    eq(#GK.sentKills, 1, "told the guild as a kill")
+    Says(GK, "your pet on them", "the pet's kill")
+    -- no pet target seen, and only enemy players in the fight: a kill
+    GK, LIB = Hunter({})
+    GK.OnUnitDied(FOE_GUID)
+    Blow(LIB)
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "1/0", "no mob in the fight: a kill")
+    Says(GK, "no mob in the fight", "no mob")
+    -- no pet target seen, and a mob in the fight: the rise may be the mob's, an assist
+    GK, LIB = Hunter({ mob = true })
+    GK.OnUnitDied(FOE_GUID)
+    Blow(LIB)
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "0/1", "a mob in the fight, the pet not seen on them: an assist")
+    Says(GK, "had a mob in it", "a mob")
+    -- the count the same: an assist, as before
+    GK, LIB = Hunter({ petOn = FOE_GUID })
+    GK.OnUnitDied(FOE_GUID)
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "0/1", "no rise: an assist")
+    Says(GK, "did not go up", "no rise")
+    -- the count up, but a mob of ours died in that second too: an assist
+    GK, LIB = Hunter({ petOn = FOE_GUID })
+    GK.OnUnitDied(FOE_GUID)
+    GK.OnPartyKill("Player-1-0000ME", "Creature-0-1-1-1-3000-0000BEAR")
+    Blow(LIB)
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "0/1", "our own blow on a mob explains the rise: an assist")
+    Says(GK, "a kill of your own", "our own blow")
+    -- the count up with an XP line: a mob's, an assist
+    GK, LIB = Hunter({ petOn = FOE_GUID })
+    GK.OnUnitDied(FOE_GUID)
+    LIB.fire("CHAT_MSG_COMBAT_XP_GAIN", "Bear dies, you gain 40 experience.")
+    Blow(LIB)
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "0/1", "an XP line with the rise: an assist")
+    Says(GK, "XP line", "an XP line")
+    -- the pet on a mob as they died: an assist, even with no mob in the meter
+    GK, LIB = Hunter({ petOn = "Creature-0-1-1-1-3000-0000BEAR" })
+    GK.OnUnitDied(FOE_GUID)
+    Blow(LIB)
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "0/1", "the pet on a mob: an assist")
+    Says(GK, "your pet was on a mob", "the pet on a mob")
+    -- two enemies dead in that second and one rise: whose it was can't be told, two assists
+    GK, LIB = Hunter({})
+    W.fight.dmg[FOE2] = { { "Me", 200 } }
+    GK.OnUnitDied(FOE_GUID)
+    GK.OnUnitDied(FOE2)
+    Blow(LIB)
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "0/2", "two dead, one rise: two assists")
+    -- the count up since the last read, but not as they died (a loading screen read it): an assist
+    GK, LIB = Hunter({ petOn = FOE_GUID })
+    stat = stat + 3
+    LIB.fire("PLAYER_ENTERING_WORLD")
+    GK.OnUnitDied(FOE_GUID)
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "0/1", "a rise read at a loading screen is no blow of the moment")
+    _G.GetStatistic, _G.UnitIsPlayer = nil, nil
+end)
+
 test("old race portraits: the face from the old sheet, today's icon for a race it lacks, no face guessed", function()
     local GK = bootSheets({ me = ME })
     local tex = {}
