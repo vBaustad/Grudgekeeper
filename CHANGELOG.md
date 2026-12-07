@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Double deaths.** One death to an enemy player no longer counts as two. Reported on CurseForge.
+- **Pet kills.** When your pet lands the killing blow on an enemy player, it now counts as your kill, not an assist.
 
 ## 1.16.0
 
