@@ -23,6 +23,8 @@ local WORD = { watch = "Shame", kudos = "Kudos" }
 local CARD_TITLE = { watch = "SHAME", kudos = "KUDOS" }
 local COLOUR = { watch = "ffcc00", kudos = "4dff66" }
 local BLOCK_COLOUR = { watch = "b98ce6", kudos = "4dff66" }   -- a list's block on the card: purple, green
+local CARD_SEAL = { watch = "seal_red", kudos = "rank_1" }      -- on the card as on the note sheet (SEAL, below)
+local PUT_ON = { watch = "Put on Shame %s", kudos = "Given kudos %s" }
 local NEAR_GAP = 90                      -- the same player warns you at most this often
 local MAX_CARD_LINES = 9                 -- what the ledger's card has room for
 local CARD_NOTES = 5                     -- note lines on a card before "and 3 more"
@@ -174,6 +176,125 @@ local function CardLines(notes)
     return out
 end
 
+--- A card's notes as rows of its rich form (Window.lua, the notes kind): one per tag or text with everyone who
+--- wrote it, me first, as CardLines groups them; the tag's icon, else the list's seal; who and how long ago under
+--- it; the votes. room: rows before the rest is counted ("and 3 more.").
+local function NoteRows(notes, list, room)
+    local groups, at = {}, {}
+    for _, n in ipairs(notes) do
+        local text = NoteText(n)
+        local g = at[text]
+        if not g then
+            g = { n = n, who = {}, seen = {}, score = 0 }        -- n: the newest note of the group (NotesOf's order)
+            at[text] = g
+            groups[#groups + 1] = g
+        end
+        if not g.seen[n.author] then
+            g.seen[n.author] = true
+            local who = Who(n.author)
+            if who == "you" then table.insert(g.who, 1, who) else g.who[#g.who + 1] = who end
+        end
+        g.score = g.score + n.score
+    end
+    local rows = {}
+    local shown = #groups > room and room - 1 or #groups
+    for i = 1, shown do
+        local g = groups[i]
+        local n = g.n
+        local icon = n.tag and GK.TagIcon(n.tag)
+        rows[i] = {
+            text = n.text and ('"' .. n.text .. '"') or n.tag or "?",
+            under = table.concat(g.who, ", ") .. " - " .. GK.Ago(n.ts),
+            right = g.score ~= 0 and ScoreText(g.score) or nil,
+            icon = icon or (list and (MEDIA .. CARD_SEAL[list])) or nil,
+            trim = icon and true or nil,
+        }
+    end
+    -- more: what the line counts, for the page to add to when it has room for fewer rows (Window.lua)
+    if #groups > shown then
+        rows[#rows + 1] = { plain = true, text = ("and %d more."):format(#groups - shown), more = #groups - shown }
+    end
+    return rows
+end
+
+--- The card as the ledger's right page and the profile window draw it (Window.lua, FillRich): the list's name over
+--- the player's, three tiles - how many put them on it, the votes, the newest word - and the notes as rows, a
+--- section per list. Of three mockups the owner picked "B" (2026-12-07): the notes had been written in light purple
+--- and light green, colours for a dark panel, and on the parchment could hardly be read.
+local function RichCard(key, p, s, shown, notes)
+    local rich = { head = GK.Show(key), sub = GK.Describe(p.l, p.c, p.r), info = "", tiles = {}, sections = {} }
+    if not s then
+        rich.kicker = "Notes"
+        rich.sections[1] = #notes == 0
+            and { head = "Notes", kind = "facts", rows = { { nil, "Nothing is written down about them." } } }
+            or { head = "What they say", kind = "notes", rows = NoteRows(notes, nil, CARD_NOTES) }
+        return rich
+    end
+    local green = GK.GREEN or GK.BLOOD
+    rich.kicker, rich.seal = WORD[shown], CARD_SEAL[shown]
+    rich.kickerInk = shown == "kudos" and green or nil
+    -- who put them on the shown list, me first; when the first of them did; the newest word there, a mark or a note
+    local authors, first, latest, latestBy = {}, nil, 0, nil
+    for _, a in ipairs(s.lists[shown]) do
+        if LIB.IsMyStoredName(a) then table.insert(authors, 1, a) else authors[#authors + 1] = a end
+        local m = p.marks and p.marks[a]
+        local ts = m and type(m.ts) == "number" and m.ts or 0
+        if ts > 0 then
+            if not first or ts < first then first = ts end
+            if ts > latest then latest, latestBy = ts, a end
+        end
+    end
+    local score = 0
+    for _, n in ipairs(notes) do
+        score = score + n.score
+        if n.list == shown and n.ts > latest then latest, latestBy = n.ts, n.author end
+    end
+    if first then rich.info = PUT_ON[shown]:format(GK.Ago(first)) end
+    rich.tiles[1] = { tostring(#authors), #authors == 1 and "Player" or "Players", NameList(authors, 2) }
+    rich.tiles[2] = { ScoreText(score), "Votes", #notes == 0 and "no notes yet" or ("on " .. Plural(#notes, "note")) }
+    if latestBy then
+        rich.tiles[3] = { (GK.Ago(latest):gsub(" ago$", "")), "Latest", "from " .. Who(latestBy) }
+    end
+    -- the shown list's notes first, then the other list's, then notes on neither; the tags last, so they give way first
+    local blocks = {}
+    for _, list in ipairs(s.on) do
+        if list == shown then table.insert(blocks, 1, list) else blocks[#blocks + 1] = list end
+    end
+    local onList = {}
+    for _, list in ipairs(blocks) do onList[list] = true end
+    for b, list in ipairs(blocks) do
+        local mine = {}
+        for _, n in ipairs(notes) do
+            if n.list == list then mine[#mine + 1] = n end
+        end
+        local rows = NoteRows(mine, list, #blocks == 1 and CARD_NOTES or 3)
+        if #rows == 0 then
+            rows[1] = { plain = true, text = b == 1 and "No notes yet."
+                or (list == "kudos" and "%s gave them kudos." or "%s put them on Shame."):format(NameList(s.lists[list], 2)) }
+        end
+        rich.sections[#rich.sections + 1] = { head = b == 1 and "What they say" or ("Also has " .. WORD[list]),
+            kind = "notes", rows = rows, ink = list == "kudos" and green or nil }
+    end
+    local rest = {}
+    for _, n in ipairs(notes) do
+        if not onList[n.list] then rest[#rest + 1] = n end
+    end
+    if #rest > 0 then
+        rich.sections[#rich.sections + 1] = { head = "Other notes", kind = "notes", rows = NoteRows(rest, nil, 3) }
+    end
+    -- the tags, when they say more than the rows: two or more, or one given by more than one player
+    local tags, counts = s.taglist[shown] or {}, s.tagcount[shown] or {}
+    local worth = #tags > 1
+    for _, tag in ipairs(tags) do worth = worth or (counts[tag] or 0) > 1 end
+    if worth then
+        local parts = {}
+        for i, tag in ipairs(tags) do parts[i] = GK.TagText(tag, 12) .. " \195\151" .. (counts[tag] or 1) end
+        rich.sections[#rich.sections + 1] = { head = "Tags", kind = "facts", rows = { { nil, table.concat(parts, "   ") } },
+            ink = shown == "kudos" and green or nil }
+    end
+    return rich
+end
+
 --- The player's card: who put them on which list, the newest notes, the votes. Nil for nobody we keep a
 --- record of. page is the list whose page the card was opened from, if any. key, page -> the card table
 --- of Profile.lua.
@@ -240,6 +361,8 @@ function GK.NoteCard(key, page)
     else
         lines[1] = "Nothing is written down about them."
     end
+    -- the lines above for a page without the rich form; the ledger and the profile window draw this
+    d.rich = RichCard(key, p, s, shown, notes)
     d.buttons[1] = { "Add a note", function() GK.OpenNoteSheet(t, shown or GK.MyMark(key)) end }
     d.buttons[2] = { "More...", function() OpenMenu(function(root) GK.NoteMenu(root, key) end) end }
     return d
