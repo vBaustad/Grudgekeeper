@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Longer leaderboards.** The leaderboard now shows the top 100 instead of the top 25, on This week, All time and Public.
+- **Search box.** Most lists now have a search box at the top: type part of a name to see only the players who match. Press Esc to see the whole list again.
 
 ## 1.16.0
 
