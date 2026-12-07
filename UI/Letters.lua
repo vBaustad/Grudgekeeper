@@ -1109,8 +1109,8 @@ local function Pressable(b, on)
 end
 
 --- The pile at the letter's foot, a row of its own over Read all and Close: a dot for each letter - the open
---- one larger in a bronze ring, the unread in blood, the read faint - an arrow either side, and on the
---- buttons' row between them where you are and how many more wait. A dot clicked opens its letter; a long
+--- one larger in a bronze ring, the unread in blood (gold in the Classic skin), the read in ink - an arrow
+--- either side, and on the buttons' row between them where you are and how many more wait. A dot clicked opens its letter; a long
 --- pile shows the nearest around the open one. They were the letters' wax seals, a row of little stamps
 --- that ran into Read all and Close: "pass på at nederste carousel ikonene osv ikke overlapper. kanskje
 --- heller ikke ha stamps på de for det ser litt out of place ut" (the owner, 2026-11-18).

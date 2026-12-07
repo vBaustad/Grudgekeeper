@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Letters in the Classic skin.** With the Classic skin, letters and kill orders now open in the same bronze frame and dark panel as the ledger, with white and gold text. They used to stay on parchment whichever skin you chose. The Parchment skin looks the same as before.
+- **Letters in the Classic skin.** With the Classic skin, your letters, kill order letters among them, now open in the same bronze frame and dark panel as the ledger, with white and gold text. They used to stay on parchment whichever skin you chose. The Parchment skin looks the same as before.
 
 ## 1.16.0
 

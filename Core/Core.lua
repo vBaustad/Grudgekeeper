@@ -1817,7 +1817,7 @@ SlashCmdList.GRUDGEKEEPER = function(msg)
     elseif cmd == "shots" and GK.OpenShots then
         GK.OpenShots()                -- pictures for the store page, with a made-up guild (Shots.lua)
     elseif cmd == "shots letters" and GK.ShotLetters then
-        GK.ShotLetters()              -- every letter in both skins, taken by itself (Shots.lua)
+        GK.ShotLetters()              -- a screenshot of each letter in both skins (Shots.lua)
     else
         Help()
     end
