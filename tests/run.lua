@@ -8582,5 +8582,91 @@ end, {
     { "not our own row", "        if not r.hidden and not r.mine and who ~= me then", "        if not r.hidden then", PS },
 })
 
+-- ---------------------------------------------------------------------------
+-- The letter window's skin (Letters.lua)
+-- ---------------------------------------------------------------------------
+-- The letter window in the Classic skin: the ledger's bronze frame and dark panel, and its writing in the skin's
+-- colours. It was the paper in both skins (Letters.lua, LetterSheet and Dress, 2026-12-06).
+--- Letters.lua on frames that remember what was done to them: shown or not, atlas, text colour, a NineSlice's layout.
+--- The letter window is _G.GrudgekeeperLetter once a letter is shown. Returns GK and a function that puts back the
+--- globals it replaced.
+local function bootLetterWindow()
+    local GK = boot({ me = ME })
+    local saved = { CreateFrame = _G.CreateFrame, UIParent = _G.UIParent, NineSliceUtil = _G.NineSliceUtil,
+        GrudgekeeperLetter = _G.GrudgekeeperLetter }
+    local object = {}
+    object.__index = function(self, method)
+        if method:find("^%l") then return nil end
+        if method == "SetShown" then return function(f, on) rawset(f, "shown", on and true or false) end end
+        if method == "Show" then return function(f) rawset(f, "shown", true) end end
+        if method == "Hide" then return function(f) rawset(f, "shown", false) end end
+        if method == "IsShown" then return function(f) return rawget(f, "shown") ~= false end end
+        if method == "SetAtlas" then return function(f, atlas) rawset(f, "atlas", atlas) end end
+        if method == "SetTextColor" then return function(f, r, g, b) rawset(f, "colour", { r, g, b }) end end
+        if method == "SetText" then return function(f, text) rawset(f, "text", text) end end
+        if method == "GetText" then return function(f) return rawget(f, "text") end end
+        if method:find("^GetString") or method == "GetTextWidth" then return function() return 12 end end
+        if method == "GetFrameLevel" then return function() return 1 end end
+        if method:find("^Create") then return function() return setmetatable({}, object) end end
+        return function() end
+    end
+    _G.UIParent = setmetatable({}, object)
+    _G.CreateFrame = function(_, name)
+        local f = setmetatable({}, object)
+        if name then _G[name] = f end
+        return f
+    end
+    _G.NineSliceUtil = { ApplyLayoutByName = function(f, layout) rawset(f, "layout", layout) end }
+    _G.GrudgekeeperLetter = nil
+    W.loadFile("UI/Letters.lua", GK)
+    function GK.OrderOn() return nil end
+    function GK.Pot(o) return o.reward or 0, 0 end
+    function GK.NoticeUpdate() end                     -- the letter icon's (Notice.lua, not loaded)
+    return GK, function()
+        for k, v in pairs(saved) do _G[k] = v end
+    end
+end
+
+--- The parts of the letter that say which skin it is in: the paper, the panel, the frame, and the title's and the
+--- name's ink.
+local function letterLook(f)
+    local frame = f.frame
+    return { paper = f.paper.shown ~= false, panel = f.panel.shown ~= false, frame = frame and frame.shown ~= false,
+        layout = frame and frame.layout, atlas = f.panel.atlas, title = f.title.colour, name = f.name.colour }
+end
+
+controlled("letters: in the Classic skin a letter wears the ledger's frame and the skin's ink, and the paper in the other", function()
+    local GK, restore = bootLetterWindow()
+    local ok, err = pcall(function()
+        GK.char.letters = { { id = 1, kind = "order", n = GANK, c = "MAGE", l = 60, by = KARI, reward = 20000 } }
+        GK.SetLook("classic")
+        GK.ShowLetter(1)
+        local f = assert(_G.GrudgekeeperLetter, "the letter window was made")
+        local look = letterLook(f)
+        eq(look.paper, false, "classic: no paper")
+        eq(look.panel, true, "classic: the ledger's dark panel")
+        eq(look.atlas, "heavybronze-frame-background")
+        eq(look.frame, true, "classic: the bronze frame")
+        eq(look.layout, "ButtonFrameTemplateNoPortrait", "the frame SettingsFrameTemplate draws")
+        eq(table.concat(look.title, ","), "1,0.82,0", "the title in the skin's gold")
+        eq(table.concat(look.name, ","), "1,1,1", "the name in the skin's white")
+        -- back to the parchment, with the letter open: the paper again, in the letter's own ink
+        GK.SetLook(nil)
+        look = letterLook(f)
+        eq(look.paper, true, "parchment: the paper")
+        eq(look.panel, false)
+        eq(look.frame, false)
+        eq(table.concat(look.title, ","), "0.47,0.06,0.04", "the title in blood")
+        eq(table.concat(look.name, ","), "0.22,0.13,0.05", "the letter's own ink, not the skin's parchment ink")
+    end)
+    restore()
+    if not ok then error(err, 0) end
+end, {
+    { "the panel", "    f.panel:SetShown(classic)", "", "UI/Letters.lua" },
+    { "the paper", "    for _, t in ipairs(f.sheet) do t:SetShown(not classic) end", "", "UI/Letters.lua" },
+    { "the skin's ink", "    if GK.Classic() then\n        GK.Ink(fs, Hue(colour), font, size)", "    if false then\n        GK.Ink(fs, Hue(colour), font, size)", "UI/Letters.lua" },
+    { "written again on a switch", "    for fs, spec in pairs(inked) do Ink(fs, spec[1], spec[2], spec[3]) end\n    local L", "    local L", "UI/Letters.lua" },
+})
+
 say(("\n%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

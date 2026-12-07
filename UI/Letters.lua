@@ -1063,7 +1063,26 @@ local function Closed()
     end)
 end
 
+-- The letter in the Classic skin: the game's bronze frame and dark panel, as the ledger has, and its writing in the
+-- skin's white, grey and gold. It was the paper in both skins, so a Classic player read every kill order on the one
+-- parchment left on their screen (2026-12-06). Its own ink stays as it was on the paper: the skin's parchment ink is
+-- a shade off it.
+local CLASSIC_INK = { [INK] = GK.INK, [FADED] = GK.FADED, [BLOOD] = GK.BLOOD }
+
+--- The colour the letter writes colour in, in the skin of the moment.
+local function Hue(colour)
+    return GK.Classic() and CLASSIC_INK[colour] or colour
+end
+
+-- What Ink wrote, to write again in the other skin (weak, as Core.lua's)
+local inked = setmetatable({}, { __mode = "k" })
+
 local function Ink(fs, colour, font, size)
+    inked[fs] = { colour, font, size }
+    if GK.Classic() then
+        GK.Ink(fs, Hue(colour), font, size)      -- the game's type and its shadow, as the ledger's
+        return
+    end
     GK.SetFont(fs, font, size)                   -- a family: names in Cyrillic too (Core.lua)
     fs:SetTextColor(colour[1], colour[2], colour[3])
     fs:SetShadowOffset(0, 0)
@@ -1090,8 +1109,8 @@ local function Pressable(b, on)
 end
 
 --- The pile at the letter's foot, a row of its own over Read all and Close: a dot for each letter - the open
---- one larger in a bronze ring, the unread in blood, the read faint - an arrow either side, and on the
---- buttons' row between them where you are and how many more wait. A dot clicked opens its letter; a long
+--- one larger in a bronze ring, the unread in blood (gold in the Classic skin), the read in ink - an arrow
+--- either side, and on the buttons' row between them where you are and how many more wait. A dot clicked opens its letter; a long
 --- pile shows the nearest around the open one. They were the letters' wax seals, a row of little stamps
 --- that ran into Read all and Close: "pass på at nederste carousel ikonene osv ikke overlapper. kanskje
 --- heller ikke ha stamps på de for det ser litt out of place ut" (the owner, 2026-11-18).
@@ -1163,7 +1182,7 @@ local function UpdatePile(p)
         if L then
             local open, read = at == index, L.read and at ~= index
             local size = open and DOT_OPEN or DOT
-            local c = read and INK or BLOOD
+            local c = Hue(read and INK or BLOOD)
             s.at = at
             s:SetSize(size, size)
             s:ClearAllPoints()
@@ -1739,10 +1758,38 @@ local function LetterSheet(name, L)
     mid:SetPoint("TOPLEFT", top, "BOTTOMLEFT")
     mid:SetPoint("BOTTOMRIGHT", bottom, "TOPRIGHT")
     f.paper = mid
+    f.sheet = { top, mid, bottom }
+    -- the Classic skin's: the ledger's dark panel, inset as SettingsFrameTemplate insets it, and its bronze frame -
+    -- the template's own NineSlice (Blizzard_SettingsPanelTemplates.xml), at the letter's level as the template has it
+    f.panel = f:CreateTexture(nil, "BACKGROUND")
+    f.panel:SetPoint("TOPLEFT", 7, -18)
+    f.panel:SetPoint("BOTTOMRIGHT", -3, 3)
+    f.panel:SetAtlas("heavybronze-frame-background")
+    if NineSliceUtil and NineSliceUtil.ApplyLayoutByName then
+        local frame = CreateFrame("Frame", nil, f, "NineSlicePanelTemplate")
+        frame:SetAllPoints()
+        frame:SetFrameLevel(f:GetFrameLevel())
+        NineSliceUtil.ApplyLayoutByName(frame, "ButtonFrameTemplateNoPortrait")
+        -- the frame's title bar, named as the patch notes' is (GK.MakeFrameSheet): an empty bar looks unfinished
+        frame.text = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        frame.text:SetPoint("TOP", 0, -5)
+        frame.text:SetText("Grudgekeeper")
+        f.frame = frame
+    end
     Blood(f, L.blood)
     KeeperPortrait(f, L.face, L.faceX, L.faceY)
     f:Hide()
     return f
+end
+
+--- The letter in the skin of the moment: the paper, or the panel in its frame; the foot's rule in its ink.
+local function Dress(f)
+    local classic = GK.Classic()
+    for _, t in ipairs(f.sheet) do t:SetShown(not classic) end
+    f.panel:SetShown(classic)
+    if f.frame then f.frame:SetShown(classic) end
+    local c = Hue(FADED)
+    f.rule:SetColorTexture(c[1], c[2], c[3], 0.45)
 end
 
 local function BuildLetter()
@@ -1865,7 +1912,6 @@ local function BuildLetter()
     f.rule:SetHeight(1)
     f.rule:SetPoint("BOTTOMLEFT", L.edge - 6, L.ruleY)
     f.rule:SetPoint("BOTTOMRIGHT", -(L.edge - 6), L.ruleY)
-    f.rule:SetColorTexture(FADED[1], FADED[2], FADED[3], 0.45)
     f.readAll = LetterButton(f)
     f.readAll:Set("Read all")
     f.readAll:SetPoint("BOTTOMLEFT", L.edge, L.footY)
@@ -1890,6 +1936,7 @@ local function BuildLetter()
     fadeIn:SetDuration(0.18)
     f.arrive = arrive
 
+    Dress(f)
     f:Hide()
     -- where it stood, if it was moved (a key of its own: the iron frame's place was for a frame twice its size)
     if LIB.RegisterWindow then LIB.RegisterWindow(f, GK.db, "letter") end
@@ -2035,6 +2082,16 @@ local function FillLetter(L)
     local more = UpdatePile(f.pile)
     f.readAll:SetShown(more > 0)
 end
+
+-- A switch of skin dresses the letter again and writes it again in the skin's ink; an open one is filled again,
+-- as its title's type is another size in each.
+GK.OnLook(function()
+    if not win then return end
+    Dress(win)
+    for fs, spec in pairs(inked) do Ink(fs, spec[1], spec[2], spec[3]) end
+    local L = index and GK.char.letters[index]
+    if L and win:IsShown() then FillLetter(L) end
+end)
 
 -- ---------------------------------------------------------------------------
 -- Opening and closing

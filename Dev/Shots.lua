@@ -268,6 +268,15 @@ local function Fill()
     local m = e.mordrek
     cast.orderLetter = Letter("order", { n = m.key, c = m.c, r = m.r, l = m.l, rf = m.rf, sx = m.sx,
         by = g.brannoc.key, reward = bounty.reward, note = bounty.note, o = bounty.key, times = 9 }, 5 * H)
+    -- /grudge shots letters' pile has two more, the ones a skin dresses differently: the FULFILLED stamp and the
+    -- blood. The store's pictures keep the one letter, so their pile and the notice's count stay as they were.
+    local v = e.vexmora
+    cast.completeLetter = Letter("complete", { n = v.key, c = v.c, r = v.r, l = v.l, by = me, reward = 200000,
+        doneBy = g.isolde.key, z = zones[1] }, 4 * H)
+    cast.slainLetter = Letter("slain", { n = m.key, c = m.c, r = m.r, l = m.l, times = 5, z = zones[1],
+        spell = SPELL[m.c] }, 3 * H)
+    cast.pile = CopyTable(c.letters)
+    c.letters[3], c.letters[2] = nil, nil
 
     cast.bounty, cast.top, cast.wanted = bounty.key, g.brannoc.key, e.mordrek.key
     cast.shame, cast.kudos = x.pellam.key, x.tamsin.key
@@ -480,6 +489,31 @@ local SHOTS = {
 }
 GK.shotList = SHOTS          -- for tools/smoke_grudgekeeper.py
 
+-- /grudge shots letters: each letter in both skins, to hold one against the other and the classic one
+-- against the ledger's frame. Finding a real kill order, a fulfilled one and a death to test with in the
+-- game takes too long, so one command takes them all (2026-12-06).
+-- Closing the letters prunes the read ones from the pile (Letters.lua, Closed), so each shot starts from the
+-- pile as Fill made it: without that the second run opened the wrong letters, and the parchment one none at all.
+local function LetterShot(i)
+    return function()
+        GK.char.letters = CopyTable(cast.pile)
+        GK.ShowLetter(cast[i])
+        return { _G.GrudgekeeperLetter }
+    end
+end
+local LETTERS = {
+    { "letter-order", "Kill order letter", LetterShot("orderLetter"), 1.8 },
+    { "letter-complete", "Order complete letter", LetterShot("completeLetter"), 1.8 },
+    { "letter-slain", "Slain letter", LetterShot("slainLetter"), 1.8 },
+    { "letter-ledger", "Kill order beside the ledger", function()
+        GK.ShowLedgerPage("Kill orders", nil, false)
+        LetterShot("orderLetter")()
+        local frames = GK.LedgerFrames()
+        frames[#frames + 1] = _G.GrudgekeeperLetter
+        return frames
+    end, 1.8 },
+}
+
 local Status
 
 --- Take the shots in the list, one after another, then call done(taken). The panel is see-through while
@@ -633,6 +667,30 @@ function GK.OpenShots()
     panel:SetAlpha(1)            -- closed halfway through a run, it was left see-through
     panel:Show()
     panel:Raise()
+end
+
+--- /grudge shots letters: open the panel, take LETTERS in the classic skin and then in parchment, and close
+--- it again, which puts the skin and everything else back.
+function GK.ShotLetters()
+    if running then return end
+    if not GK.shotMode then GK.OpenShots() end
+    if not GK.shotMode then return end
+    local total = 0
+    local function Skin(look, after)
+        GK.SetLook(look)
+        Run(LETTERS, function(n)
+            total = total + n
+            after()
+        end)
+    end
+    Skin("classic", function()
+        Skin("parchment", function()
+            -- closing takes the panel's status line with it, so a shot that failed is told here by the count
+            GK.CloseShots()
+            print(("%s: %d of %d letter pictures taken, in your Screenshots folder."):format(GK.TAG, total,
+                2 * #LETTERS))
+        end)
+    end)
 end
 
 --- Close the panel and put everything back. (Escape hides it without this call: OnHide restores too.)

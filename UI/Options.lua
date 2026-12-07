@@ -575,8 +575,8 @@ function GK.SettingsChapters()
         { group = "GENERAL", name = "Appearance", title = "Appearance",
           intro = "The ledger's look, portraits and screenshots.",
           rows = {
-            -- the skin dresses the ledger and the notes (GK.SetLook), never these pages; the letters and the
-            -- kill order's poster are the Grudgekeeper's paper in both
+            -- the skin dresses the ledger, the notes and the letters (GK.SetLook), never these pages; the kill
+            -- order's poster is the Grudgekeeper's paper in both
             { kind = "line", label = "Ledger skin", height = 48, parts = {
                 Drop(212, 180, Cell("look", SKINS, function() return GK.db.look or "parchment" end,
                     function(value) GK.SetLook(value) end)) } },
