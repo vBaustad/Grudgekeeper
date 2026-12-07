@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Easier-to-read Shame and Kudos cards.** The top of a player's card shows how many players put them on the list and their votes. Each note gets its own row with its tag's icon, who wrote it and when.
+
 ## 1.16.0
 
 - **Public board (beta).** Share kill orders and a weekly leaderboard with your whole faction, not just your guild. It's off by default: turn it on under Settings > Public board. It runs on a hidden channel and never shows in chat.
