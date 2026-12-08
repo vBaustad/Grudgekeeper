@@ -49,7 +49,7 @@ local plan              -- GK.PostPlan of the target: pot is set when the sheet 
 
 local mode = "order"    -- what the half is for: "order" or "track"
 -- Which board an order goes on while the public board is on (rule 2.1, choice 3): Guild, chosen each time the sheet
--- opens, so going public is a choice made each time; or Public, which tightens the sheet - at most 50 gold, 48 hours,
+-- opens, so going public is a choice made each time; or Public, which tightens the sheet - at most 50 gold, a week,
 -- and one of three whys in place of the words (rules 2.4, 2.5).
 local postTo = "guild"
 local whyPick = "k"
@@ -551,14 +551,15 @@ local function PublicPlan(t)
         p.case, p.mine = "mine", mine
         p.bounty, p.button = "Your bounty", "Withdraw it"
         p.amount = mine.reward or 0
-        p.small = "Your public order on them runs 48 hours. Withdraw it before anyone claims it to post another."
+        p.small = ("Your public order on them runs for %s. Withdraw it before anyone claims it to post another.")
+            :format(GK.PublicLength(GK.PUBLIC_RULES.lasts))
     else
         local ok, whyNot = GK.PublicCanPost(t)
         p.case, p.bounty, p.button = "new", "Bounty", "Post it"
         p.asksWhy = ok == true
         p.blocked = not ok and whyNot or nil
-        p.small = ok and "Lasts 48 hours. Players on your faction can see it, with your name. Up to 50 gold."
-            or whyNot
+        p.small = ok and ("Lasts %s. Players on your faction can see it, with your name. Up to 50 gold.")
+            :format(GK.PublicLength(GK.PUBLIC_RULES.lasts)) or whyNot
     end
     return p
 end

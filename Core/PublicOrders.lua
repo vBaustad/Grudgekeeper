@@ -51,12 +51,20 @@ local REFUSE_MIN = 3
 -- target is shown in red, with why, and never proven either way
 local CLAIM_GAP = 10
 local PAID_AFTER = GK.DAY               -- rule 4.7: a claim this old and still not paid counts as unpaid
-local LASTS = 48 * 3600                 -- rule 2.5
+-- rule 2.5: a week, 48 hours until 1.16.1 ("la oss øke tiden en bounty kan ligge ute. la oss gå "overkill" og si 1 uke",
+-- the owner, 2026-12-07; #71). A 1.16.0 client caps one of ours at 48 hours from when it hears it, and one of theirs reads
+-- here as posted five days before it was: it runs out on time, and never takes the place of another (OnOrder).
+local LASTS = 7 * GK.DAY
 GK.PUBLIC_LASTS = LASTS                 -- when an order went up, for its row (PublicBoard.lua)
 local PAUSE = 24 * 3600                 -- rule 2.7: after a claimed kill, nobody posts the target
 local GRUDGE_FOR = 7 * GK.DAY           -- rule 2.2: killed you or your guild this lately
 local CLAIMS_PER_HOUR, CLAIMS_PER_DAY = 3, 10   -- rule 3.4
-local MAX_OPEN, MAX_CLOSED = 60, 100
+-- 500 open orders, 60 until orders ran a week (#71; the owner, 2026-12-08: "no limit kanskje"). The owner's board held
+-- 19 open after two days, so about 66 in a week: 60 would have been full, and a new order from anyone else dropped with
+-- no word. Still a number, not none: what a peer can make us keep has a cap. Without it the bound is 20 new posters an
+-- hour (NEW_POSTERS_PER_HOUR) with three each for a week, about 10,000; and 500 said every 15 minutes is about 33 of the
+-- 120 messages a minute a client reads (rule 8.5), where some 1,800 would be all of them.
+local MAX_OPEN, MAX_CLOSED = 500, 100
 local KEEP_CLOSED, KEEP_OURS = 7 * GK.DAY, 30 * GK.DAY
 local NEW_POSTERS_PER_HOUR = 20         -- rule 8.5: posters we hold nothing from
 local MAX_COUNTED, MAX_PAUSED = 300, 200
@@ -481,7 +489,7 @@ local function OnOrder(who, f)
         -- the poster's word, but never backwards, never an older one, and never about someone else
         if rev <= o.rev or RANK[state] < RANK[o.state] or (RANK[state] == RANK[o.state] and state ~= o.state) then return end
         if target ~= o.n then return end
-        -- An order never lasts longer than when we first heard it. Each W is capped at 48 hours from when it arrives,
+        -- An order never lasts longer than when we first heard it. Each W is capped at LASTS from when it arrives,
         -- so taking the newest expiry let a poster keep one up for good by saying it again with a later time (review
         -- of #47, 2026-12-05). Our own client never moves it (GK.PublicPost sets it once).
         o.rev, o.reward, o.expires, o.why, o.heard = rev, reward, math.min(o.expires or expires, expires), why, now

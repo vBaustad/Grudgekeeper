@@ -7223,7 +7223,7 @@ end, {
     { "the same target", "        if target ~= o.n then return end", "", PO },
 })
 
--- Each W is capped at 48 hours from when it arrives, so a poster who said the order again with a later time kept it
+-- Each W is capped at LASTS from when it arrives, so a poster who said the order again with a later time kept it
 -- up for good. Fails without the min: an order with an hour left took the second W's 48 hours (review of #47,
 -- 2026-12-05).
 controlled("public orders: a newer W never makes an order last longer, only shorter", function()
@@ -7275,7 +7275,7 @@ controlled("public orders: 3 open per poster, and one order on a player - the on
     local GK = boardOn()
     for i = 1, 4 do W.hearBoard(KARI, order(GK, { id = i, name = nameOf("Orc", i) })) end
     eq(#GK.PublicOrders(), 3, "Kari's fourth is not taken")
-    local first = time() + 40 * 3600
+    local first = time() + GK.PUBLIC_LASTS - 8 * 3600
     W.hearBoard(EDVARD, order(GK, { id = 11, name = "Hunted Orc", expires = first }))
     W.hearBoard("Peer One", order(GK, { id = 12, name = "Hunted Orc", expires = first + 60 }))
     eq(#GK.PublicOrdersOn("Hunted Orc"), 1, "a second poster adds gold to the one up")
@@ -7287,11 +7287,11 @@ controlled("public orders: 3 open per poster, and one order on a player - the on
     eq(#GK.PublicOrdersOn("Hunted Orc"), 1)
     eq(GK.PublicOrdersOn("Hunted Orc")[1].poster, EDVARD, "older than two posted at once: the one up stays")
     -- two posted at once: the one that went up first takes the place of the other, so every board ends with the same
-    W.hearBoard("Peer Three", order(GK, { id = 16, name = "Fresh Orc", expires = time() + 48 * 3600 }))
-    W.hearBoard("Peer Four", order(GK, { id = 17, name = "Fresh Orc", expires = time() + 48 * 3600 - 120 }))
+    W.hearBoard("Peer Three", order(GK, { id = 16, name = "Fresh Orc", expires = time() + GK.PUBLIC_LASTS }))
+    W.hearBoard("Peer Four", order(GK, { id = 17, name = "Fresh Orc", expires = time() + GK.PUBLIC_LASTS - 120 }))
     eq(#GK.PublicOrdersOn("Fresh Orc"), 1)
     eq(GK.PublicOrdersOn("Fresh Orc")[1].poster, "Peer Four", "the one posted first")
-    W.hearBoard("Peer Five", order(GK, { id = 18, name = "Fresh Orc", expires = time() + 48 * 3600 }))
+    W.hearBoard("Peer Five", order(GK, { id = 18, name = "Fresh Orc", expires = time() + GK.PUBLIC_LASTS }))
     eq(GK.PublicOrdersOn("Fresh Orc")[1].poster, "Peer Four", "one posted after it, at once: the first still stays")
     -- posting where one is up: the gold goes on it
     GK.char.foes["Hunted Orc"] = { k = 0, d = 1, hits = {}, last = time(), lastDeath = time() - 60 }
@@ -7319,9 +7319,9 @@ end, {
 controlled("public orders: one we backed comes down when one posted at once went up first, and says who was first", function()
     local GK = boardOn()
     local now = time()
-    W.hearBoard(EDVARD, order(GK, { id = 21, name = "Fresh Orc", expires = now + 48 * 3600 }))
+    W.hearBoard(EDVARD, order(GK, { id = 21, name = "Fresh Orc", expires = now + GK.PUBLIC_LASTS }))
     assert(GK.PublicPledge(EDVARD, 21, 50000))
-    W.hearBoard(KARI, order(GK, { id = 22, name = "Fresh Orc", expires = now + 48 * 3600 - 60 }))
+    W.hearBoard(KARI, order(GK, { id = 22, name = "Fresh Orc", expires = now + GK.PUBLIC_LASTS - 60 }))
     eq(#GK.PublicOrdersOn("Fresh Orc"), 1, "one order on them, as on every client")
     eq(GK.PublicOrdersOn("Fresh Orc")[1].poster, KARI, "the one posted first")
     local backed = held(GK, EDVARD, 21)
@@ -7519,7 +7519,7 @@ controlled("public board rules: the sheet tells the rules' own numbers, in the n
     eq(said["Who can be a target"], "Players who killed you or a guildmate in the last 7 days.")
     eq(said["Who can't"], "Guildmates, friends, players on your faction, and anyone more than 10 levels below you.")
     eq(said["How many"], "Up to 3 orders at a time, and 5 new ones a day.")
-    eq(said["Reward"], "Up to 50 gold. An order lasts 48 hours.")
+    eq(said["Reward"], "Up to 50 gold. An order lasts 7 days.")
     eq(said["After a claim"], "Nobody can post an order on that player for 24 hours.")
     eq(said["Backing an order"], "Up to 10 gold from each player, and up to 10 players on one order.")
     eq(said["Unpaid bounties"], "If you owe a bounty for 3 days and haven't paid or answered it, you can't post new "
@@ -7921,21 +7921,32 @@ end, {
     { "a day's five", "    if c.dn >= MAX_NEW_PER_DAY then return end", "", PO },
 })
 
-controlled("public orders: 20 new posters an hour, and 60 open orders on the board", function()
+controlled("public orders: 20 new posters an hour, and 500 open orders on the board", function()
     local GK = boardOn()
     for i = 1, 21 do W.hearBoard(nameOf("Peer", i), order(GK, { id = 1, name = nameOf("Orc", i) })) end
     eq(#GK.PublicOrders(), 20, "the 21st new poster this hour waits")
-    -- the twenty fill the board with two more each
+    -- the twenty with two more each: the 60 that filled the board before orders ran a week (#71)
     for i = 1, 20 do
         for j = 2, 3 do W.hearBoard(nameOf("Peer", i), order(GK, { id = j, name = nameOf("Orc", 100 + i * 3 + j) })) end
     end
     eq(#GK.PublicOrders(), 60)
-    W.advance(3601)
-    W.hearBoard(nameOf("Peer", 21), order(GK, { id = 1, name = nameOf("Orc", 21), expires = time() + 3600 }))
-    eq(#GK.PublicOrders(), 60, "a full board takes no new one")
+    -- a week's orders: the owner's board held 19 open after two days (2026-12-08), about 66 in a week. Twenty new
+    -- posters an hour, three each, to 500
+    local n = 0
+    for i = 21, 167 do
+        if i % 20 == 1 then W.advance(3601) end
+        for id = 1, i < 167 and 3 or 2 do
+            n = n + 1
+            W.hearBoard(nameOf("Peer", i), order(GK, { id = id, name = nameOf("Troll", n) }))
+        end
+    end
+    eq(#GK.PublicOrders(), 500, "a week's orders fit, many times over")
+    W.hearBoard(nameOf("Peer", 167), order(GK, { id = 3, name = nameOf("Troll", n + 1) }))
+    eq(#GK.PublicOrders(), 500, "a full board takes no new one")
 end, {
     { "new posters", "        if newPosters.n >= NEW_POSTERS_PER_HOUR then return end", "", PO },
     { "a full board", "    if not other and OpenCount(s) >= MAX_OPEN then return end", "", PO },
+    { "500", "local MAX_OPEN, MAX_CLOSED = 500, 100", "local MAX_OPEN, MAX_CLOSED = 60, 100", PO },
 })
 
 controlled("public orders: the first claim closes the order and pauses the target a day; the poster's own claims nothing", function()
@@ -8067,7 +8078,7 @@ controlled("public orders: ours - only on one who killed us or the guild lately,
     local sent = W.boardSent[#W.boardSent].text
     eq(sent, msg("W", 1, o.id, 1, GANK, "ROGUE", "Orc", 2, 52, 200000, o.expires, "o", "", "c", "A", 60) .. ";"
         .. GK.PublicSum(msg("W", 1, o.id, 1, GANK, "ROGUE", "Orc", 2, 52, 200000, o.expires, "o", "", "c", "A", 60)))
-    eq(o.expires, time() - 3 + 48 * 3600, "48 hours")
+    eq(o.expires, time() - 3 + 7 * 86400, "a week (#71)")
     eq(select(2, GK.PublicCanPost(t)), "You have one on them already.")
     eq(GK.PublicPost({ key = "Other Orc" }, 600000, "c"), nil, "over 50g, or not a grudge")
     assert(GK.PublicWithdraw(o.id))
@@ -8081,6 +8092,43 @@ controlled("public orders: ours - only on one who killed us or the guild lately,
 end, {
     { "a grudge", "    if f and (f.lastDeath or 0) >= now - GRUDGE_FOR then return true end", "", PO },
     { "the guild's", 'if type(e) == "table" and e.kind == "D" and e.n == key', "if false and e.n == key", PO },
+    { "48 hours", "local LASTS = 7 * GK.DAY", "local LASTS = 48 * 3600", PO },
+})
+
+-- A week to run since 1.17 (#71; the owner, 2026-12-07: "la oss gå "overkill" og si 1 uke"), 48 hours until then. Fails
+-- with LASTS at 48 hours: a peer's order with nearly a week left was cut to two days. A 1.16.0 client's order still
+-- says 48 hours, so it reads as posted five days before it was: it runs out when it says, and takes no one's place.
+controlled("public orders: a week to run - a peer's kept for it, its row in days, and a 1.16.0 order takes no one's place",
+    function()
+    local GK = boardPages((boardOn()))
+    local hourAgo = time() + 7 * 86400 - 3600
+    W.hearBoard(KARI, order(GK, { id = 1, name = "Week Orc", expires = hourAgo }))
+    eq(held(GK, KARI, 1).expires, hourAgo, "posted an hour ago: six days and 23 hours to run")
+    local row
+    for _, it in ipairs(GK.PublicItems()) do
+        if it.name == "Week Orc" then row = it end
+    end
+    eq(row.sub, "by " .. GK.Show(KARI) .. " - 6d left", "days, not 166 hours")
+    -- a 1.16.0 order on the same player, posted now: it says 48 hours, and Kari's stays
+    W.hearBoard(EDVARD, order(GK, { id = 2, name = "Week Orc", expires = time() + 48 * 3600 }))
+    eq(#GK.PublicOrdersOn("Week Orc"), 1)
+    eq(GK.PublicOrdersOn("Week Orc")[1].poster, KARI, "the one up stays")
+    -- one on someone else is kept, and runs out when it says: two days from now
+    W.hearBoard(EDVARD, order(GK, { id = 3, name = "Old Orc", expires = time() + 48 * 3600 }))
+    eq(held(GK, EDVARD, 3).expires, time() + 48 * 3600, "runs out on time")
+    for _, it in ipairs(GK.PublicItems()) do
+        if it.name == "Old Orc" then row = it end
+    end
+    eq(row.sub, "by " .. GK.Show(EDVARD) .. " - 2d left")
+    W.advance(47 * 3600)
+    for _, it in ipairs(GK.PublicItems()) do
+        if it.name == "Old Orc" then row = it end
+    end
+    eq(row.sub, "by " .. GK.Show(EDVARD) .. " - 1h left", "the last two days in hours")
+end, {
+    { "48 hours", "local LASTS = 7 * GK.DAY", "local LASTS = 48 * 3600", PO },
+    { "hours to the end", '    if s < 2 * GK.DAY then return ("%dh left")', '    if false then return ("%dh left")', "UI/PublicBoard.lua" },
+    { "a 1.16.0 order first", "        if expires - LASTS < now - TOGETHER then return end\n", "", PO },
 })
 
 controlled("public orders: our killing blow claims every open order on them but our own, 3 an hour", function()
