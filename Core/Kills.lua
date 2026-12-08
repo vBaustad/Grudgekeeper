@@ -64,8 +64,9 @@ end
 -- A pet's killing blow (#60). PARTY_KILL never names one: after pet kills, players' /grudge debug read "last assist:
 -- <them>, with someone outside your group" (2026-11-30); the meter marks no blow (deadly false, overkill 0), and the
 -- combat log is shut to us (VERIFY.md, 2026-12-03 and -06). What is left is the game's own count of our killing
--- blows, Total Killing Blows (statistic 1487), kept by the server. Whether it gives a pet's blow to its owner is not
--- seen in the game; TrinityCore, an emulator of the server, does (Unit.cpp, GetCharmerOrOwnerPlayerOrPlayerItself).
+-- blows, Total Killing Blows (statistic 1487), kept by the server. It gives a pet's blow to its owner, and
+-- CRITERIA_UPDATE comes with the rise in the same frame as the death, a line before UNIT_DIED (a hunter on live,
+-- Grudgekeeper#60, 2026-12-08). Not seen: a warlock's demon.
 -- It counts mobs too - 8111 against 611 honorable kills on the owner's character (2026-12-06) - so only a rise in
 -- the second of a death says anything: one that our own PARTY_KILL or an XP line came with is a kill we know of or a
 -- mob, and the rest is a blow of ours the game named nowhere. It makes a kill of an assist only with no other enemy

@@ -2591,6 +2591,14 @@ test("a pet's kill: killing blows up as they die, and nothing else to explain it
     eq(GK.char.kills .. "/" .. GK.char.assists, "1/0", "the pet's kill: a kill")
     eq(#GK.sentKills, 1, "told the guild as a kill")
     Says(GK, "your pet on them", "the pet's kill")
+    -- the game's own order (a hunter on live, #60, 2026-12-08): the count up first, then UNIT_DIED, in one frame
+    GK, LIB = Hunter({ petOn = FOE_GUID })
+    Blow(LIB)
+    GK.OnUnitDied(FOE_GUID)
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "1/0", "the count up a line before UNIT_DIED: a kill")
+    Says(GK, "your pet on them", "the game's order")
     -- no pet target seen, and only enemy players in the fight: a kill
     GK, LIB = Hunter({})
     GK.OnUnitDied(FOE_GUID)
