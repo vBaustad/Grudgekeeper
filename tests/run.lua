@@ -7069,11 +7069,13 @@ controlled("public: a password set on the channel moves us to the next name, and
     assert(W.channels.GKBounty2, "in the next")
     eq(GK.PublicStatus().channel, "GKBounty2")
     eq(GK.PublicHidden(GAERD), true)
+    eq(GK.db.publicHiddenWhy[GAERD], "PASSWORD_CHANGED", "...and why, for Hidden players (#77)")
     eq(GK.PublicStatus().moves[1].why, "PASSWORD_CHANGED")
     assert(GK.PublicSend("Z;1"))
     eq(W.boardSent[#W.boardSent].target, tostring(W.channels.GKBounty2))
 end, {
-    { "hiding who did it", 'if who and who ~= "" then GK.PublicHide(who) end', "" },
+    { "hiding who did it", 'if who and who ~= "" then GK.PublicHide(who, true, why) end', "" },
+    { "why", 'if who and who ~= "" then GK.PublicHide(who, true, why) end', 'if who and who ~= "" then GK.PublicHide(who, true) end' },
     { "the next name", "state.index, state.joined, state.tries = state.index + 1, false, 0", "state.joined, state.tries = false, 0" },
 })
 
@@ -7085,6 +7087,7 @@ controlled("public: kicked or banned, we move on and hide who did it; someone el
     W.advance(3)
     eq(GK.PublicStatus().channel, "GKBounty2")
     eq(GK.PublicHidden(POLSE), true)
+    eq(GK.db.publicHiddenWhy[POLSE], "PLAYER_KICKED", "...kicked us, for Hidden players (#77)")
     eq(GK.PublicHidden(GAERD), false)
 end, {
     { "ours", "and MeInNotice(player) then", "then" },
@@ -7342,13 +7345,16 @@ controlled("public: a level said lower than before hides the sender; a claim sai
     eq(GK.PublicHidden(EDVARD), false)
     W.hearBoard(EDVARD, signed(GK, "D", 1, KARI, 2, EDVARD, 1, 46))
     eq(GK.PublicHidden(EDVARD), true, "46 after 47")
+    eq(GK.db.publicHiddenWhy[EDVARD], "lower", "...and why, for Hidden players (#77)")
     eq(GK.PublicStatus().stats.levelLie, 1)
     W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, 3, 0, 47))
     eq(held(GK, KARI, 3).pot[EDVARD].c, 10000, "nothing of his is read after")
 end, {
-    { "down", "        if not claim and said < top then return false end\n", "" },
+    { "down", '        if not claim and said < top then return false, "lower" end\n', "" },
+    { "why", 'said < top then return false, "lower" end', 'said < top then return false, "fast" end' },
+    { "why, kept", "        GK.PublicHide(who, true, why)\n", "        GK.PublicHide(who, true)\n" },
     { "a claim's own level", 'local claim = letter == "K"', "local claim = false" },
-    { "hidden", "        GK.PublicHide(who)\n", "" },
+    { "hidden", "        GK.PublicHide(who, true, why)\n", "" },
 })
 
 controlled("public: a level that rises faster than anyone levels hides the sender: 3 minutes a level below 20, 10 from it", function()
@@ -7361,6 +7367,7 @@ controlled("public: a level that rises faster than anyone levels hides the sende
     -- from 12 a minute ago a 13 would be fine; from 10 two minutes ago it is not, and 10 is what she is measured from
     W.hearBoard(KARI, order(GK, { id = 3, name = nameOf("Orc", 3), l = 15, ml = 13 }))
     eq(GK.PublicHidden(KARI), true, "a third two minutes after the first")
+    eq(GK.db.publicHiddenWhy[KARI], "fast", "...and why, for Hidden players (#77)")
     W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, 1, 10000, 30))
     W.advance(25 * 60)
     W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, 2, 10000, 34))
@@ -7374,7 +7381,8 @@ controlled("public: a level that rises faster than anyone levels hides the sende
     eq(GK.PublicStatus().stats.noLevel, 1)
     eq(GK.PublicHidden("Peer One"), false)
 end, {
-    { "the rate", "        if now >= t and said > Reachable(l, now - t) then return false end\n", "" },
+    { "the rate", '        if now >= t and said > Reachable(l, now - t) then return false, "fast" end\n', "" },
+    { "why", 'Reachable(l, now - t) then return false, "fast" end', 'Reachable(l, now - t) then return false, "lower" end' },
     { "measured from", "said + BURST <= Reachable(l, now - t) then", "true then" },
     { "10 minutes from 20", "local LOW_LEVELS = 20", "local LOW_LEVELS = 100" },
     { "no level", "    if not said or said < 1 then return nil end\n", "    if not said then return true end\n" },
@@ -7393,6 +7401,7 @@ controlled("public: a level more than one away from what our own client shows hi
         eq(GK.PublicHidden(EDVARD), false, "a claim said again at the kill's level")
         W.hearBoard(EDVARD, signed(GK, "G", 1, KARI, 1, 10000, 28))
         eq(GK.PublicHidden(EDVARD), true, "two below what we see")
+        eq(GK.db.publicHiddenWhy[EDVARD], "seen", "...and why, for Hidden players (#77)")
         _G.IsInGroup = function() return true end
         W.units.party2, levels.party2 = "Peer One", 20
         W.hearBoard("Peer One", signed(GK, "G", 1, KARI, 1, 10000, 22))
@@ -7404,7 +7413,8 @@ controlled("public: a level more than one away from what our own client shows hi
     _G.IsInGroup = nil
     if not ok then error(err, 0) end
 end, {
-    { "what we see", "    if seen and (said > seen + 1 or (not claim and said < seen - 1)) then return false end\n", "" },
+    { "what we see", '    if seen and (said > seen + 1 or (not claim and said < seen - 1)) then return false, "seen" end\n', "" },
+    { "why", '(not claim and said < seen - 1)) then return false, "seen" end', '(not claim and said < seen - 1)) then return false end' },
     { "below what we see", " or (not claim and said < seen - 1)", "" },
     { "the group", "    if IsInGroup and IsInGroup() then\n", "    if false then\n" },
     { "a skull", "    return (l and l > 0) and l or nil\n", "    return l\n" },
@@ -7873,7 +7883,7 @@ controlled("public orders: hide a target - their orders off the board but yours,
 end, {
     { "the board", "    if o.poster ~= Me() and GK.PublicHiddenOn and GK.PublicHiddenOn(o.n) then return false end", "",
       "UI/PublicBoard.lua" },
-    { "the list", "        out[#out + 1] = { who = who, t = type(t) == \"number\" and t or 0, on = true }", "",
+    { "the list", "        out[#out + 1] = { who = who, t = type(t) == \"number\" and t or 0, on = true, why = \"you\" }", "",
       "Core/Public.lua" },
 })
 
@@ -8580,6 +8590,58 @@ controlled("public leaderboard: our own kept row is not one of the hundred ours 
     eq(#sentScores(), 1, "after 15 minutes, not an hour: our own 500 is not the bar")
 end, {
     { "not our own row", "        if not r.hidden and not r.mine and who ~= me then", "        if not r.hidden then", PS },
+})
+
+-- What hid each hidden player (#77): "vi vet ikke hvordan han dukket opp der" (the owner, 2026-12-07), of a player
+-- the level check had hidden on two clients. The first reason is kept; Unhide, or being let go for room, forgets it; a
+-- reason we don't know, or one from a saved file that isn't ours, is none. Fails without it: GK.PublicHide took no reason
+-- and the list had none to give.
+controlled("public: what hid each hidden player is kept with them - the first reason, forgotten when shown again or let go", function()
+    local GK = boardOn()
+    local function Why(who)
+        for _, h in ipairs(GK.PublicHiddenList()) do
+            if h.who == who and not h.on then return h.why or "none" end
+        end
+    end
+    GK.PublicHide(KARI, true, "you")
+    W.advance(1)
+    GK.PublicHide(KARI, true, "lower")              -- hidden already
+    GK.PublicHide(EDVARD, true, "made up")
+    GK.db.publicHidden[POLSE] = time()              -- hidden before the reasons were kept
+    GK.PublicHideOrdersOn(GAERD)
+    eq(Why(KARI), "you", "the first reason")
+    eq((GK.db.publicHiddenWhy or {})[EDVARD], nil, "a reason we don't know is not kept")
+    eq(Why(EDVARD), "none")
+    eq(Why(POLSE), "none", "...nor is there one from before")
+    local target
+    for _, h in ipairs(GK.PublicHiddenList()) do
+        if h.on then target = h end
+    end
+    eq(target and target.why, "you", "orders on a target: only you hide those")
+    GK.db.publicHiddenWhy[POLSE] = "|cffff0000Hacked|r"
+    eq(Why(POLSE), "none", "a saved reason that isn't ours")
+    GK.PublicHide(POLSE, false)
+    GK.PublicHide(KARI, false)
+    eq((GK.db.publicHiddenWhy or {})[KARI], nil, "shown again: no reason left")
+    GK.PublicHide(KARI, true)
+    eq(Why(KARI), "none", "...so hidden again with none, it has none")
+    GK.PublicHide(KARI, false)
+    GK.PublicHide(KARI, true, "fast")
+    eq(Why(KARI), "fast", "...and with one, the new one")
+    W.advance(1)
+    for i = 1, 200 do
+        GK.PublicHide("Name" .. i, true, "seen")
+        W.advance(1)
+    end
+    eq(GK.PublicHidden(KARI), false, "200 since: let go for room")
+    eq((GK.db.publicHiddenWhy or {})[KARI], nil, "...and its reason with it")
+    eq(count(GK.db.publicHiddenWhy), 200, "a reason for each one hidden, no more")
+    eq(Why("Name200"), "seen")
+end, {
+    { "the first kept", "    local fresh = on ~= false and list[key] == nil\n", "    local fresh = on ~= false\n" },
+    { "only ours", "    if fresh and WHY[why] then whys[key] = why end", "    if fresh and why then whys[key] = why end" },
+    { "only ours, read", "why = WHY[whys[who]] and whys[who] or nil }", "why = whys[who] }" },
+    { "forgotten", "        if list[k] == nil then whys[k] = nil end\n", "" },
 })
 
 say(("\n%d passed, %d failed"):format(passed, failed))
