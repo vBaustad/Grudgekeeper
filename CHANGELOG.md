@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Theme.** Ledger skin in Settings > Appearance is now called Theme. Buttons and tips that said "the ledger" now say Grudgekeeper.
+
 ## 1.16.1
 
 - **Public kill orders last a week.** A public order now stays up for 7 days instead of 48 hours.
