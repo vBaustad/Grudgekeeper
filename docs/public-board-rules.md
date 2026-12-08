@@ -45,7 +45,7 @@ to this file.
 2.3 Never on a guildie, a friend, yourself, or anyone seen on your own side.
 2.4 Gold: none, or at most 50g from the poster ("public kill orders krever penger, gjør det ikke", the owner, 2026-12-02), and 10g from each backer, with at most 10 backers. A pot is at most 150g.
     (4) **Picked**
-2.5 A public order lasts 7 days (48 hours until 1.17: "la oss gå "overkill" og si 1 uke", the owner, 2026-12-07;
+2.5 A public order lasts 7 days (48 hours until 1.16.1: "la oss gå "overkill" og si 1 uke", the owner, 2026-12-07;
     #71). It has no free-text note, only one of three whys: Camping, Ganking or Killed me.
 2.6 At most 3 open public orders per poster and 5 new ones a day per poster. One open order on a target: anyone else
     who wants them adds gold to it (2.8). Where two go up at once, every client keeps the one posted first, and a

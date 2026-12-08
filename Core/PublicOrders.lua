@@ -51,7 +51,7 @@ local REFUSE_MIN = 3
 -- target is shown in red, with why, and never proven either way
 local CLAIM_GAP = 10
 local PAID_AFTER = GK.DAY               -- rule 4.7: a claim this old and still not paid counts as unpaid
--- rule 2.5: a week, 48 hours until 1.17 ("la oss øke tiden en bounty kan ligge ute. la oss gå "overkill" og si 1 uke",
+-- rule 2.5: a week, 48 hours until 1.16.1 ("la oss øke tiden en bounty kan ligge ute. la oss gå "overkill" og si 1 uke",
 -- the owner, 2026-12-07; #71). A 1.16.0 client caps one of ours at 48 hours from when it hears it, and one of theirs reads
 -- here as posted five days before it was: it runs out on time, and never takes the place of another (OnOrder).
 local LASTS = 7 * GK.DAY
