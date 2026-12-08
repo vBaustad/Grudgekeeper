@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Double deaths.** One death to an enemy player no longer counts as two. Reported on CurseForge.
+
 ## 1.16.0
 
 - **Public board (beta).** Share kill orders and a weekly leaderboard with your whole faction, not just your guild. It's off by default: turn it on under Settings > Public board. It runs on a hidden channel and never shows in chat.
