@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Why they're hidden.** Manage hidden players (Settings > Public board) now shows why each player is on the list: you hid them, their level couldn't be right, or they locked the board's channel or kicked, banned or muted you there. Players hidden before this update show no reason.
+
 ## 1.16.0
 
 - **Public board (beta).** Share kill orders and a weekly leaderboard with your whole faction, not just your guild. It's off by default: turn it on under Settings > Public board. It runs on a hidden channel and never shows in chat.
