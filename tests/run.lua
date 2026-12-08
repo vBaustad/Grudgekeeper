@@ -7892,21 +7892,32 @@ end, {
     { "a day's five", "    if c.dn >= MAX_NEW_PER_DAY then return end", "", PO },
 })
 
-controlled("public orders: 20 new posters an hour, and 60 open orders on the board", function()
+controlled("public orders: 20 new posters an hour, and 500 open orders on the board", function()
     local GK = boardOn()
     for i = 1, 21 do W.hearBoard(nameOf("Peer", i), order(GK, { id = 1, name = nameOf("Orc", i) })) end
     eq(#GK.PublicOrders(), 20, "the 21st new poster this hour waits")
-    -- the twenty fill the board with two more each
+    -- the twenty with two more each: the 60 that filled the board before orders ran a week (#71)
     for i = 1, 20 do
         for j = 2, 3 do W.hearBoard(nameOf("Peer", i), order(GK, { id = j, name = nameOf("Orc", 100 + i * 3 + j) })) end
     end
     eq(#GK.PublicOrders(), 60)
-    W.advance(3601)
-    W.hearBoard(nameOf("Peer", 21), order(GK, { id = 1, name = nameOf("Orc", 21), expires = time() + 3600 }))
-    eq(#GK.PublicOrders(), 60, "a full board takes no new one")
+    -- a week's orders: the owner's board held 19 open after two days (2026-12-08), about 66 in a week. Twenty new
+    -- posters an hour, three each, to 500
+    local n = 0
+    for i = 21, 167 do
+        if i % 20 == 1 then W.advance(3601) end
+        for id = 1, i < 167 and 3 or 2 do
+            n = n + 1
+            W.hearBoard(nameOf("Peer", i), order(GK, { id = id, name = nameOf("Troll", n) }))
+        end
+    end
+    eq(#GK.PublicOrders(), 500, "a week's orders fit, many times over")
+    W.hearBoard(nameOf("Peer", 167), order(GK, { id = 3, name = nameOf("Troll", n + 1) }))
+    eq(#GK.PublicOrders(), 500, "a full board takes no new one")
 end, {
     { "new posters", "        if newPosters.n >= NEW_POSTERS_PER_HOUR then return end", "", PO },
     { "a full board", "    if not other and OpenCount(s) >= MAX_OPEN then return end", "", PO },
+    { "500", "local MAX_OPEN, MAX_CLOSED = 500, 100", "local MAX_OPEN, MAX_CLOSED = 60, 100", PO },
 })
 
 controlled("public orders: the first claim closes the order and pauses the target a day; the poster's own claims nothing", function()

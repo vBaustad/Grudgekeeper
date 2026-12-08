@@ -59,7 +59,12 @@ GK.PUBLIC_LASTS = LASTS                 -- when an order went up, for its row (P
 local PAUSE = 24 * 3600                 -- rule 2.7: after a claimed kill, nobody posts the target
 local GRUDGE_FOR = 7 * GK.DAY           -- rule 2.2: killed you or your guild this lately
 local CLAIMS_PER_HOUR, CLAIMS_PER_DAY = 3, 10   -- rule 3.4
-local MAX_OPEN, MAX_CLOSED = 60, 100
+-- 500 open orders, 60 until orders ran a week (#71; the owner, 2026-12-08: "no limit kanskje"). The owner's board held
+-- 19 open after two days, so about 66 in a week: 60 would have been full, and a new order from anyone else dropped with
+-- no word. Still a number, not none: what a peer can make us keep has a cap. Without it the bound is 20 new posters an
+-- hour (NEW_POSTERS_PER_HOUR) with three each for a week, about 10,000; and 500 said every 15 minutes is about 33 of the
+-- 120 messages a minute a client reads (rule 8.5), where some 1,800 would be all of them.
+local MAX_OPEN, MAX_CLOSED = 500, 100
 local KEEP_CLOSED, KEEP_OURS = 7 * GK.DAY, 30 * GK.DAY
 local NEW_POSTERS_PER_HOUR = 20         -- rule 8.5: posters we hold nothing from
 local MAX_COUNTED, MAX_PAUSED = 300, 200
