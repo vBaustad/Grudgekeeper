@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Public kill orders last a week.** A public order now stays up for 7 days instead of 48 hours.
+- **Double deaths.** One death to an enemy player no longer counts as two. Reported on CurseForge.
 
 ## 1.16.0
 

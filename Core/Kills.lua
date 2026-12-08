@@ -424,6 +424,45 @@ local function FromRecap(id)
     return blow.sourceName, (not Secret(spell) and type(spell) == "string") and spell or nil, GuidOf(blow)
 end
 
+--- Which death recap a death is read from, as { id, hits }: its id - the game's own link to its newest recap, else
+--- the "You died" line's - and its last hits as one string; nil when the recap can't be read. One death has one
+--- recap, and it is read once: "an Ice Lance from an mage being logged as killing me twice in a row" (a player on
+--- CurseForge, 2026-12-06). Nothing kept which recap a death had come from, so a PLAYER_DEAD with no new recap read
+--- the last one again, and its enemy got a second death (vBaustad/Grudgekeeper#62). Not seen in the game: what sends
+--- that second PLAYER_DEAD, what GetRecapLink gives, and whether a recap hit carries a timestamp.
+local function RecapOf(id)
+    if not (C_DeathRecap and C_DeathRecap.GetRecapEvents) then return nil end
+    if C_DeathRecap.GetRecapLink then
+        local ok, link = pcall(C_DeathRecap.GetRecapLink)
+        if ok and type(link) == "string" and not Secret(link) then
+            id = tonumber(link:match("|Hdeath:(%d+)|h")) or id
+        end
+    end
+    local ok, events = pcall(C_DeathRecap.GetRecapEvents, id)
+    if not ok or type(events) ~= "table" or Secret(events) or #events == 0 then return nil end
+    local function V(x)
+        if Secret(x) then return "?" end
+        return tostring(x)
+    end
+    local parts = {}
+    for i = 1, math.min(#events, 5) do
+        local e = events[i]
+        if type(e) == "table" then
+            parts[#parts + 1] = table.concat({ V(e.timestamp), V(e.sourceName), V(e.spellName), V(e.amount),
+                V(e.overkill) }, ",")
+        end
+    end
+    return { id = id, hits = table.concat(parts, ";") }
+end
+
+--- Whether two recaps (RecapOf) are one death's: the same hits, and no two ids that differ. The kept one comes from
+--- the saved file, so it is read as data.
+local function SameRecap(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then return false end
+    if type(a.hits) ~= "string" or a.hits ~= b.hits then return false end
+    return not (type(a.id) == "number" and type(b.id) == "number" and a.id ~= b.id)
+end
+
 --- Whose a damage meter row's damage is: the unit it names - a player, or a pet's owner, as Blizzard's meter
 --- lists a pet: its name in creatureName and its unit in unitName (Blizzard_DamageMeter's SpellEntry) - else
 --- the creature. Both are always strings, "" for none, so `creatureName or unitName` took the "" of a
@@ -644,6 +683,14 @@ function GK.ResolveDeath()
         lastDeath = "in an instance: not counted"
         return
     end
+    -- the recap the death before was read from, read again: that death, not a second one (RecapOf). Kept in the
+    -- saved file, so a /reload while dead finds it too.
+    local recap = RecapOf(id)
+    if SameRecap(recap, GK.char.lastRecap) then
+        lastDeath = "the same death recap as the death before: not counted twice"
+        return
+    end
+    if recap then GK.char.lastRecap = recap end
     local how = "the death recap"
     local name, spell, guid = FromRecap(id)
     if not name and id then name, spell, guid = FromRecap(nil) end

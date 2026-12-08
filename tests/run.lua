@@ -2288,6 +2288,35 @@ test("assist points: a little less than the kill, never below 1, nothing for a k
     eq(GK.AssistPoints(60, 60, 0, true), 2, "revenge counts")
 end)
 
+-- "an Ice Lance from an mage being logged as killing me twice in a row" (a player on CurseForge, 2026-12-06): PLAYER_DEAD
+-- again with no new recap read the last one again (#62).
+test("one death recap is one death: PLAYER_DEAD again with no new recap counts nothing", function()
+    local GK, LIB = bootKills()
+    local newest = 1
+    _G.C_DeathRecap = {
+        GetRecapEvents = function()
+            return { { sourceName = "Gank Master", sourceGUID = FOE_GUID, spellName = "Ambush", amount = 900, overkill = 120 } }
+        end,
+        GetRecapLink = function() return "|Hdeath:" .. newest .. "|h[Death Recap]|h" end,
+    }
+    function GK.Seen(_, guid)
+        if guid == FOE_GUID then return { key = "Gank Master", guid = FOE_GUID, c = "ROGUE", r = "Orc", l = 60 } end
+    end
+    function GK.InWorld() return true end
+    local deaths = 0
+    function GK.RecordDeath() deaths = deaths + 1 end
+    LIB.fire("PLAYER_DEAD")
+    W.advance(2)
+    eq(deaths, 1, "the death counts")
+    LIB.fire("PLAYER_DEAD")
+    W.advance(2)
+    eq(deaths, 1, "PLAYER_DEAD again, the same recap: no second death")
+    newest = 2
+    LIB.fire("PLAYER_DEAD")
+    W.advance(2)
+    eq(deaths, 2, "a new recap with the same hits: a new death")
+end)
+
 --- The fight ends with the meter showing this, and the game says so.
 local function endFight(LIB, dmg)
     W.fight.combat = false
