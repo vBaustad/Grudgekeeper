@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Pet kills.** When your pet lands the killing blow on an enemy player, it now counts as your kill, not an assist.
+
 ## 1.16.1
 
 - **Public kill orders last a week.** A public order now stays up for 7 days instead of 48 hours.
