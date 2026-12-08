@@ -56,7 +56,7 @@ leaderboard, and kill orders with a bounty on them.
 - **The public board** (in beta, off until you tick it under Settings, Public board) shares kill orders and a weekly
   leaderboard with players on your side outside your guild, over a channel kept out of your chat. **Public** at the
   bottom of Post a kill order puts one up: only on someone who killed you or your guild in the last week, never one
-  more than 10 levels below you, up to 50g from you and 10g from each of ten backers, for 48 hours, and one order per
+  more than 10 levels below you, up to 50g from you and 10g from each of ten backers, for 7 days, and one order per
   player - anyone else adds gold to it. The first killing blow on the target claims it; whoever put gold on it gets a
   letter and the mailbox's card, and decides: **Mark as paid** or **I won't pay**. Refusals show on both the payer
   and the hunter, as counts of the past week. A day after a claim its hunter can press **I was not paid**, and every
