@@ -522,6 +522,7 @@ local PATCH_NOTES = {
             { "Leaderboards", "The leaderboards now show the top 100 instead of the top 25." },
             { "Public kill orders", "A public kill order now stays up for a week instead of 48 hours." },
             { "Hidden players", "Manage hidden players, under Settings > Public board, now shows why each player was hidden." },
+            { "Map pins", "Right-click a skull on the map to open the setting that turns them off." },
             { "Karma cards", "Shame and Kudos cards are easier to read, with each note on its own row." },
             { "Theme", "The Ledger skin setting is now called Theme, under Settings > Appearance." },
             { "Deaths", "A death to an enemy player now counts once, not twice." },
