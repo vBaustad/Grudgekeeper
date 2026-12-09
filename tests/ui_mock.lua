@@ -57,8 +57,8 @@ function U.load(M, GK)
     env.Menu = { ModifyMenu = function(tag, fn) M.menus[tag] = fn end }
     env.GameTooltip = {}
 
-    local chunk = assert(loadfile(M.dir .. "UI/NotesUI.lua"))
-    chunk("Grudgekeeper", GK)
+    -- through loadFile, so a control in run.lua can cut a rule out of it as out of boot's own files
+    M.loadFile("UI/NotesUI.lua", GK)
 end
 
 return U

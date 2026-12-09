@@ -8813,6 +8813,131 @@ end, {
     { "not our own row", "        if not r.hidden and not r.mine and who ~= me then", "        if not r.hidden then", PS },
 })
 
+-- ---------------------------------------------------------------------------
+-- Shame and Kudos's card in its rich form (UI/NotesUI.lua's RichCard, the owner's pick "B" of three, 2026-12-07)
+-- ---------------------------------------------------------------------------
+local NU = "UI/NotesUI.lua"
+
+controlled("a Shame card's rich form: the list over the name, three tiles, a row per note with its tag's icon or the seal",
+    function()
+    local GK = bootUI()
+    W.receive(GK, KARI, msg("N", 1, GANK, 1, B + 10, "", "Ninja looter", "ROGUE", "Orc", 60, "took the chest: twice"))
+    W.receive(GK, KARI, msg("L", 1, GANK, "watch", B + 11))
+    W.receive(GK, EDVARD, msg("L", 1, GANK, "watch", B + 15))
+    W.receive(GK, EDVARD, msg("N", 1, GANK, 1, B + 20, "", "", "", "", "", "agreed"))
+    W.receive(GK, EDVARD, msg("V", 1, GANK, KARI, 1, 1, B + 21))
+    W.receive(GK, KARI, msg("N", 1, GANK, 2, B + 30, "", "", "", "", "", "again"))
+    local r = GK.NoteCard(GANK, "watch").rich
+    eq(r.head, "Gank Master")
+    eq(r.kicker, "Shame", "the list over the name")
+    eq(r.kickerInk, nil, "Shame in the card's own red")
+    eq(r.seal, "seal_red", "the note sheet's seal for Shame")
+    eq(r.info, "Put on Shame 3 days ago")
+    eq(table.concat(r.tiles[1], "|"), "2|Players|Edvard, Kari", "who put them on it")
+    eq(table.concat(r.tiles[2], "|"), "+1|Votes|on 3 notes", "the votes on every note")
+    eq(table.concat(r.tiles[3], "|"), "3 days|Latest|from Kari", "Kari's note after Edvard's mark")
+    eq(#r.sections, 1, "one tag given once: no Tags section")
+    local sec = r.sections[1]
+    eq(sec.head, "What they say")
+    eq(sec.kind, "notes")
+    eq(sec.ink, nil)
+    eq(#sec.rows, 3)
+    eq(sec.rows[1].text, '"again"', "the newest first")
+    eq(sec.rows[1].under, "Kari - 3 days ago")
+    eq(sec.rows[1].right, nil, "no votes, no number")
+    eq(sec.rows[1].icon, MEDIA .. "seal_red", "no tag: the list's seal")
+    eq(sec.rows[1].trim, nil, "a seal is drawn whole")
+    eq(sec.rows[2].text, '"agreed"')
+    eq(sec.rows[2].under, "Edvard - 3 days ago")
+    eq(sec.rows[3].text, '"took the chest: twice"')
+    eq(sec.rows[3].right, "+1")
+    eq(sec.rows[3].icon, GK.TagIcon("Ninja looter"), "its tag's icon")
+    eq(sec.rows[3].trim, true, "trimmed of the icon's border")
+end, {
+    { "no rich form", "    d.rich = RichCard(key, p, s, shown, notes)", "", NU },
+    { "no tag icon", "local icon = n.tag and GK.TagIcon(n.tag)", "local icon = nil", NU },
+    { "no votes on a row", "right = g.score ~= 0 and ScoreText(g.score) or nil,", "right = nil,", NU },
+    { "notes counted as players", "tostring(#authors)", "tostring(#notes)", NU },
+    { "the latest a mark only", "if n.list == shown and n.ts > latest then latest, latestBy = n.ts, n.author end",
+        "if false then end", NU },
+})
+
+controlled("a player on both lists: the shown list's notes first, Kudos in green, the rest counted, tags given twice",
+    function()
+    local GK = bootUI()
+    W.receive(GK, KARI, msg("N", 1, GANK, 1, B + 10, "", "Kind", "", "", "", "healed me"))
+    W.receive(GK, KARI, msg("L", 1, GANK, "kudos", B + 11))
+    W.advance(20)
+    GK.AddNote(GANK, "kind soul", "Kind", "kudos")
+    W.advance(1)
+    GK.AddNote(GANK, "rude", "Toxic", "watch")
+    for i = 1, 3 do
+        W.advance(1)
+        GK.AddNote(GANK, "extra " .. i, nil, "watch")
+    end
+    local k = GK.NoteCard(GANK, "kudos").rich
+    eq(k.kicker, "Kudos")
+    eq(k.seal, "rank_1", "the note sheet's laurel")
+    eq(k.kickerInk, GK.GREEN, "Kudos over the name in the skin's green")
+    eq(table.concat(k.tiles[1], "|"), "2|Players|you, Kari", "me first")
+    eq(k.tiles[3][3], "from you")
+    eq(#k.sections, 3, "Kudos, Also has Shame, Tags")
+    eq(k.sections[1].head, "What they say")
+    eq(k.sections[1].ink, GK.GREEN, "Kudos's heading in green")
+    eq(#k.sections[1].rows, 2)
+    eq(k.sections[1].rows[1].text, '"kind soul"')
+    eq(k.sections[1].rows[2].text, '"healed me"')
+    eq(k.sections[1].rows[2].icon, GK.TagIcon("Kind"))
+    local sh = k.sections[2]
+    eq(sh.head, "Also has Shame")
+    eq(sh.ink, nil, "Shame's heading in red, on a Kudos card too")
+    eq(#sh.rows, 3, "two blocks: two rows each, and a line for the rest")
+    eq(sh.rows[1].text, '"extra 3"')
+    eq(sh.rows[2].text, '"extra 2"')
+    eq(sh.rows[3].plain, true)
+    eq(sh.rows[3].text, "and 2 more.")
+    eq(sh.rows[3].more, 2, "for the page to count on when it has room for fewer")
+    eq(k.sections[3].head, "Tags")
+    eq(k.sections[3].rows[1][2], GK.TagText("Kind", 12) .. " \195\151" .. 2, "Kind, from Kari and me")
+    eq(k.sections[3].ink, GK.GREEN)
+    local w = GK.NoteCard(GANK, "watch").rich
+    eq(w.kicker, "Shame")
+    eq(w.kickerInk, nil)
+    eq(w.sections[1].rows[1].text, '"extra 3"', "the shown list's notes first")
+    eq(w.sections[2].head, "Also has Kudos")
+    eq(w.sections[2].ink, GK.GREEN)
+end, {
+    { "Kudos in red over the name", 'rich.kickerInk = shown == "kudos" and green or nil', "rich.kickerInk = nil", NU },
+    { "Kudos's heading in red", 'kind = "notes", rows = rows, ink = list == "kudos" and green or nil }',
+        'kind = "notes", rows = rows }', NU },
+    { "every row and no count", "local shown = #groups > room and room - 1 or #groups",
+        "local shown = math.min(#groups, room)", NU },
+    { "a tag given twice not worth a line", "worth = worth or (counts[tag] or 0) > 1", "worth = worth", NU },
+    { "the count not kept", ', more = #groups - shown }', ' }', NU },
+})
+
+controlled("a card for nobody's list: plain notes, the rest counted; nothing written: one line", function()
+    local GK = bootUI()
+    for i = 1, 8 do W.receive(GK, KARI, msg("N", 1, GANK, i, B + i, "", "", "", "", "", "note " .. i)) end
+    local r = GK.NoteCard(GANK).rich
+    eq(r.kicker, "Notes", "on no list since Marked went")
+    eq(r.seal, nil)
+    eq(#r.tiles, 0)
+    local rows = r.sections[1].rows
+    eq(r.sections[1].head, "What they say")
+    eq(#rows, 5, "four notes and the rest counted")
+    eq(rows[1].text, '"note 8"')
+    eq(rows[1].icon, nil, "no list's seal: the page's portrait")
+    eq(rows[5].text, "and 4 more.")
+    GK.Person("Empty-Realm", true)
+    local e = GK.NoteCard("Empty-Realm").rich
+    eq(e.kicker, "Notes")
+    eq(e.sections[1].kind, "facts")
+    eq(e.sections[1].rows[1][2], "Nothing is written down about them.")
+end, {
+    { "no word over the name", 'rich.kicker = "Notes"', "rich.kicker = nil", NU },
+})
+
 -- What hid each hidden player (#77): "vi vet ikke hvordan han dukket opp der" (the owner, 2026-12-07), of a player
 -- the level check had hidden on two clients. The first reason is kept; Unhide, or being let go for room, forgets it; a
 -- reason we don't know, or one from a saved file that isn't ours, is none. Fails without it: GK.PublicHide took no reason

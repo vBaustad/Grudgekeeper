@@ -2743,7 +2743,7 @@ local function FillRich(page, d, L)
         local top, drawn = y, 0
         -- the section's name in red capitals, its rows' labels in plain grey words: in the same small grey
         -- capitals, every label read as one more heading (the owner, 2026-11-06)
-        local head = Text(page, BLOOD, 10)
+        local head = Text(page, sec.ink or BLOOD, 10)        -- sec.ink: Kudos's green on the note card
         head:SetText(sec.head:upper())
         head:SetPoint("TOPLEFT", page, "TOPLEFT", pad, -y)
         local after = pad + math.ceil(TextWidth(head)) + 6
@@ -2799,6 +2799,67 @@ local function FillRich(page, d, L)
                 s:SetPoint("TOPLEFT", page, "TOPLEFT", pad + 30, -(y + 17))
                 y = y + 30
                 drawn = drawn + 1
+            end
+        elseif sec.kind == "notes" then
+            -- a note a row on a player's Shame or Kudos card (NotesUI.lua): its tag's icon, what it says on up to two
+            -- lines, who wrote it and when under that, its votes at the right. The owner's pick of three mockups: "B"
+            -- (2026-12-07). A row with plain set is a line of small type alone: "and 3 more."
+            local function Plain(text)
+                local t = Text(page, FADED, 11, inner, 1)
+                t:SetText(text)
+                t:SetPoint("TOPLEFT", page, "TOPLEFT", pad, -(y + 2))
+                y = y + 18
+                drawn = drawn + 1
+            end
+            local n, rows = 0, sec.rows
+            for i, e in ipairs(rows) do
+                if y + 14 > limit then break end
+                if e.plain then
+                    Plain(e.text)
+                else
+                    local room = inner - 30
+                    local r
+                    if e.right then
+                        r = Text(page, INK, 12)
+                        r:SetText(e.right)
+                        r:SetPoint("TOPRIGHT", page, "TOPLEFT", w - pad, -(y + 5))
+                        room = room - math.ceil(TextWidth(r)) - 10
+                    end
+                    local t = Text(page, INK, 12, room, 2)
+                    t:SetText(e.text)
+                    t:SetPoint("TOPLEFT", page, "TOPLEFT", pad + 30, -(y + 3))
+                    local th = Height(t, 13)
+                    local s = Text(page, FADED, 10, room, 1)
+                    s:SetText(e.under or "")
+                    s:SetPoint("TOPLEFT", page, "TOPLEFT", pad + 30, -(y + 3 + th + 3))
+                    local h = math.max(30, 3 + th + 3 + Height(s, 11) + 4)
+                    -- the whole row or none of it, as a fact's, and room under it for "and 3 more." while rows follow:
+                    -- on a card of long notes that line was the one cut, and nothing said there were more (2026-12-07)
+                    local after = i < #rows and 18 or 0
+                    if h + after > limit - y then
+                        t:Hide()
+                        s:Hide()
+                        if r then r:Hide() end
+                        local left = 0
+                        for j = i, #rows do left = left + (rows[j].plain and (rows[j].more or 0) or 1) end
+                        if left > 0 and y + 14 <= limit then Plain(("and %d more."):format(left)) end
+                        break
+                    end
+                    n = n + 1
+                    if n % 2 == 0 then
+                        local stripe = Flat(page, "stripe")
+                        stripe:SetPoint("TOPLEFT", page, "TOPLEFT", pad - 4, -(y - 1))
+                        stripe:SetSize(inner + 8, h)
+                    end
+                    local icon = Take(page.richParts.icons)
+                    icon:SetSize(22, 22)
+                    icon:SetPoint("TOPLEFT", page, "TOPLEFT", pad, -(y + 4))
+                    icon:SetTexture(e.icon or (MEDIA .. "portrait"))
+                    -- a tag's icon has its own dark border, trimmed as the note sheet trims it; a seal has none
+                    if e.trim then icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) else icon:SetTexCoord(0, 1, 0, 1) end
+                    y = y + h + 1
+                    drawn = drawn + 1
+                end
             end
         else
             -- facts: a label in plain words, its value beside it, and after the value - on its line when it
@@ -3154,6 +3215,7 @@ local function FillDetail(page, d, anyRows, quiet)
     page.blood:SetShown(d.blood == true)
     local y
     if rich then
+        Ink(page.kicker, rich.kickerInk or BLOOD, TEXT_FONT, 10)      -- Kudos's green on the note card
         page.kicker:SetText((rich.kicker or ""):upper())
         page.sealNum:SetText(rich.sealNum or "")
         for i = 1, #page.labels do page.labels[i]:SetText("") page.values[i]:SetText("") end
