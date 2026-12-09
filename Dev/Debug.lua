@@ -1464,7 +1464,7 @@ do
     local function PutBack()
         if not before then return end
         GK.db.publicOrders, GK.db.publicScores, GK.db.publicHidden = before.orders, before.scores, before.hidden
-        GK.db.publicHiddenOn = before.hiddenOn
+        GK.db.publicHiddenOn, GK.db.publicHiddenWhy = before.hiddenOn, before.hiddenWhy
         GK.db.publicLevels = before.levels          -- the made-up players' levels go with them (rule 5.3)
         before = nil
         GK.Changed()
@@ -1505,7 +1505,8 @@ do
             return
         end
         before = { orders = Copy(GK.db.publicOrders), scores = Copy(GK.db.publicScores),
-            hidden = Copy(GK.db.publicHidden), hiddenOn = Copy(GK.db.publicHiddenOn), levels = Copy(GK.db.publicLevels) }
+            hidden = Copy(GK.db.publicHidden), hiddenOn = Copy(GK.db.publicHiddenOn), levels = Copy(GK.db.publicLevels),
+            hiddenWhy = Copy(GK.db.publicHiddenWhy) }
         Fill()
         print(GK.TAG .. ": a made-up public board is up: Kill orders and Leaderboard, Public. Nothing was sent. "
             .. "/grudge debug board again puts the real one back.")

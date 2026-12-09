@@ -125,6 +125,12 @@ local function HiddenList()
     return GK.db.publicHidden
 end
 
+-- What hid each one (#77; "vi vet ikke hvordan han dukket opp der", the owner, 2026-12-07): "you" for Hide, the level
+-- check's "lower", "fast" or "seen" (LevelHolds), or the channel notice that moved us on (PublicMoveOn). Kept beside the
+-- list, not in it, so a value there is still the time it always was; a player hidden before it has none.
+local WHY = { you = true, lower = true, fast = true, seen = true, PASSWORD_CHANGED = true, PLAYER_KICKED = true,
+    PLAYER_BANNED = true, UNSET_VOICE = true }
+
 --- Is this player hidden: nothing from them is read.
 function GK.PublicHidden(name)
     local key = GK.KeyOf(name)
@@ -147,11 +153,20 @@ local function SetHidden(list, key, on)
     list[key] = time()
 end
 
---- Hide a player, or with on false show them again.
-function GK.PublicHide(name, on)
+--- Hide a player, or with on false show them again. why: what hid them (WHY), kept from the first time; nil for none.
+function GK.PublicHide(name, on, why)
     local key = GK.KeyOf(name)
     if not key or not GK.db then return end
-    SetHidden(HiddenList(), key, on)
+    local list = HiddenList()
+    local fresh = on ~= false and list[key] == nil
+    SetHidden(list, key, on)
+    local whys = type(GK.db.publicHiddenWhy) == "table" and GK.db.publicHiddenWhy or {}
+    if fresh and WHY[why] then whys[key] = why end
+    -- and none for one no longer hidden: shown again, or let go for room
+    for k in pairs(whys) do
+        if list[k] == nil then whys[k] = nil end
+    end
+    GK.db.publicHiddenWhy = next(whys) ~= nil and whys or nil
 end
 
 --- Orders on a player hidden, for you alone: someone you don't want to hunt, whoever posts them (rule 5.7, the owner's
@@ -170,14 +185,15 @@ function GK.PublicHideOrdersOn(name, on)
 end
 
 --- The hidden players, and the players whose orders are hidden (on = true), the one hidden last first (Settings,
---- Public: Hidden players): { who, t, on }.
+--- Public: Hidden players): { who, t, on, why }. Only Hide this target hides orders, so theirs is always "you".
 function GK.PublicHiddenList()
     local out = {}
+    local whys = GK.db and type(GK.db.publicHiddenWhy) == "table" and GK.db.publicHiddenWhy or {}
     for who, t in pairs(GK.db and GK.db.publicHidden or {}) do
-        out[#out + 1] = { who = who, t = type(t) == "number" and t or 0 }
+        out[#out + 1] = { who = who, t = type(t) == "number" and t or 0, why = WHY[whys[who]] and whys[who] or nil }
     end
     for who, t in pairs(GK.db and type(GK.db.publicHiddenOn) == "table" and GK.db.publicHiddenOn or {}) do
-        out[#out + 1] = { who = who, t = type(t) == "number" and t or 0, on = true }
+        out[#out + 1] = { who = who, t = type(t) == "number" and t or 0, on = true, why = "you" }
     end
     table.sort(out, function(a, b)
         if a.t ~= b.t then return a.t > b.t end
@@ -274,7 +290,7 @@ end
 --- This name is locked to us: leave it, hide who the server named (the design's "The answer when it is closed"), and
 --- try the next. After the last, the board is off for this session.
 function GK.PublicMoveOn(why, who)
-    if who and who ~= "" then GK.PublicHide(who) end
+    if who and who ~= "" then GK.PublicHide(who, true, why) end
     local name = Name()
     if IdOf(name) and LeaveChannelByName then LeaveChannelByName(name) end
     state.moves[#state.moves + 1] = { name = name, why = why, who = who ~= "" and who or nil, t = time() }
@@ -651,8 +667,8 @@ local function SeenLevel(who)
     return nil
 end
 
---- Is the level this message carries one an honest client says? false: a lie. nil: no level at all. true: and kept,
---- unless it is a claim's.
+--- Is the level this message carries one an honest client says? false: a lie, and which (WHY). nil: no level at all.
+--- true: and kept, unless it is a claim's.
 local function LevelHolds(who, letter, fields, now)
     local at = LEVEL_AT[letter]
     if not at then return true end
@@ -663,11 +679,11 @@ local function LevelHolds(who, letter, fields, now)
     local list = GK.db.publicLevels
     local l, t, top = LevelRecord(list, who)
     if l then
-        if not claim and said < top then return false end
-        if now >= t and said > Reachable(l, now - t) then return false end
+        if not claim and said < top then return false, "lower" end
+        if now >= t and said > Reachable(l, now - t) then return false, "fast" end
     end
     local seen = SeenLevel(who)
-    if seen and (said > seen + 1 or (not claim and said < seen - 1)) then return false end
+    if seen and (said > seen + 1 or (not claim and said < seen - 1)) then return false, "seen" end
     if claim then return true end
     -- The new level is what we measure from only when it bounds them at least as tightly as the old one, from now on:
     -- one said at the top of what the old one allows would hand a liar BURST more levels with every message.
@@ -725,13 +741,13 @@ function GK.PublicReceive(prefix, text, chatType, sender)
         stats.unknown = stats.unknown + 1
         return
     end
-    local holds = LevelHolds(who, fields[1], fields, time())
+    local holds, why = LevelHolds(who, fields[1], fields, time())
     if holds == nil then
         stats.noLevel = stats.noLevel + 1
         return
     elseif not holds then
         stats.levelLie = stats.levelLie + 1
-        GK.PublicHide(who)
+        GK.PublicHide(who, true, why)
         return
     end
     fn(who, fields)
