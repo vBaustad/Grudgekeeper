@@ -289,7 +289,7 @@ end
 -- of its own. Someone who skipped a release gets each letter they missed, oldest first: 1.5.0's came the
 -- same day as 1.4.0's (the owner, 2026-11-12: "må vel ha enda en what's new da"). The next one: its id at
 -- the end of NEWS, and its words in NEWS_WORDS.
-local NEWS = { "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.9.0", "1.12.0", "1.13.0", "1.14.0", "1.15.0", "1.16.0" }
+local NEWS = { "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.9.0", "1.12.0", "1.13.0", "1.14.0", "1.15.0", "1.16.0", "1.17.0" }
 local LATEST = NEWS[#NEWS]
 
 -- Each letter in his voice: two short paragraphs with air between and no numbers, and a button to where
@@ -359,6 +359,11 @@ local NEWS_WORDS = {
         "",
         "Open the patch notes to see what's new.",
     }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.16.0") end },
+    ["1.17.0"] = { "Patch notes", {
+        "Grudgekeeper has been updated: your pet's kills now count as yours, and most lists have a search box.",
+        "",
+        "Open the patch notes to see what's new.",
+    }, "seal_red", "Patch notes", function() GK.OpenPatchNotes("1.17.0") end },
 }
 
 --- The news letters not seen yet, oldest first: all of them when none was, those after the one seen last,
@@ -505,8 +510,23 @@ local PATCH_NOTES = {
             { "Strict rules at first", "The public board starts with strict rules while we test it. If something feels off, tell us on CurseForge." },
         } },
     }, { "Open settings", function() GK.OpenOptions("Quick setup") end } },
+    -- 1.16.1 shipped with no notes of its own, so its two changes are here too (public orders, deaths)
+    ["1.17.0"] = { "December 2026", {
+        { "New", {
+            { "Pet kills", "Your pet's killing blow on an enemy player now counts as your kill, not an assist." },
+            { "Search", "Type part of a name in the search box at the top of most lists to find a player." },
+        } },
+        { "Changed", {
+            { "Leaderboards", "The leaderboards now show the top 100 instead of the top 25." },
+            { "Public kill orders", "A public kill order now stays up for a week instead of 48 hours." },
+            { "Hidden players", "Manage hidden players, under Settings > Public board, now shows why each player was hidden." },
+            { "Karma cards", "Shame and Kudos cards are easier to read, with each note on its own row." },
+            { "Theme", "The Ledger skin setting is now called Theme, under Settings > Appearance." },
+            { "Deaths", "A death to an enemy player now counts once, not twice." },
+        } },
+    }, { "Open settings", function() GK.OpenOptions("Quick setup") end } },
 }
-local PATCH_LATEST = "1.16.0"
+local PATCH_LATEST = "1.17.0"
 GK.PATCH_NOTES, GK.PATCH_LATEST = PATCH_NOTES, PATCH_LATEST       -- for tools/smoke_grudgekeeper.py
 
 local NOTES_W, NOTES_H, NOTES_TEXT_W = 460, 520, 392      -- the notes scroll when they run past about 390
