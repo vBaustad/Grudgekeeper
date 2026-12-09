@@ -8803,5 +8803,40 @@ end, {
     { "not our own row", "        if not r.hidden and not r.mine and who ~= me then", "        if not r.hidden then", PS },
 })
 
+-- The search box on the tabs (#75; the owner's pick A, 2026-12-07): the rows whose name holds the letters, in any case and
+-- as plain text, a heading kept with its rows and dropped with none left under it. Fails without GK.SearchItems: there
+-- is no such function.
+controlled("ledger: a search keeps the rows whose name holds the letters, any case, and a heading with its rows", function()
+    local GK = bootLedger()
+    local items = {
+        { header = true, name = "FULFILLED" },
+        { name = "Kari Nordmann" }, { name = "Edvard Grim" },
+        { header = true, name = "OPEN" },
+        { name = "Pølse Hans" }, { name = "Gærd Balle" }, { key = "x:no name" },
+    }
+    local function Names(list)
+        local out = {}
+        for _, it in ipairs(list) do out[#out + 1] = (it.header and "#" or "") .. (it.name or it.key) end
+        return table.concat(out, "|")
+    end
+    eq(GK.SearchItems(items, nil), items, "nothing typed: the list as it was")
+    eq(GK.SearchItems(items, ""), items, "...and an empty box the same")
+    eq(Names(GK.SearchItems(items, "KARI")), "#FULFILLED|Kari Nordmann", "any case, and its heading with it")
+    eq(Names(GK.SearchItems(items, "ar")), "#FULFILLED|Kari Nordmann|Edvard Grim", "inside a name, the heading once")
+    eq(Names(GK.SearchItems(items, "an")), "#FULFILLED|Kari Nordmann|#OPEN|Pølse Hans", "under both headings")
+    eq(Names(GK.SearchItems(items, "balle")), "#OPEN|Gærd Balle", "a heading with nothing found under it goes")
+    eq(Names(GK.SearchItems(items, "%a")), "", "plain text: %a is no letter")
+    eq(Names(GK.SearchItems(items, "x:")), "", "a row with no name is never found")
+end, {
+    { "an empty box", '    if type(text) ~= "string" or text == "" then return items end',
+      '    if type(text) ~= "string" then return items end', "UI/Window.lua" },
+    { "any case", '        elseif (it.name or ""):lower():find(want, 1, true) then',
+      '        elseif (it.name or ""):find(want, 1, true) then', "UI/Window.lua" },
+    { "plain text", '        elseif (it.name or ""):lower():find(want, 1, true) then',
+      '        elseif (it.name or ""):lower():find(want) then', "UI/Window.lua" },
+    { "the heading kept", "                out[#out + 1] = head\n", "", "UI/Window.lua" },
+    { "the heading once", "                head = nil\n", "", "UI/Window.lua" },
+})
+
 say(("\n%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)
