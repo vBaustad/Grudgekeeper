@@ -848,7 +848,7 @@ local function BuildProfile()
     GK.BuildLedgerCard(profile.page, FillProfile)
     local open = GK.MakeButton(profile, 180, 22)
     open:SetPoint("BOTTOM", 2, 10)
-    open:SetText("Open in the ledger")
+    open:SetText("Open in Grudgekeeper")
     open:SetScript("OnClick", function()
         local spec = shown
         profile:Hide()
