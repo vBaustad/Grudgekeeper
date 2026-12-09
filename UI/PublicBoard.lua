@@ -23,7 +23,8 @@ end
 local function Left(o)
     local s = (o.expires or 0) - time()
     if s < 3600 then return ("%dm left"):format(math.max(1, math.floor(s / 60))) end
-    return ("%dh left"):format(math.floor(s / 3600))
+    if s < 2 * GK.DAY then return ("%dh left"):format(math.floor(s / 3600)) end
+    return ("%dd left"):format(math.floor(s / GK.DAY))      -- an order runs a week since #71: "6d left", not "143h left"
 end
 
 local function FirstName(key)
@@ -326,7 +327,7 @@ function GK.PublicCard(poster, id)
             d.buttons[1] = { yours and "Change your pledge" or "Put gold on it", function()
                 if GK.OpenPublicPost then GK.OpenPublicPost(Target(o)) end
             end }
-            d.buttons[2] = { "Hide " .. FirstName(o.poster), function() GK.PublicHide(o.poster) end }
+            d.buttons[2] = { "Hide " .. FirstName(o.poster), function() GK.PublicHide(o.poster, true, "you") end }
             -- every order on the target, whoever posts it, for you alone (rule 5.7); "Hide orders on <name>" ran past a
             -- button's 140 for most names
             d.buttons[3] = { "Hide this target", function() GK.PublicHideOrdersOn(o.n) end }
@@ -362,14 +363,14 @@ end
 -- ---------------------------------------------------------------------------
 -- The public leaderboard (Core/PublicScores.lua): the Leaderboard tab's Public view
 -- ---------------------------------------------------------------------------
---- The Public view of Leaderboard: this week's rows on our side's board, the top 25 and you at your own place under them
+--- The Public view of Leaderboard: this week's rows on our side's board, the top 100 and you at your own place under them
 --- if you are further down (the guild board's way, Window.lua's BoardItems). Your row and a guildie's open their record;
 --- a stranger's opens a card of what they said, with Hide.
 function GK.PublicBoardItems()
     if not (GK.PublicActive and GK.PublicActive()) then
         return {}, "The public board is off. Turn it on in Settings, Public board."
     end
-    local items, max = {}, GK.LIST_MAX or 25
+    local items, max = {}, GK.BOARD_MAX or 100      -- the guild board's (Window.lua, #66)
     for i, r in ipairs(GK.PublicScores and GK.PublicScores() or {}) do
         if i <= max or r.me then
             local who = r.who
@@ -427,7 +428,7 @@ function GK.PublicScoreCard(who)
         tiles = { { tostring(r.p), "Points", "this week" }, { tostring(r.k), "Kills", "this week" },
             { tostring(r.d), "Deaths", "this week" } },
         sections = { { head = "This week", kind = "facts", rows = said } } }
-    d.buttons[1] = { "Hide " .. FirstName(who), function() GK.PublicHide(who) end }
+    d.buttons[1] = { "Hide " .. FirstName(who), function() GK.PublicHide(who, true, "you") end }
     return d
 end
 
@@ -440,13 +441,27 @@ end
 -- them is hidden from here too, as Hide on their card would. The picker's frame, box and buttons (Pick.lua). In a block:
 -- its own names.
 do
-    local W, H = 360, 358
-    local ROWS, ROW_H, ROWS_TOP = 8, 26, 88
+    local W, H = 360, 406
+    local ROWS, ROW_H, ROWS_TOP = 8, 32, 88
     local INK, FADED = GK.INK, GK.FADED
     local frame
     local offset = 0                    -- the list's rows above the first shown
 
     local function Ink(fs, colour, size) GK.Ink(fs, colour, GK.TEXT_FONT, size) end
+
+    -- Why each one is hidden (Public.lua's WHY), in a line under the name (#77): "vi vet ikke hvordan han dukket opp
+    -- der" (the owner, 2026-12-07), of a player hidden by the level check that nobody had hidden by hand. One hidden
+    -- before the reasons were kept has no line.
+    local WHY_SAYS = {
+        you = "You hid them",
+        lower = "Said a lower level than before",
+        fast = "Gained levels faster than anyone can",
+        seen = "Level didn't match their character",
+        PASSWORD_CHANGED = "Locked the board's channel",
+        PLAYER_KICKED = "Kicked you from the board's channel",
+        PLAYER_BANNED = "Banned you from the board's channel",
+        UNSET_VOICE = "Muted you in the board's channel",
+    }
 
     --- A typed name as Hide would take it: nil for what is no name (GK.TypedName), for you, and for one hidden already.
     local function Addable(text)
@@ -467,6 +482,7 @@ do
             if h then
                 row.name:SetText(h.on and ("Orders on " .. GK.Show(h.who)) or GK.Show(h.who))
                 row.when:SetText(h.t > 0 and GK.Ago and ("Hidden " .. GK.Ago(h.t)) or "")
+                row.why:SetText(WHY_SAYS[h.why] or "")
             end
         end
         f.none:SetShown(#list == 0)
@@ -485,7 +501,7 @@ do
     local function Add()
         local key = Addable(frame.box:GetText())
         if not key then return end
-        GK.PublicHide(key, true)
+        GK.PublicHide(key, true, "you")
         frame.box:SetText("")
         offset = 0                      -- where the one just hidden stands: first
         GK.Changed()
@@ -519,16 +535,23 @@ do
             end
             row.name = row:CreateFontString(nil, "ARTWORK")
             Ink(row.name, INK, 12)
-            row.name:SetPoint("LEFT", 4, 0)
+            row.name:SetPoint("TOPLEFT", 4, -3)
             row.name:SetWidth(150)
             row.name:SetJustifyH("LEFT")
             row.name:SetWordWrap(false)
             row.when = row:CreateFontString(nil, "ARTWORK")
             Ink(row.when, FADED, 10)
-            row.when:SetPoint("LEFT", 158, 0)
+            row.when:SetPoint("TOPLEFT", 158, -5)
             row.when:SetWidth(96)
             row.when:SetJustifyH("LEFT")
             row.when:SetWordWrap(false)
+            -- why, under the name, as far as Unhide
+            row.why = row:CreateFontString(nil, "ARTWORK")
+            Ink(row.why, FADED, 10)
+            row.why:SetPoint("TOPLEFT", 4, -18)
+            row.why:SetWidth(W - 48 - 72 - 8)
+            row.why:SetJustifyH("LEFT")
+            row.why:SetWordWrap(false)
             -- a hidden target (on: "Hide this target" on a public order's card) comes back by its own Unhide
             row.unhide = GK.FrameButton(row, "Unhide", 72, function()
                 if row.on then GK.PublicHideOrdersOn(row.who, false) else GK.PublicHide(row.who, false) end
@@ -592,6 +615,8 @@ end
 local function Gold(copper) return ("%d gold"):format(math.floor(copper / 10000)) end
 local function Hours(s) return ("%d hours"):format(math.floor(s / 3600)) end
 local function Days(s) return ("%d days"):format(math.floor(s / GK.DAY)) end
+--- How long, as the Rules sheet and the Post window say it: "24 hours", "7 days".
+function GK.PublicLength(s) return s >= 2 * GK.DAY and Days(s) or Hours(s) end
 
 --- The rules as the notes' window draws a version's parts: { { head, { { lead, text }, ... } }, ... }.
 function GK.PublicRulesParts()
@@ -603,8 +628,8 @@ function GK.PublicRulesParts()
                 :format(R.levels) },
             { "One order per target", "If someone already has an order on them, add your gold to theirs instead." },
             { "How many", ("Up to %d orders at a time, and %d new ones a day."):format(R.open, R.perDay) },
-            { "Reward", ("Up to %s. An order lasts %s."):format(Gold(R.reward), Hours(R.lasts)) },
-            { "After a claim", ("Nobody can post an order on that player for %s."):format(Hours(R.pause)) },
+            { "Reward", ("Up to %s. An order lasts %s."):format(Gold(R.reward), GK.PublicLength(R.lasts)) },
+            { "After a claim", ("Nobody can post an order on that player for %s."):format(GK.PublicLength(R.pause)) },
         } },
         { "Adding gold", {
             { "Backing an order", ("Up to %s from each player, and up to %d players on one order.")
