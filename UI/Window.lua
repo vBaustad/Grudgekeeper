@@ -3714,8 +3714,8 @@ local function Build()
         return b
     end
     win.settings = TitleButton("button_settings", fold, function()
-        if settingsOn then return { SETTINGS or "Settings", "Back to the ledger: click again, or any tab." } end
-        return { SETTINGS or "Settings", "Grudgekeeper's settings: letters, warnings, sharing, the look." }
+        if settingsOn then return { SETTINGS or "Settings", "Click again, or any tab, to go back." } end
+        return { SETTINGS or "Settings", "Grudgekeeper's settings: letters, warnings, sharing, the theme." }
     end, function()
         -- the settings (Options.lua), a page of the ledger over both of its own; pressed in while they are up
         if settingsOn then
@@ -3728,8 +3728,8 @@ local function Build()
     win.letters = TitleButton("button_letters", win.settings, function()
         local n = GK.Unread()
         local out = { n > 0 and ("Letters - %d unread"):format(n) or "Letters",
-            "New kill orders, your new titles and what you are owed. A letter goes once it is read and closed - "
-                .. "the ledger keeps what it said." }
+            "New kill orders, your new titles and what you are owed. A letter disappears once you've read and "
+                .. "closed it, but Grudgekeeper keeps what it said." }
         if n > 1 then out[#out + 1] = "Right-click: read them all" end
         return out
     end, function(_, button)
