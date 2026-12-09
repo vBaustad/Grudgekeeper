@@ -4,6 +4,7 @@
 
 - **Pet kills.** When your pet lands the killing blow on an enemy player, it now counts as your kill, not an assist.
 - **Theme.** Ledger skin in Settings > Appearance is now called Theme. Buttons and tips that said "the ledger" now say Grudgekeeper.
+- **Longer leaderboards.** The leaderboard now shows the top 100 instead of the top 25, on This week, All time and Public.
 
 ## 1.16.1
 

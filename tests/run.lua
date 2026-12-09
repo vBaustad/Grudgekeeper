@@ -3212,17 +3212,21 @@ test("ledger: Leaderboard is the second tab with This week and All time; the New
     eq(linkTexts(news), "Guild*|Mine", "Guild and Mine: the kill orders got are Kill orders' Done")
 end)
 
-test("ledger: the Leaderboard keeps you past the top 25, and the News stops at 25", function()
+-- The leaderboard runs to 100 since #66 (the owner, 2026-12-07: "slik at det vises mer enn 25"); the News stays at 25.
+-- Fails without it: the board stopped at 26, the top 25 and you.
+test("ledger: the Leaderboard shows the top 100 and keeps you past them, and the News stops at 25", function()
     local GK = bootLedger()
     local guild = GK.LedgerPages[2]
     local board = GK.Store().board
-    for i = 1, 30 do board["Guildie" .. i] = { p = 100 - i, k = 1, d = 0, total = 100 - i, w = GK.Week(), t = time() } end
+    for i = 1, 110 do board["Guildie" .. i] = { p = 200 - i, k = 1, d = 0, total = 200 - i, w = GK.Week(), t = time() } end
     for i = 1, 30 do GK.Store().feed[i] = { t = time() - i, who = KARI, kind = "K", n = "Foe" .. i .. "-Realm", p = 1 } end
     guild.setView("all")
     local items = guild.items()
     local sorted = GK.SortItems(items, guild)
-    eq(#items, 26, "the top 25 and you")
-    eq(sorted[26].mine, true, "you, last, at your own place")
+    eq(#items, 101, "the top 100 and you")
+    eq(items[100].rank, 100)
+    eq(sorted[101].mine, true, "you, last, at your own place")
+    eq(sorted[101].rank, 111, "under the 110 ahead of you")
     eq(#sorted, #items, "the board is not cut by the News's max")
     local newsPage = page(GK, "News")
     local news, all = GK.SortItems((newsPage.items()), newsPage)
@@ -8680,6 +8684,20 @@ controlled("public leaderboard: 100 rows kept, and a new one only in place of a 
 end, {
     { "a hundred", "    if Count(s, false) - Ours(s) >= TOP then", "    if false then", PS },
     { "only a higher", "        if not lowKey or x.p <= low then return end", "        if not lowKey then return end", PS },
+})
+
+-- The page shows every row the client keeps, 100 and ours (#66; the owner, 2026-12-07: "slik at det vises mer enn
+-- 25"). Fails without it: the page stopped at the top 25 and you.
+controlled("public leaderboard: the page lists the top 100, and you under them", function()
+    local GK = boardPages((scoresOn()))
+    for i = 1, 100 do W.hearBoard(nameOf("Peer", i), score(GK, i, i, 0, 0)) end
+    local items = GK.PublicBoardItems()
+    eq(#items, 101, "the top 100 and you")
+    eq(items[100].rank, 100)
+    eq(items[101].mine, true, "you, at your own place")
+    eq(items[101].rank, 101)
+end, {
+    { "the top 100", "GK.BOARD_MAX or 100", "25", "UI/PublicBoard.lua" },
 })
 
 controlled("public leaderboard: ours goes when it changed - every 15 minutes near the top, else hourly - and after joining", function()

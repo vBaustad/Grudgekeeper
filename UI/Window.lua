@@ -87,6 +87,12 @@ local HEADS = 6
 -- The kill orders page is the one list that runs to its end (OrderItems).
 local LIST_MAX = 25
 GK.LIST_MAX = LIST_MAX       -- for the pages other files add (NotesUI.lua)
+-- The leaderboards run further: the top 100, the guild's and the public one (#66; "jobb med kill orders/leaderboard
+-- listene slik at det vises mer enn 25", the owner, 2026-12-07). The guild board held 69 then and the public 102, so
+-- three in four were never on a page. 100 is what a client keeps of the public board (PublicScores.lua TOP), and
+-- under a guild's thousand members the pages still end.
+local BOARD_MAX = 100
+GK.BOARD_MAX = BOARD_MAX     -- for the public leaderboard (PublicBoard.lua)
 local TAB_GAP, GROUP_GAP = 3, 16                     -- between two tabs; and before the friendly pages, or Friends
 -- How far up the tabs go, behind the frame's bottom edge. The game's own windows put them 2 up and over
 -- the edge, which here read as buttons set under the book: "føler ikke tabsene henger helt ordentlig på?"
@@ -470,9 +476,9 @@ local function BoardItems()
             select = { kind = "record", key = r.who } }
     end
     local weekly = guildView ~= "all"
-    -- the top LIST_MAX, and you under them at your own place if you are further down
+    -- the top BOARD_MAX, and you under them at your own place if you are further down
     for i, r in ipairs(GK.Board(weekly)) do
-        if i <= LIST_MAX or r.me then Add(r, r.p, r.k, r.d, r.a, i) end
+        if i <= BOARD_MAX or r.me then Add(r, r.p, r.k, r.d, r.a, i) end
     end
     -- This week a short board fills its first page with the rest of the guild, at nothing yet: three rows
     -- and six empty ones under them looked like a list that hadn't loaded ("vis this week leaderboard folk
@@ -1091,7 +1097,7 @@ GK.LedgerPages = {
       end },
     -- The leaderboard, in its place so what opens it by number (GK.OpenWindow(2)) still finds it. The News was a view of
     -- it from 2026-11-29 (#16) until it got its tab back (the owner, 2026-12-01: "jeg tror jeg vil ha News tab
-    -- tilbake"). No Only mine and no max: the board keeps you under its top LIST_MAX at your own place (BoardItems), and
+    -- tilbake"). No Only mine and no max: the board keeps you under its top BOARD_MAX at your own place (BoardItems), and
     -- its headings sort nothing. The first row is chosen by itself.
     -- Public (rule 7.2): this week's public leaderboard (PublicScores.lua, PublicBoard.lua), after All time while the
     -- public board is on (rule 7.3), with the line it stands under at its foot (rule 6.2).
