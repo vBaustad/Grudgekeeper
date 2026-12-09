@@ -568,22 +568,23 @@ function GK.SettingsChapters()
                   GK.RefreshGuildTab()
               end },
             { kind = "check", key = "minimap", label = "Minimap button",
-              help = "Left-click opens the ledger, right-click opens settings.",
+              help = "Left-click opens Grudgekeeper, right-click opens the settings.",
               get = function() return not (GK.db.minimap and GK.db.minimap.hide) end,
               set = function(on) GK.SetMinimapShown(on) end },
           } },
         { group = "GENERAL", name = "Appearance", title = "Appearance",
-          intro = "The ledger's look, portraits and screenshots.",
+          intro = "Theme, portraits, sounds and screenshots.",
           rows = {
             -- the skin dresses the ledger and the notes (GK.SetLook), never these pages; the letters and the
             -- kill order's poster are the Grudgekeeper's paper in both
-            { kind = "line", label = "Ledger skin", height = 48, parts = {
+            -- Theme, not Ledger skin ("ledger skin er teit, finn bedre ord for hele appen", the owner, 2026-12-08; #80)
+            { kind = "line", label = "Theme", height = 48, parts = {
                 Drop(212, 180, Cell("look", SKINS, function() return GK.db.look or "parchment" end,
                     function(value) GK.SetLook(value) end)) } },
             -- the faces go with neither skin ("classic portraits no matter what ... en egen settings
             -- uavhengig av classic/parchment settings", the owner, 2026-11-11)
             Check("oldPortraits", "Old race portraits", "Use portraits from the old character screen instead of today's icons."),
-            Check("sound", "Ledger and letter sounds", "Sounds for pages, tabs and letters. Notifications have their own."),
+            Check("sound", "Window and letter sounds", "Sounds for pages, tabs and letters. Notifications have their own."),
             Ruled(),
             Section("SCREENSHOTS"),
             Check("shotFulfil", "When I fulfil a kill order"),
@@ -1338,7 +1339,7 @@ function GK.RegisterOptions()
         note:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -8)
         note:SetWidth(520)
         note:SetJustifyH("LEFT")
-        note:SetText("Grudgekeeper's settings are in its own window. You can also open them with the ledger's Settings button, "
+        note:SetText("Grudgekeeper's settings are in its own window. You can also open them with the Settings button in Grudgekeeper's window, "
             .. "by right-clicking the minimap button, or with /grudge options.")
         local open = CreateFrame("Button", nil, self, "UIPanelButtonTemplate")
         open:SetSize(220, 24)

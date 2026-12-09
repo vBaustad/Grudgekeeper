@@ -2288,6 +2288,35 @@ test("assist points: a little less than the kill, never below 1, nothing for a k
     eq(GK.AssistPoints(60, 60, 0, true), 2, "revenge counts")
 end)
 
+-- "an Ice Lance from an mage being logged as killing me twice in a row" (a player on CurseForge, 2026-12-06): PLAYER_DEAD
+-- again with no new recap read the last one again (#62).
+test("one death recap is one death: PLAYER_DEAD again with no new recap counts nothing", function()
+    local GK, LIB = bootKills()
+    local newest = 1
+    _G.C_DeathRecap = {
+        GetRecapEvents = function()
+            return { { sourceName = "Gank Master", sourceGUID = FOE_GUID, spellName = "Ambush", amount = 900, overkill = 120 } }
+        end,
+        GetRecapLink = function() return "|Hdeath:" .. newest .. "|h[Death Recap]|h" end,
+    }
+    function GK.Seen(_, guid)
+        if guid == FOE_GUID then return { key = "Gank Master", guid = FOE_GUID, c = "ROGUE", r = "Orc", l = 60 } end
+    end
+    function GK.InWorld() return true end
+    local deaths = 0
+    function GK.RecordDeath() deaths = deaths + 1 end
+    LIB.fire("PLAYER_DEAD")
+    W.advance(2)
+    eq(deaths, 1, "the death counts")
+    LIB.fire("PLAYER_DEAD")
+    W.advance(2)
+    eq(deaths, 1, "PLAYER_DEAD again, the same recap: no second death")
+    newest = 2
+    LIB.fire("PLAYER_DEAD")
+    W.advance(2)
+    eq(deaths, 2, "a new recap with the same hits: a new death")
+end)
+
 --- The fight ends with the meter showing this, and the game says so.
 local function endFight(LIB, dmg)
     W.fight.combat = false
@@ -2511,6 +2540,132 @@ test("assist: the points of an assist that cross a title bring no letter, as a k
     endFight(LIB, { { "Me", 65 } })
     eq(GK.char.points, 10)
     eq(#letters, 0, "no letter: the title's splash says it")
+end)
+
+-- "Pet kills only giving assists makes no sense for a BM hunter" (a player on CurseForge, 2026-11-27), three times
+-- more since (#60): PARTY_KILL never names a pet's blow, so its death came as a stranger's. The game's own count of
+-- your killing blows (statistic 1487) rising as they die says it was yours - when nothing else explains the rise.
+test("a pet's kill: killing blows up as they die, and nothing else to explain it, is a kill, not an assist", function()
+    local stat, FOE2 = 100, "Player-1-000FOE2"
+    local function Hunter(opts)
+        local GK, LIB = bootKills()
+        local guid = _G.UnitGUID
+        _G.UnitGUID = function(unit)
+            if unit == "pet" then return "Pet-0-WOLF" end
+            if unit == "pettarget" then return opts.petOn end
+            return guid(unit)
+        end
+        _G.UnitExists = function(unit) return _G.UnitGUID(unit) ~= nil end
+        _G.UnitIsPlayer = function(unit)
+            local g = _G.UnitGUID(unit)
+            return g ~= nil and g:find("^Player%-") ~= nil
+        end
+        local info = _G.GetPlayerInfoByGUID
+        _G.GetPlayerInfoByGUID = function(g)
+            if g == FOE2 then return "Rogue", "ROGUE", "Orc", "Orc", 2, "Edvard Kniv", "Realm" end
+            return info(g)
+        end
+        _G.C_DamageMeter.GetCombatSessionFromType = function()
+            local list = { { sourceGUID = FOE_GUID } }
+            if opts.mob then list[2] = { sourceGUID = "Creature-0-1-1-1-3000-0000BEAR" } end
+            return { combatSources = list }
+        end
+        stat = 100
+        _G.GetStatistic = function(id) return id == 1487 and tostring(stat) or "--" end
+        LIB.fire("PLAYER_ENTERING_WORLD")                           -- where the count stands
+        return GK, LIB
+    end
+    local function Blow(LIB)
+        stat = stat + 1
+        LIB.fire("CRITERIA_UPDATE")
+    end
+    local function Says(GK, words, what)
+        assert(GK.LastAssistDebug():find(words, 1, true), what .. ": /grudge debug says " .. GK.LastAssistDebug())
+    end
+    -- the pet on them, the count up as they die: a kill
+    local GK, LIB = Hunter({ petOn = FOE_GUID })
+    GK.OnUnitDied(FOE_GUID)
+    Blow(LIB)
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "1/0", "the pet's kill: a kill")
+    eq(#GK.sentKills, 1, "told the guild as a kill")
+    Says(GK, "your pet on them", "the pet's kill")
+    -- the game's own order (a hunter on live, #60, 2026-12-08): the count up first, then UNIT_DIED, in one frame
+    GK, LIB = Hunter({ petOn = FOE_GUID })
+    Blow(LIB)
+    GK.OnUnitDied(FOE_GUID)
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "1/0", "the count up a line before UNIT_DIED: a kill")
+    Says(GK, "your pet on them", "the game's order")
+    -- no pet target seen, and only enemy players in the fight: a kill
+    GK, LIB = Hunter({})
+    GK.OnUnitDied(FOE_GUID)
+    Blow(LIB)
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "1/0", "no mob in the fight: a kill")
+    Says(GK, "no mob in the fight", "no mob")
+    -- no pet target seen, and a mob in the fight: the rise may be the mob's, an assist
+    GK, LIB = Hunter({ mob = true })
+    GK.OnUnitDied(FOE_GUID)
+    Blow(LIB)
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "0/1", "a mob in the fight, the pet not seen on them: an assist")
+    Says(GK, "had a mob in it", "a mob")
+    -- the count the same: an assist, as before
+    GK, LIB = Hunter({ petOn = FOE_GUID })
+    GK.OnUnitDied(FOE_GUID)
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "0/1", "no rise: an assist")
+    Says(GK, "did not go up", "no rise")
+    -- the count up, but a mob of ours died in that second too: an assist
+    GK, LIB = Hunter({ petOn = FOE_GUID })
+    GK.OnUnitDied(FOE_GUID)
+    GK.OnPartyKill("Player-1-0000ME", "Creature-0-1-1-1-3000-0000BEAR")
+    Blow(LIB)
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "0/1", "our own blow on a mob explains the rise: an assist")
+    Says(GK, "a kill of your own", "our own blow")
+    -- the count up with an XP line: a mob's, an assist
+    GK, LIB = Hunter({ petOn = FOE_GUID })
+    GK.OnUnitDied(FOE_GUID)
+    LIB.fire("CHAT_MSG_COMBAT_XP_GAIN", "Bear dies, you gain 40 experience.")
+    Blow(LIB)
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "0/1", "an XP line with the rise: an assist")
+    Says(GK, "XP line", "an XP line")
+    -- the pet on a mob as they died: an assist, even with no mob in the meter
+    GK, LIB = Hunter({ petOn = "Creature-0-1-1-1-3000-0000BEAR" })
+    GK.OnUnitDied(FOE_GUID)
+    Blow(LIB)
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "0/1", "the pet on a mob: an assist")
+    Says(GK, "your pet was on a mob", "the pet on a mob")
+    -- two enemies dead in that second and one rise: whose it was can't be told, two assists
+    GK, LIB = Hunter({})
+    W.fight.dmg[FOE2] = { { "Me", 200 } }
+    GK.OnUnitDied(FOE_GUID)
+    GK.OnUnitDied(FOE2)
+    Blow(LIB)
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "0/2", "two dead, one rise: two assists")
+    -- the count up since the last read, but not as they died (a loading screen read it): an assist
+    GK, LIB = Hunter({ petOn = FOE_GUID })
+    stat = stat + 3
+    LIB.fire("PLAYER_ENTERING_WORLD")
+    GK.OnUnitDied(FOE_GUID)
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "0/1", "a rise read at a loading screen is no blow of the moment")
+    _G.GetStatistic, _G.UnitIsPlayer = nil, nil
 end)
 
 test("old race portraits: the face from the old sheet, today's icon for a race it lacks, no face guessed", function()
@@ -3057,17 +3212,21 @@ test("ledger: Leaderboard is the second tab with This week and All time; the New
     eq(linkTexts(news), "Guild*|Mine", "Guild and Mine: the kill orders got are Kill orders' Done")
 end)
 
-test("ledger: the Leaderboard keeps you past the top 25, and the News stops at 25", function()
+-- The leaderboard runs to 100 since #66 (the owner, 2026-12-07: "slik at det vises mer enn 25"); the News stays at 25.
+-- Fails without it: the board stopped at 26, the top 25 and you.
+test("ledger: the Leaderboard shows the top 100 and keeps you past them, and the News stops at 25", function()
     local GK = bootLedger()
     local guild = GK.LedgerPages[2]
     local board = GK.Store().board
-    for i = 1, 30 do board["Guildie" .. i] = { p = 100 - i, k = 1, d = 0, total = 100 - i, w = GK.Week(), t = time() } end
+    for i = 1, 110 do board["Guildie" .. i] = { p = 200 - i, k = 1, d = 0, total = 200 - i, w = GK.Week(), t = time() } end
     for i = 1, 30 do GK.Store().feed[i] = { t = time() - i, who = KARI, kind = "K", n = "Foe" .. i .. "-Realm", p = 1 } end
     guild.setView("all")
     local items = guild.items()
     local sorted = GK.SortItems(items, guild)
-    eq(#items, 26, "the top 25 and you")
-    eq(sorted[26].mine, true, "you, last, at your own place")
+    eq(#items, 101, "the top 100 and you")
+    eq(items[100].rank, 100)
+    eq(sorted[101].mine, true, "you, last, at your own place")
+    eq(sorted[101].rank, 111, "under the 110 ahead of you")
     eq(#sorted, #items, "the board is not cut by the News's max")
     local newsPage = page(GK, "News")
     local news, all = GK.SortItems((newsPage.items()), newsPage)
@@ -7197,7 +7356,7 @@ end, {
     { "the same target", "        if target ~= o.n then return end", "", PO },
 })
 
--- Each W is capped at 48 hours from when it arrives, so a poster who said the order again with a later time kept it
+-- Each W is capped at LASTS from when it arrives, so a poster who said the order again with a later time kept it
 -- up for good. Fails without the min: an order with an hour left took the second W's 48 hours (review of #47,
 -- 2026-12-05).
 controlled("public orders: a newer W never makes an order last longer, only shorter", function()
@@ -7249,7 +7408,7 @@ controlled("public orders: 3 open per poster, and one order on a player - the on
     local GK = boardOn()
     for i = 1, 4 do W.hearBoard(KARI, order(GK, { id = i, name = nameOf("Orc", i) })) end
     eq(#GK.PublicOrders(), 3, "Kari's fourth is not taken")
-    local first = time() + 40 * 3600
+    local first = time() + GK.PUBLIC_LASTS - 8 * 3600
     W.hearBoard(EDVARD, order(GK, { id = 11, name = "Hunted Orc", expires = first }))
     W.hearBoard("Peer One", order(GK, { id = 12, name = "Hunted Orc", expires = first + 60 }))
     eq(#GK.PublicOrdersOn("Hunted Orc"), 1, "a second poster adds gold to the one up")
@@ -7261,11 +7420,11 @@ controlled("public orders: 3 open per poster, and one order on a player - the on
     eq(#GK.PublicOrdersOn("Hunted Orc"), 1)
     eq(GK.PublicOrdersOn("Hunted Orc")[1].poster, EDVARD, "older than two posted at once: the one up stays")
     -- two posted at once: the one that went up first takes the place of the other, so every board ends with the same
-    W.hearBoard("Peer Three", order(GK, { id = 16, name = "Fresh Orc", expires = time() + 48 * 3600 }))
-    W.hearBoard("Peer Four", order(GK, { id = 17, name = "Fresh Orc", expires = time() + 48 * 3600 - 120 }))
+    W.hearBoard("Peer Three", order(GK, { id = 16, name = "Fresh Orc", expires = time() + GK.PUBLIC_LASTS }))
+    W.hearBoard("Peer Four", order(GK, { id = 17, name = "Fresh Orc", expires = time() + GK.PUBLIC_LASTS - 120 }))
     eq(#GK.PublicOrdersOn("Fresh Orc"), 1)
     eq(GK.PublicOrdersOn("Fresh Orc")[1].poster, "Peer Four", "the one posted first")
-    W.hearBoard("Peer Five", order(GK, { id = 18, name = "Fresh Orc", expires = time() + 48 * 3600 }))
+    W.hearBoard("Peer Five", order(GK, { id = 18, name = "Fresh Orc", expires = time() + GK.PUBLIC_LASTS }))
     eq(GK.PublicOrdersOn("Fresh Orc")[1].poster, "Peer Four", "one posted after it, at once: the first still stays")
     -- posting where one is up: the gold goes on it
     GK.char.foes["Hunted Orc"] = { k = 0, d = 1, hits = {}, last = time(), lastDeath = time() - 60 }
@@ -7293,9 +7452,9 @@ end, {
 controlled("public orders: one we backed comes down when one posted at once went up first, and says who was first", function()
     local GK = boardOn()
     local now = time()
-    W.hearBoard(EDVARD, order(GK, { id = 21, name = "Fresh Orc", expires = now + 48 * 3600 }))
+    W.hearBoard(EDVARD, order(GK, { id = 21, name = "Fresh Orc", expires = now + GK.PUBLIC_LASTS }))
     assert(GK.PublicPledge(EDVARD, 21, 50000))
-    W.hearBoard(KARI, order(GK, { id = 22, name = "Fresh Orc", expires = now + 48 * 3600 - 60 }))
+    W.hearBoard(KARI, order(GK, { id = 22, name = "Fresh Orc", expires = now + GK.PUBLIC_LASTS - 60 }))
     eq(#GK.PublicOrdersOn("Fresh Orc"), 1, "one order on them, as on every client")
     eq(GK.PublicOrdersOn("Fresh Orc")[1].poster, KARI, "the one posted first")
     local backed = held(GK, EDVARD, 21)
@@ -7500,7 +7659,7 @@ controlled("public board rules: the sheet tells the rules' own numbers, in the n
     eq(said["Who can be a target"], "Players who killed you or a guildmate in the last 7 days.")
     eq(said["Who can't"], "Guildmates, friends, players on your faction, and anyone more than 10 levels below you.")
     eq(said["How many"], "Up to 3 orders at a time, and 5 new ones a day.")
-    eq(said["Reward"], "Up to 50 gold. An order lasts 48 hours.")
+    eq(said["Reward"], "Up to 50 gold. An order lasts 7 days.")
     eq(said["After a claim"], "Nobody can post an order on that player for 24 hours.")
     eq(said["Backing an order"], "Up to 10 gold from each player, and up to 10 players on one order.")
     eq(said["Unpaid bounties"], "If you owe a bounty for 3 days and haven't paid or answered it, you can't post new "
@@ -7902,21 +8061,32 @@ end, {
     { "a day's five", "    if c.dn >= MAX_NEW_PER_DAY then return end", "", PO },
 })
 
-controlled("public orders: 20 new posters an hour, and 60 open orders on the board", function()
+controlled("public orders: 20 new posters an hour, and 500 open orders on the board", function()
     local GK = boardOn()
     for i = 1, 21 do W.hearBoard(nameOf("Peer", i), order(GK, { id = 1, name = nameOf("Orc", i) })) end
     eq(#GK.PublicOrders(), 20, "the 21st new poster this hour waits")
-    -- the twenty fill the board with two more each
+    -- the twenty with two more each: the 60 that filled the board before orders ran a week (#71)
     for i = 1, 20 do
         for j = 2, 3 do W.hearBoard(nameOf("Peer", i), order(GK, { id = j, name = nameOf("Orc", 100 + i * 3 + j) })) end
     end
     eq(#GK.PublicOrders(), 60)
-    W.advance(3601)
-    W.hearBoard(nameOf("Peer", 21), order(GK, { id = 1, name = nameOf("Orc", 21), expires = time() + 3600 }))
-    eq(#GK.PublicOrders(), 60, "a full board takes no new one")
+    -- a week's orders: the owner's board held 19 open after two days (2026-12-08), about 66 in a week. Twenty new
+    -- posters an hour, three each, to 500
+    local n = 0
+    for i = 21, 167 do
+        if i % 20 == 1 then W.advance(3601) end
+        for id = 1, i < 167 and 3 or 2 do
+            n = n + 1
+            W.hearBoard(nameOf("Peer", i), order(GK, { id = id, name = nameOf("Troll", n) }))
+        end
+    end
+    eq(#GK.PublicOrders(), 500, "a week's orders fit, many times over")
+    W.hearBoard(nameOf("Peer", 167), order(GK, { id = 3, name = nameOf("Troll", n + 1) }))
+    eq(#GK.PublicOrders(), 500, "a full board takes no new one")
 end, {
     { "new posters", "        if newPosters.n >= NEW_POSTERS_PER_HOUR then return end", "", PO },
     { "a full board", "    if not other and OpenCount(s) >= MAX_OPEN then return end", "", PO },
+    { "500", "local MAX_OPEN, MAX_CLOSED = 500, 100", "local MAX_OPEN, MAX_CLOSED = 60, 100", PO },
 })
 
 controlled("public orders: the first claim closes the order and pauses the target a day; the poster's own claims nothing", function()
@@ -8048,7 +8218,7 @@ controlled("public orders: ours - only on one who killed us or the guild lately,
     local sent = W.boardSent[#W.boardSent].text
     eq(sent, msg("W", 1, o.id, 1, GANK, "ROGUE", "Orc", 2, 52, 200000, o.expires, "o", "", "c", "A", 60) .. ";"
         .. GK.PublicSum(msg("W", 1, o.id, 1, GANK, "ROGUE", "Orc", 2, 52, 200000, o.expires, "o", "", "c", "A", 60)))
-    eq(o.expires, time() - 3 + 48 * 3600, "48 hours")
+    eq(o.expires, time() - 3 + 7 * 86400, "a week (#71)")
     eq(select(2, GK.PublicCanPost(t)), "You have one on them already.")
     eq(GK.PublicPost({ key = "Other Orc" }, 600000, "c"), nil, "over 50g, or not a grudge")
     assert(GK.PublicWithdraw(o.id))
@@ -8062,6 +8232,43 @@ controlled("public orders: ours - only on one who killed us or the guild lately,
 end, {
     { "a grudge", "    if f and (f.lastDeath or 0) >= now - GRUDGE_FOR then return true end", "", PO },
     { "the guild's", 'if type(e) == "table" and e.kind == "D" and e.n == key', "if false and e.n == key", PO },
+    { "48 hours", "local LASTS = 7 * GK.DAY", "local LASTS = 48 * 3600", PO },
+})
+
+-- A week to run since 1.17 (#71; the owner, 2026-12-07: "la oss gå "overkill" og si 1 uke"), 48 hours until then. Fails
+-- with LASTS at 48 hours: a peer's order with nearly a week left was cut to two days. A 1.16.0 client's order still
+-- says 48 hours, so it reads as posted five days before it was: it runs out when it says, and takes no one's place.
+controlled("public orders: a week to run - a peer's kept for it, its row in days, and a 1.16.0 order takes no one's place",
+    function()
+    local GK = boardPages((boardOn()))
+    local hourAgo = time() + 7 * 86400 - 3600
+    W.hearBoard(KARI, order(GK, { id = 1, name = "Week Orc", expires = hourAgo }))
+    eq(held(GK, KARI, 1).expires, hourAgo, "posted an hour ago: six days and 23 hours to run")
+    local row
+    for _, it in ipairs(GK.PublicItems()) do
+        if it.name == "Week Orc" then row = it end
+    end
+    eq(row.sub, "by " .. GK.Show(KARI) .. " - 6d left", "days, not 166 hours")
+    -- a 1.16.0 order on the same player, posted now: it says 48 hours, and Kari's stays
+    W.hearBoard(EDVARD, order(GK, { id = 2, name = "Week Orc", expires = time() + 48 * 3600 }))
+    eq(#GK.PublicOrdersOn("Week Orc"), 1)
+    eq(GK.PublicOrdersOn("Week Orc")[1].poster, KARI, "the one up stays")
+    -- one on someone else is kept, and runs out when it says: two days from now
+    W.hearBoard(EDVARD, order(GK, { id = 3, name = "Old Orc", expires = time() + 48 * 3600 }))
+    eq(held(GK, EDVARD, 3).expires, time() + 48 * 3600, "runs out on time")
+    for _, it in ipairs(GK.PublicItems()) do
+        if it.name == "Old Orc" then row = it end
+    end
+    eq(row.sub, "by " .. GK.Show(EDVARD) .. " - 2d left")
+    W.advance(47 * 3600)
+    for _, it in ipairs(GK.PublicItems()) do
+        if it.name == "Old Orc" then row = it end
+    end
+    eq(row.sub, "by " .. GK.Show(EDVARD) .. " - 1h left", "the last two days in hours")
+end, {
+    { "48 hours", "local LASTS = 7 * GK.DAY", "local LASTS = 48 * 3600", PO },
+    { "hours to the end", '    if s < 2 * GK.DAY then return ("%dh left")', '    if false then return ("%dh left")', "UI/PublicBoard.lua" },
+    { "a 1.16.0 order first", "        if expires - LASTS < now - TOGETHER then return end\n", "", PO },
 })
 
 controlled("public orders: our killing blow claims every open order on them but our own, 3 an hour", function()
@@ -8489,6 +8696,20 @@ end, {
     { "only a higher", "        if not lowKey or x.p <= low then return end", "        if not lowKey then return end", PS },
 })
 
+-- The page shows every row the client keeps, 100 and ours (#66; the owner, 2026-12-07: "slik at det vises mer enn
+-- 25"). Fails without it: the page stopped at the top 25 and you.
+controlled("public leaderboard: the page lists the top 100, and you under them", function()
+    local GK = boardPages((scoresOn()))
+    for i = 1, 100 do W.hearBoard(nameOf("Peer", i), score(GK, i, i, 0, 0)) end
+    local items = GK.PublicBoardItems()
+    eq(#items, 101, "the top 100 and you")
+    eq(items[100].rank, 100)
+    eq(items[101].mine, true, "you, at your own place")
+    eq(items[101].rank, 101)
+end, {
+    { "the top 100", "GK.BOARD_MAX or 100", "25", "UI/PublicBoard.lua" },
+})
+
 controlled("public leaderboard: ours goes when it changed - every 15 minutes near the top, else hourly - and after joining", function()
     local GK = scoresOn()
     W.advance(120)
@@ -8642,6 +8863,41 @@ end, {
     { "only ours", "    if fresh and WHY[why] then whys[key] = why end", "    if fresh and why then whys[key] = why end" },
     { "only ours, read", "why = WHY[whys[who]] and whys[who] or nil }", "why = whys[who] }" },
     { "forgotten", "        if list[k] == nil then whys[k] = nil end\n", "" },
+})
+
+-- The search box on the tabs (#75; the owner's pick A, 2026-12-07): the rows whose name holds the letters, in any case and
+-- as plain text, a heading kept with its rows and dropped with none left under it. Fails without GK.SearchItems: there
+-- is no such function.
+controlled("ledger: a search keeps the rows whose name holds the letters, any case, and a heading with its rows", function()
+    local GK = bootLedger()
+    local items = {
+        { header = true, name = "FULFILLED" },
+        { name = "Kari Nordmann" }, { name = "Edvard Grim" },
+        { header = true, name = "OPEN" },
+        { name = "Pølse Hans" }, { name = "Gærd Balle" }, { key = "x:no name" },
+    }
+    local function Names(list)
+        local out = {}
+        for _, it in ipairs(list) do out[#out + 1] = (it.header and "#" or "") .. (it.name or it.key) end
+        return table.concat(out, "|")
+    end
+    eq(GK.SearchItems(items, nil), items, "nothing typed: the list as it was")
+    eq(GK.SearchItems(items, ""), items, "...and an empty box the same")
+    eq(Names(GK.SearchItems(items, "KARI")), "#FULFILLED|Kari Nordmann", "any case, and its heading with it")
+    eq(Names(GK.SearchItems(items, "ar")), "#FULFILLED|Kari Nordmann|Edvard Grim", "inside a name, the heading once")
+    eq(Names(GK.SearchItems(items, "an")), "#FULFILLED|Kari Nordmann|#OPEN|Pølse Hans", "under both headings")
+    eq(Names(GK.SearchItems(items, "balle")), "#OPEN|Gærd Balle", "a heading with nothing found under it goes")
+    eq(Names(GK.SearchItems(items, "%a")), "", "plain text: %a is no letter")
+    eq(Names(GK.SearchItems(items, "x:")), "", "a row with no name is never found")
+end, {
+    { "an empty box", '    if type(text) ~= "string" or text == "" then return items end',
+      '    if type(text) ~= "string" then return items end', "UI/Window.lua" },
+    { "any case", '        elseif (it.name or ""):lower():find(want, 1, true) then',
+      '        elseif (it.name or ""):find(want, 1, true) then', "UI/Window.lua" },
+    { "plain text", '        elseif (it.name or ""):lower():find(want, 1, true) then',
+      '        elseif (it.name or ""):lower():find(want) then', "UI/Window.lua" },
+    { "the heading kept", "                out[#out + 1] = head\n", "", "UI/Window.lua" },
+    { "the heading once", "                head = nil\n", "", "UI/Window.lua" },
 })
 
 say(("\n%d passed, %d failed"):format(passed, failed))

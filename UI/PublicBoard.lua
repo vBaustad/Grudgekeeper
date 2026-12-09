@@ -23,7 +23,8 @@ end
 local function Left(o)
     local s = (o.expires or 0) - time()
     if s < 3600 then return ("%dm left"):format(math.max(1, math.floor(s / 60))) end
-    return ("%dh left"):format(math.floor(s / 3600))
+    if s < 2 * GK.DAY then return ("%dh left"):format(math.floor(s / 3600)) end
+    return ("%dd left"):format(math.floor(s / GK.DAY))      -- an order runs a week since #71: "6d left", not "143h left"
 end
 
 local function FirstName(key)
@@ -362,14 +363,14 @@ end
 -- ---------------------------------------------------------------------------
 -- The public leaderboard (Core/PublicScores.lua): the Leaderboard tab's Public view
 -- ---------------------------------------------------------------------------
---- The Public view of Leaderboard: this week's rows on our side's board, the top 25 and you at your own place under them
+--- The Public view of Leaderboard: this week's rows on our side's board, the top 100 and you at your own place under them
 --- if you are further down (the guild board's way, Window.lua's BoardItems). Your row and a guildie's open their record;
 --- a stranger's opens a card of what they said, with Hide.
 function GK.PublicBoardItems()
     if not (GK.PublicActive and GK.PublicActive()) then
         return {}, "The public board is off. Turn it on in Settings, Public board."
     end
-    local items, max = {}, GK.LIST_MAX or 25
+    local items, max = {}, GK.BOARD_MAX or 100      -- the guild board's (Window.lua, #66)
     for i, r in ipairs(GK.PublicScores and GK.PublicScores() or {}) do
         if i <= max or r.me then
             local who = r.who
@@ -614,6 +615,8 @@ end
 local function Gold(copper) return ("%d gold"):format(math.floor(copper / 10000)) end
 local function Hours(s) return ("%d hours"):format(math.floor(s / 3600)) end
 local function Days(s) return ("%d days"):format(math.floor(s / GK.DAY)) end
+--- How long, as the Rules sheet and the Post window say it: "24 hours", "7 days".
+function GK.PublicLength(s) return s >= 2 * GK.DAY and Days(s) or Hours(s) end
 
 --- The rules as the notes' window draws a version's parts: { { head, { { lead, text }, ... } }, ... }.
 function GK.PublicRulesParts()
@@ -625,8 +628,8 @@ function GK.PublicRulesParts()
                 :format(R.levels) },
             { "One order per target", "If someone already has an order on them, add your gold to theirs instead." },
             { "How many", ("Up to %d orders at a time, and %d new ones a day."):format(R.open, R.perDay) },
-            { "Reward", ("Up to %s. An order lasts %s."):format(Gold(R.reward), Hours(R.lasts)) },
-            { "After a claim", ("Nobody can post an order on that player for %s."):format(Hours(R.pause)) },
+            { "Reward", ("Up to %s. An order lasts %s."):format(Gold(R.reward), GK.PublicLength(R.lasts)) },
+            { "After a claim", ("Nobody can post an order on that player for %s."):format(GK.PublicLength(R.pause)) },
         } },
         { "Adding gold", {
             { "Backing an order", ("Up to %s from each player, and up to %d players on one order.")

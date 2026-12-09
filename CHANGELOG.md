@@ -2,7 +2,16 @@
 
 ## Unreleased
 
+- **Pet kills.** When your pet lands the killing blow on an enemy player, it now counts as your kill, not an assist.
+- **Theme.** Ledger skin in Settings > Appearance is now called Theme. Buttons and tips that said "the ledger" now say Grudgekeeper.
+- **Longer leaderboards.** The leaderboard now shows the top 100 instead of the top 25, on This week, All time and Public.
+- **Search box.** Most lists now have a search box at the top: type part of a name to see only the players who match. Press Esc to see the whole list again.
 - **Why they're hidden.** Manage hidden players (Settings > Public board) now shows why each player is on the list: you hid them, their level couldn't be right, or they locked the board's channel or kicked, banned or muted you there. Players hidden before this update show no reason.
+
+## 1.16.1
+
+- **Public kill orders last a week.** A public order now stays up for 7 days instead of 48 hours.
+- **Double deaths.** One death to an enemy player no longer counts as two. Reported on CurseForge.
 
 ## 1.16.0
 
