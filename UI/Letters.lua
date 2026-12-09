@@ -513,7 +513,9 @@ local PATCH_NOTES = {
     -- 1.16.1 shipped with no notes of its own, so its two changes are here too (public orders, deaths)
     ["1.17.0"] = { "December 2026", {
         { "New", {
-            { "Pet kills", "Your pet's killing blow on an enemy player now counts as your kill, not an assist." },
+            -- "Pet kills skal vi be folk rapportere om det fortsatt ikke funker" (the owner, 2026-12-09)
+            { "Pet kills", "Your pet's killing blow on an enemy player now counts as your kill, not an assist.",
+              "Still getting an assist when your pet finishes someone? Tell us on CurseForge." },
             { "Search", "Type part of a name in the search box at the top of most lists to find a player." },
         } },
         { "Changed", {
