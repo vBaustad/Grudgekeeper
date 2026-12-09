@@ -15,6 +15,8 @@
 -- A death: the game's death recap names whoever landed the blow (the "You died" chat line carries its
 -- id), and the damage meter is asked when the recap is empty. It counts as a PvP death only when that
 -- name belongs to an enemy player we saw - a name alone can't tell a rogue from a murloc.
+-- A pet's blow: no PARTY_KILL names it, so its death comes as a stranger's would. The game's own count of our
+-- killing blows rising in the second they died, with nothing else to explain it, makes that assist a kill (#60).
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")      -- names by themselves (Core.lua, GK.Lib)
 local Secret = GK.Secret
@@ -57,6 +59,97 @@ local function NotePet()
     local name = UnitName("pet")
     if Secret(name) or type(name) ~= "string" or name == "" then return end
     petNames[name] = GetTime()
+end
+
+-- A pet's killing blow (#60). PARTY_KILL never names one: after pet kills, players' /grudge debug read "last assist:
+-- <them>, with someone outside your group" (2026-11-30); the meter marks no blow (deadly false, overkill 0), and the
+-- combat log is shut to us (VERIFY.md, 2026-12-03 and -06). What is left is the game's own count of our killing
+-- blows, Total Killing Blows (statistic 1487), kept by the server. It gives a pet's blow to its owner, and
+-- CRITERIA_UPDATE comes with the rise in the same frame as the death, a line before UNIT_DIED (a hunter on live,
+-- Grudgekeeper#60, 2026-12-08). Not seen: a warlock's demon.
+-- It counts mobs too - 8111 against 611 honorable kills on the owner's character (2026-12-06) - so only a rise in
+-- the second of a death says anything: one that our own PARTY_KILL or an XP line came with is a kill we know of or a
+-- mob, and the rest is a blow of ours the game named nowhere. It makes a kill of an assist only with no other enemy
+-- player dead in that second, and with the pet on them or no mob in the fight (planned with the owner, 2026-12-07).
+local KILLING_BLOWS = 1487
+local KB_SPAN = 2           -- seconds either side of a death in which a rise of the count is that death's
+local KB_KEEP = 30          -- seconds the rises, our blows, XP lines, deaths and pet targets are kept, at most 100 each
+local kbCount               -- the count as last read
+-- Each { at = GetTime() }: a rise of the count by one (and whether a death took it), a PARTY_KILL of ours on anyone, an
+-- XP line, an enemy player's death no PARTY_KILL of ours or the group's took (and whose), our pet's target as it
+-- changed (and whether a player).
+local kbRises, ownBlows, xpLines, aloneDeaths, petTargets = {}, {}, {}, {}, {}
+
+local function Note(list, entry)
+    local now = GetTime()
+    entry.at = entry.at or now
+    list[#list + 1] = entry
+    while list[1] and (now - list[1].at > KB_KEEP or #list > 100) do table.remove(list, 1) end
+end
+
+--- The count now. A rise since the last read is noted at this moment only when timed (CRITERIA_UPDATE, which the
+--- game sends as the count changes): read at any other time, the mobs killed since would look like a blow of the
+--- moment, so it only sets where the count stands. A secret or unreadable count is left as it was, and a jump of
+--- more than five is no moment's.
+local function ReadKillingBlows(timed)
+    if not GetStatistic then return end
+    local ok, s = pcall(GetStatistic, KILLING_BLOWS)
+    if not ok or Secret(s) then return end
+    local n = tonumber(s)
+    if not n then return end
+    if timed and kbCount and n > kbCount and n - kbCount <= 5 then
+        for _ = 1, n - kbCount do Note(kbRises, {}) end
+    end
+    kbCount = n
+end
+
+--- Our pet's target as it changes: its GUID, and whether it is a player (nil when the game won't say). The same one
+--- again is only seen again (seen), so a long fight on one enemy keeps one entry that is still fresh.
+local function NotePetTarget()
+    if not UnitExists("pettarget") then return end
+    local g = UnitGUID("pettarget")
+    if Secret(g) or type(g) ~= "string" then return end
+    local player = UnitIsPlayer("pettarget")
+    if Secret(player) then player = nil end
+    local last = petTargets[#petTargets]
+    if last and last.guid == g then last.seen = GetTime() return end
+    Note(petTargets, { guid = g, player = player })
+end
+
+--- A moment after a death no kill of ours or the group's named: did our killing blows rise in its second, with
+--- nothing else to explain the rise? { pet = whether our pet was on them } when so, taking that rise; else nil and why.
+local function BlowAt(guid, died)
+    local function Near(e) return math.abs(e.at - died) <= KB_SPAN end
+    local rises = {}
+    for _, e in ipairs(kbRises) do
+        if Near(e) and not e.taken then rises[#rises + 1] = e end
+    end
+    if #rises == 0 then return nil, "killing blows did not go up" end
+    for _, e in ipairs(xpLines) do
+        if Near(e) then return nil, "killing blows went up, with an XP line: a mob" end
+    end
+    local own = 0
+    for _, e in ipairs(ownBlows) do
+        if Near(e) then own = own + 1 end
+    end
+    if #rises <= own then return nil, "killing blows went up, for a kill of your own" end
+    for _, d in ipairs(aloneDeaths) do
+        if d.guid ~= guid and Near(d) then return nil, "killing blows went up, but another enemy died then too" end
+    end
+    local on                                    -- what the pet was on last as they died, if seen in the last half minute
+    for i = #petTargets, 1, -1 do
+        local t = petTargets[i]
+        if t.at <= died + 0.5 then
+            if (t.seen or t.at) >= died - KB_KEEP then on = t end
+            break
+        end
+    end
+    if on and on.guid ~= guid then
+        return nil, on.player == false and "killing blows went up, but your pet was on a mob"
+            or "killing blows went up, but your pet was on someone else"
+    end
+    rises[1].taken = true
+    return { pet = on ~= nil }
 end
 
 function GK.LastDeathDebug() return lastDeath end
@@ -285,7 +378,8 @@ end
 --- How much damage we did to this enemy, by the game's damage meter: a number, or nil when the meter
 --- can't be read now (secret in combat), or false when this client has no such meter. The last fight
 --- first; when we did nothing there, the few fights before it, newest first - a new fight begun before
---- this one was read has become "Current" and would hide ours.
+--- this one was read has become "Current" and would hide ours. Second, the fight it was found in: {} for Current,
+--- { id = sessionID } for one before.
 local function OurDamage(guid)
     local meter = C_DamageMeter
     local types, sessions = Enum and Enum.DamageMeterType, Enum and Enum.DamageMeterSessionType
@@ -296,7 +390,7 @@ local function OurDamage(guid)
     local rows = Rows(meter.GetCombatSessionSourceFromType, sessions.Current, types.EnemyDamageTaken, guid)
     local total = rows and Ours(rows, names, pets) or nil
     if (total or 0) > 0 or not (meter.GetAvailableCombatSessions and meter.GetCombatSessionSourceFromID) then
-        return total
+        return total, {}
     end
     local ok, list = pcall(meter.GetAvailableCombatSessions)
     if not ok or type(list) ~= "table" or Secret(list) then return total end
@@ -310,36 +404,68 @@ local function OurDamage(guid)
         local r = Rows(meter.GetCombatSessionSourceFromID, ids[i], types.EnemyDamageTaken, guid)
         if r then
             local t = Ours(r, names, pets)
-            if t > 0 then return t end
+            if t > 0 then return t, { id = ids[i] } end
             total = total or 0
         end
     end
     return total
 end
 
+--- Whether the meter's fight that held our damage on them (OurDamage's second answer) had anything in it but enemy
+--- players: a mob, or one whose GUID it keeps from us. True when it can't say.
+local function MobsIn(where)
+    local meter, types, sessions = C_DamageMeter, Enum and Enum.DamageMeterType, Enum and Enum.DamageMeterSessionType
+    if type(where) ~= "table" or type(meter) ~= "table" or not (types and types.EnemyDamageTaken) then return true end
+    local ok, s
+    if where.id then
+        if not meter.GetCombatSessionFromID then return true end
+        ok, s = pcall(meter.GetCombatSessionFromID, where.id, types.EnemyDamageTaken)
+    else
+        if not (meter.GetCombatSessionFromType and sessions) then return true end
+        ok, s = pcall(meter.GetCombatSessionFromType, sessions.Current, types.EnemyDamageTaken)
+    end
+    if not ok or type(s) ~= "table" or Secret(s) or type(s.combatSources) ~= "table" then return true end
+    for _, src in ipairs(s.combatSources) do
+        local g = type(src) == "table" and src.sourceGUID
+        if Secret(g) or type(g) ~= "string" or not g:find("^Player%-") then return true end
+    end
+    return false
+end
+
 --- Ask the meter about every kill waiting. Out of combat only: in a fight the meter is secret, and the
---- next end of combat tries again. A kill the meter can't be read for in two minutes is dropped.
+--- next end of combat tries again. A kill the meter can't be read for in two minutes is dropped. A death no
+--- kill named waits for its killing-blow check (BlowAt) first; one it found is a kill of ours, not an assist,
+--- when our pet was on them or the fight had no mob in it.
 local function Settle()
     if InCombatLockdown() then return end
+    local now = GetTime()
     for guid, p in pairs(pending) do
         local v = p.v
-        local dmg = OurDamage(guid)
-        if dmg == false then
-            pending[guid] = nil
-            lastAssist = "no damage meter on this client: no assist"
-        elseif dmg == nil then
-            if GetTime() - p.at > PENDING_FOR then
+        if not (p.died and now < p.died + KB_SPAN + 1) then
+            local dmg, where = OurDamage(guid)
+            if dmg == false then
                 pending[guid] = nil
-                lastAssist = ("%s: the meter never said"):format(v.key)
-            end
-        else
-            pending[guid] = nil
-            local with = v.with or "someone outside your group"
-            if dmg > 0 then
-                lastAssist = ("%s, with %s (%d damage from you)"):format(v.key, with, dmg)
-                GK.RecordAssist(v)
+                lastAssist = "no damage meter on this client: no assist"
+            elseif dmg == nil then
+                if now - p.at > PENDING_FOR then
+                    pending[guid] = nil
+                    lastAssist = ("%s: the meter never said"):format(v.key)
+                end
             else
-                lastAssist = ("%s got %s, but the meter shows no damage from you"):format(with, v.key)
+                pending[guid] = nil
+                local with = v.with or "someone outside your group"
+                local why = p.why and (" - " .. p.why) or ""
+                if dmg > 0 and p.blow and (p.blow.pet or not MobsIn(where)) then
+                    lastAssist = ("%s: your pet's kill, killing blows went up as they died (%s)"):format(v.key,
+                        p.blow.pet and "your pet on them" or "no mob in the fight")
+                    GK.RecordKill(v)
+                elseif dmg > 0 then
+                    if p.blow then why = " - killing blows went up, but the fight had a mob in it" end
+                    lastAssist = ("%s, with %s (%d damage from you)%s"):format(v.key, with, dmg, why)
+                    GK.RecordAssist(v)
+                else
+                    lastAssist = ("%s got %s, but the meter shows no damage from you"):format(with, v.key)
+                end
             end
         end
     end
@@ -355,6 +481,7 @@ end
 --- Your blow is a kill; a groupmate's waits for the meter, and is your assist if you hurt the victim.
 function GK.OnPartyKill(attacker, target)
     if Secret(attacker) or Secret(target) or type(target) ~= "string" then return end
+    if Mine(attacker) then Note(ownBlows, {}) end      -- a mob's too: the rise of our killing blows it explains (BlowAt)
     if not target:find("^Player%-") or not GK.InWorld() then return end
     if Mine(attacker) then
         settled[target] = GetTime()
@@ -736,11 +863,18 @@ end
 
 --- UNIT_DIED (a GUID) or PLAYER_TARGET_DIED (our target's): an enemy player died, perhaps to a stranger, a
 --- guard or a mob. A moment later, if no PARTY_KILL of ours or the group's took it, it waits for the meter
---- as a groupmate's kill does: our damage on them makes it an assist, with nobody named beside us.
+--- as a groupmate's kill does: our damage on them makes it an assist, with nobody named beside us - or a kill,
+--- when our killing blows rose as they died (BlowAt, asked once a rise just after the death would be in).
 function GK.OnUnitDied(guid)
     if Secret(guid) or type(guid) ~= "string" or not guid:find("^Player%-") or Mine(guid) then return end
     if not GK.InWorld() or pending[guid] then return end
     NotePet()
+    NotePetTarget()                             -- still on them, perhaps, as the game says they died
+    local died = GetTime()
+    C_Timer.After(KB_SPAN + 0.5, function()
+        local p = pending[guid]
+        if p and p.died == died then p.blow, p.why = BlowAt(guid, died) end
+    end)
     C_Timer.After(DIED_WAIT, function()
         local now = GetTime()
         for g, at in pairs(settled) do
@@ -753,7 +887,8 @@ function GK.OnUnitDied(guid)
         local v = Victim(guid)
         if not v then return end
         v.fight = fightStart
-        pending[guid] = { v = v, at = now }
+        pending[guid] = { v = v, at = now, died = died }
+        Note(aloneDeaths, { guid = guid, at = died })
         settled[guid] = now         -- once: the same death heard again later is not a second assist
         lastAssist = ("%s died, not to you or your group: waiting for the fight to end"):format(v.key)
         if not InCombatLockdown() then SettleSoon() end
@@ -771,8 +906,19 @@ function GK.StartKills()
     LIB.On("PLAYER_REGEN_DISABLED", function()
         fightStart, inFight = time(), true
         NotePet()
+        NotePetTarget()
     end)
-    LIB.On("UNIT_PET", function(unit) if unit == "player" then NotePet() end end)
+    LIB.On("UNIT_PET", function(unit)
+        if unit ~= "player" then return end
+        NotePet()
+        NotePetTarget()
+    end)
+    -- what a pet's blow is read from (BlowAt): our killing blows, what else explains their rise, and the pet's target
+    ReadKillingBlows(false)
+    LIB.On("PLAYER_ENTERING_WORLD", function() ReadKillingBlows(false) end)
+    LIB.On("CRITERIA_UPDATE", function() ReadKillingBlows(true) end)
+    LIB.On("CHAT_MSG_COMBAT_XP_GAIN", function() Note(xpLines, {}) end)
+    LIB.On("UNIT_TARGET", function(unit) if unit == "pet" then NotePetTarget() end end)
     LIB.On("CHAT_MSG_SYSTEM", function(text)
         if type(text) ~= "string" or Secret(text) then return end
         local id = text:match("|Hdeath:(%d+)|h")
