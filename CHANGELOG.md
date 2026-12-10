@@ -1,11 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.17.0
 
-- **Pet kills.** When your pet lands the killing blow on an enemy player, it now counts as your kill, not an assist.
+- **Pet kills.** When your pet lands the killing blow on an enemy player, it now counts as your kill, not an assist. Apologies for the slow fix, it was hard figuring this one out. Still getting an assist when your pet finishes someone? Tell us on CurseForge.
 - **Theme.** Ledger skin in Settings > Appearance is now called Theme. Buttons and tips that said "the ledger" now say Grudgekeeper.
 - **Longer leaderboards.** The leaderboard now shows the top 100 instead of the top 25, on This week, All time and Public.
+- **Map pins.** The skulls on the world map show where a guildmate last saw the target of a kill order. Right-click one to open the setting that turns them off.
 - **Search box.** Most lists now have a search box at the top: type part of a name to see only the players who match. Press Esc to see the whole list again.
+- **Sorting.** Kill orders and the Death Note have a Sort box in the bottom left. Sort kill orders by most gold or newest, and your Death Note by name, when you last fought, or score. Suggested on CurseForge.
+- **Shorter help.** A /grudge command that doesn't exist now gets one line of help instead of a long list, and /grudge news no longer prints a list of commands after the patch notes.
 - **Why they're hidden.** Manage hidden players (Settings > Public board) now shows why each player is on the list: you hid them, their level couldn't be right, or they locked the board's channel or kicked, banned or muted you there. Players hidden before this update show no reason.
 - **Easier-to-read Shame and Kudos cards.** The top of a player's card shows how many players put them on the list and their votes. Each note gets its own row with its tag's icon, who wrote it and when.
 

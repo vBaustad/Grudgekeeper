@@ -1304,14 +1304,20 @@ local function Build()
 end
 
 --- Open the settings, in a fight too: plain frames, nothing of the game's own. chapter: its name, to turn
---- to it. The ledger opens on them, or turns to them where it is open.
-function GK.OpenOptions(chapter)
+--- to it. key: a setting on that page, its row lit a moment as a search's hit is (a map pin's right-click,
+--- MapPins.lua). The ledger opens on them, or turns to them where it is open.
+function GK.OpenOptions(chapter, key)
     if not win then Build() end
     local turnTo = current
     for i, ch in ipairs(chapters) do
         if ch.name == chapter then turnTo = i end
     end
     Select(turnTo)
+    if key then
+        for ri, row in ipairs(pages[current].rows) do
+            if row.setting and row.setting.key == key then GoTo({ chapter = turnTo, row = ri }) break end
+        end
+    end
     GK.ShowLedgerSettings()
     return true
 end

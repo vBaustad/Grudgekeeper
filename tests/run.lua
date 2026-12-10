@@ -1958,16 +1958,21 @@ test("/grudge: our subcommands act, everything else is Core's, and the help grow
     -- Core's own, untouched
     slash("options")
     eq(W2.optionsOpened, true)
-    -- its help for what nobody knows, with ours below
+    -- what nobody knows: Core's help, one line, that names ours too (2026-12-10)
     W.printed = {}
     slash("bogus")
-    local all = table.concat(W.printed, "\n")
-    assert(all:find("commands:", 1, true), "Core's help")
-    assert(all:find("/grudge notes", 1, true), "ours")
-    -- a command Core knows gets no help from us
+    eq(#W.printed, 1, "one line of help")
+    assert(W.printed[1]:find("/grudge opens the window", 1, true), "Core's help")
+    assert(W.printed[1]:find("/grudge notes", 1, true), "ours in it")
+    -- a command Core knows says nothing more, nor one it knows that an old list of ours left out: renamed says
+    -- only its own line
     W.printed = {}
     slash("notice")
-    assert(not table.concat(W.printed, "\n"):find("/grudge notes", 1, true))
+    eq(#W.printed, 0, "/grudge notice: no help after it")
+    W.printed = {}
+    slash("renamed")
+    eq(#W.printed, 1, "/grudge renamed: its own line, no help after it")
+    assert(W.printed[1]:find("old name", 1, true), W.printed[1])
 end)
 
 test("/gg is ours only when Guild Grudge isn't loaded", function()
@@ -3402,9 +3407,11 @@ test("ledger: a guildie's card keeps All time, Done's footnote has room, the gui
     local home = win:match("local function RowAtHome%(i, spec%)(.-)\nend\n")
     assert(home and home:find("if def.keepView then", 1, true), "RowAtHome puts the view that is up first")
     assert(home:find("for _, view in ipairs(views) do", 1, true), "...and looks in that order")
-    local frame = win:match("local function ListFrame%(def, line, foot%)(.-)\nend\n")
-    assert(frame and frame:find("foot and PAGE_H - 42", 1, true), "the rows stop over the foot's line")
-    assert(win:find("ListFrame(def, last ~= nil or subText ~= \"\", footText ~= nil)", 1, true))
+    -- the line 14 up and the rows over it at PAGE_H - 42, or 26 higher over a sort box (1.17.0)
+    local frame = win:match("local function ListFrame%(def, line, foot, boxed%)(.-)\nend\n")
+    assert(frame and frame:find("local footY = (foot and boxed) and 40 or 14", 1, true), "the foot's line, 14 up")
+    assert(frame:find("foot and PAGE_H - 28 - footY", 1, true), "the rows stop over the foot's line")
+    assert(win:find("ListFrame(def, last ~= nil or subText ~= \"\", footText ~= nil, pick ~= nil)", 1, true))
     assert(tab:find('view.open:SetScript("OnClick", function() GK.OpenLedgerView("Leaderboard", "board") end)', 1, true))
     assert(not tab:find("OpenWindow(2)", 1, true), "nothing opens the board by number alone")
 end)
@@ -3884,7 +3891,7 @@ test("what's new: every letter missed, oldest first, once; none on a first insta
     GK.DeliverNews(false)
     eq(#GK.char.letters, 0, "a moment after login, not under the loading screen")
     W.advance(6)
-    eq(#GK.char.letters, 10)
+    eq(#GK.char.letters, 11)
     eq(GK.char.letters[1].news, "1.4.0", "the oldest first")
     eq(GK.char.letters[2].news, "1.5.0")
     eq(GK.char.letters[3].news, "1.6.0")
@@ -3895,17 +3902,18 @@ test("what's new: every letter missed, oldest first, once; none on a first insta
     eq(GK.char.letters[8].news, "1.14.0")
     eq(GK.char.letters[9].news, "1.15.0")
     eq(GK.char.letters[10].news, "1.16.0")
-    eq(GK.db.newsSeen, "1.16.0")
+    eq(GK.char.letters[11].news, "1.17.0")
+    eq(GK.db.newsSeen, "1.17.0")
     GK.DeliverNews(false)                          -- the next login
     W.advance(6)
-    eq(#GK.char.letters, 10, "once")
+    eq(#GK.char.letters, 11, "once")
 
     local GK1 = bootSheets({ me = ME })
     function GK1.NoticeUpdate() end
     GK1.db.newsSeen = "1.4.0"                      -- on 1.4.0: its letter came then
     GK1.DeliverNews(false)
     W.advance(6)
-    eq(#GK1.char.letters, 9)
+    eq(#GK1.char.letters, 10)
     eq(GK1.char.letters[1].news, "1.5.0", "only the ones after it")
     eq(GK1.char.letters[2].news, "1.6.0")
     eq(GK1.char.letters[3].news, "1.7.0")
@@ -3915,13 +3923,14 @@ test("what's new: every letter missed, oldest first, once; none on a first insta
     eq(GK1.char.letters[7].news, "1.14.0")
     eq(GK1.char.letters[8].news, "1.15.0")
     eq(GK1.char.letters[9].news, "1.16.0")
+    eq(GK1.char.letters[10].news, "1.17.0")
 
     local GK2 = bootSheets({ me = ME })
     function GK2.NoticeUpdate() end
     GK2.DeliverNews(true)
     W.advance(6)
     eq(#GK2.char.letters, 0, "a first install: nothing is new")
-    eq(GK2.db.newsSeen, "1.16.0", "and not later either")
+    eq(GK2.db.newsSeen, "1.17.0", "and not later either")
 
     local GK3 = bootSheets({ me = ME })
     function GK3.NoticeUpdate() end
@@ -3929,7 +3938,7 @@ test("what's new: every letter missed, oldest first, once; none on a first insta
     GK3.DeliverNews(false)
     W.advance(6)
     eq(#GK3.char.letters, 0, "letters off: none")
-    eq(GK3.db.newsSeen, "1.16.0")
+    eq(GK3.db.newsSeen, "1.17.0")
 
     local GK4 = bootSheets({ me = ME })
     function GK4.NoticeUpdate() end
@@ -3954,7 +3963,8 @@ test("what's new: short notes from him about no one, each with a button to where
         ["1.13.0"] = { "Patch notes", "a quick setup for your settings", "Patch notes" },
         ["1.14.0"] = { "Patch notes", "your grudges across all your characters", "Patch notes" },
         ["1.15.0"] = { "Patch notes", "pay the bounties you owe", "Patch notes" },
-        ["1.16.0"] = { "Patch notes", "the public board", "Patch notes" } }
+        ["1.16.0"] = { "Patch notes", "the public board", "Patch notes" },
+        ["1.17.0"] = { "Patch notes", "your pet's kills now count as yours", "Patch notes" } }
     for id, w in pairs(want) do
         local d = GK.LetterContent({ id = 1, kind = "news", news = id })
         eq(d.note, true, id)
@@ -3975,7 +3985,7 @@ test("the settings page and the help say the release, not how many changes there
     GK.Changed()
     W.printed = {}
     SlashCmdList.GRUDGEKEEPER("help")
-    assert((W.printed[1] or ""):find("v0.0.0-test commands", 1, true), tostring(W.printed[1]))
+    assert((W.printed[1] or ""):find("v0.0.0-test:", 1, true), tostring(W.printed[1]))
 end)
 
 -- "lydene er kun for spree og slikt, ikke for normalt" (the owner, 2026-11-12)

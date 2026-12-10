@@ -5,6 +5,9 @@
 -- pool. The same way Campfire draws its dots (Campfire/MapPins.lua), including the one trap: the map
 -- calls CheckMouseButtonPassthrough on every pin, which uses a call that is protected for addons in
 -- Forever, so our pin has its own that does nothing. A closed map costs nothing.
+-- A right-click on a pin opens the setting that turns them off: "The skulls that generate on the map NEVER STOP
+-- POPULATING ... and have no way of being removed" (a player on CurseForge, 2026-12-09). The pins are the seal, a
+-- skull on red wax, and nothing on them said whose they were or where they are switched off.
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")      -- names by themselves (Core.lua, GK.Lib)
 
@@ -82,6 +85,7 @@ function GrudgekeeperMapPinMixin:OnMouseEnter()
     local pot = GK.Pot(o)
     GameTooltip:AddLine(pot > 0 and ("Bounty " .. GK.MoneyText(pot)) or "A kill order, no bounty", 1, 0.82, 0)
     GameTooltip:AddLine("Click: wanted poster", 0.8, 0.8, 0.8)
+    GameTooltip:AddLine("Right-click: Grudgekeeper settings", 0.8, 0.8, 0.8)
     GameTooltip:Show()
 end
 
@@ -95,13 +99,19 @@ local function Poster(pin)
     if o then GK.ShowPoster({ key = o.n, guid = o.guid, c = o.c, r = o.r, l = o.l }) end
 end
 
+--- Right-click: our settings on the page with "Last seen on the map", its row lit. The map hands us the right
+--- button too: the passthrough that would send it on to the map (zoom out) is the protected call our pin skips.
+local function Settings()
+    GK.OpenOptions("Nameplates & map", "mapPins")
+end
+
 -- The map calls one of these depending on its pin code; both do the same.
 function GrudgekeeperMapPinMixin:OnMouseClickAction(button)
-    if button == "LeftButton" then Poster(self) end
+    if button == "LeftButton" then Poster(self) elseif button == "RightButton" then Settings() end
 end
 
 function GrudgekeeperMapPinMixin:OnClick(button)
-    if button == "LeftButton" then Poster(self) end
+    if button == "LeftButton" then Poster(self) elseif button == "RightButton" then Settings() end
 end
 
 -- ---------------------------------------------------------------------------
