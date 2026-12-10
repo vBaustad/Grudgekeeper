@@ -625,7 +625,9 @@ local function DeathListItems()
         if view then spec.t.alts = view end
         items[#items + 1] = { key = "t:" .. e.key, name = e.name, class = look.c, face = { key = e.key, c = look.c },
             desc = Short(look.l, look.c, look.r), sub = sub, noted = note ~= nil, score = { you, they },
-            select = spec, you = you, they = they, ts = f and f.last or e.t.t, own = true }
+            select = spec, you = you, they = they, ts = f and f.last or e.t.t, own = true,
+            -- what the headings sort by: when you last fought them, 0 for never, and by how much they lead
+            met = f and f.last or 0, owed = they - you }
     end
     return items, "No names written yet. Add someone, or right-click an enemy and pick Add to Death Note."
 end
@@ -1149,7 +1151,18 @@ GK.LedgerPages = {
     -- en homage til animeen" (the owner), who picked the line under its title of four in our own words.
     -- nudge: on a second character of the account, one time for the account, the line and glowing button that
     -- offer one Death Note for them all (docs/alt-sync.md D1). Its panel takes the rows' place while open.
-    { name = "Death Note", headings = {},
+    -- Headings to sort by since 1.17.0, and a second click gives the page its own order back (seen lately first,
+    -- then A to Z): "Any chance to give an option to make the Death Note names appear in chronological order, as
+    -- in last time we fought or got killed?" (a player on CurseForge, 2026-12-09). None over an empty Death Note,
+    -- and no Only mine: every name on it is yours.
+    { name = "Death Note", sortable = true,
+      headings = function()
+          if not next((GK.TrackedList and GK.TrackedList()) or GK.char.tracked or {}) then return {} end
+          return { { "Name", 48, nil, "name", "name, A to Z" },
+              { "Last met", SCORE_X - 26, "RIGHT", "met", "last met, most recent first" },
+              { "Score", SCORE_X + 8, "CENTER", "owed", "score, most owed first" } }
+      end,
+      onlyMine = function() return false end,
       nudge = function() return GK.ShowAltNudge ~= nil and GK.ShowAltNudge() end,
       items = DeathListItems,
       icon = ICONS .. "Ability_Hunter_SniperShot",          -- the hunter's mark: marked to be hunted

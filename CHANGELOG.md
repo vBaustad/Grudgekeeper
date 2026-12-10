@@ -7,6 +7,7 @@
 - **Longer leaderboards.** The leaderboard now shows the top 100 instead of the top 25, on This week, All time and Public.
 - **Map pins.** The skulls on the world map show where a guildmate last saw the target of a kill order. Right-click one to open the setting that turns them off.
 - **Search box.** Most lists now have a search box at the top: type part of a name to see only the players who match. Press Esc to see the whole list again.
+- **Death Note sorting.** Click Name, Last met or Score at the top of your Death Note to sort it by name, by when you last fought, or by score. Click it again to go back to the usual order. Suggested on CurseForge.
 - **Why they're hidden.** Manage hidden players (Settings > Public board) now shows why each player is on the list: you hid them, their level couldn't be right, or they locked the board's channel or kicked, banned or muted you there. Players hidden before this update show no reason.
 - **Easier-to-read Shame and Kudos cards.** The top of a player's card shows how many players put them on the list and their votes. Each note gets its own row with its tag's icon, who wrote it and when.
 
