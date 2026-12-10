@@ -8,9 +8,9 @@
 -- ... vi utvider søkevinduet til dobbelt så bredt og har deler av designet for wanted posteren på høyre side. da
 -- kan man trykke seg igjennom flere ... kan ha litt av assetsa men ikke alt, for det må passe inn med ramma og
 -- burde bruke wow knapper isteden" (the owner, 2026-11-22), drawn first (art/mockups/round8). The paper is the
--- poster a fulfilled order is crossed out on (fx_poster, FxOrders.lua), with a face of our own for every race in
--- its window ("et portrait for hver av rasene ... kun for de wanted posters"): Media/wanted_<race>, painted for
--- it (art/codex_race_portraits.ps1).
+-- poster a fulfilled order is crossed out on (fx_poster, FxOrders.lua), with the game's own model of them in its
+-- window (ShowModel, 2026-12-10). Until then a face we had painted for every race, which #68 called "obvious
+-- AI-generated imagery": those files are in docs/wanted-paintings, not in the download.
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")      -- names by themselves (Core.lua, GK.Lib)
 
@@ -67,12 +67,29 @@ local function Ink(fs, colour, font, size) GK.Ink(fs, colour, font, size) end
 -- ---------------------------------------------------------------------------
 -- The faces on a WANTED poster
 -- ---------------------------------------------------------------------------
--- Ours, one for each playable race, by the race's file token. The two Skyborne share "Skyborne" and differ by
--- the race's name (chrraces 95 "High Order Skyborne", Alliance; 96 "Windshaper Skyborne", Horde).
+-- Each playable race by its file token. The two Skyborne share "Skyborne" and differ by the race's name (chrraces
+-- 95 "High Order Skyborne", Alliance; 96 "Windshaper Skyborne", Horde).
 local WANTED_FACES = { Human = "human", Orc = "orc", Dwarf = "dwarf", NightElf = "nightelf", Scourge = "undead",
     Tauren = "tauren", Gnome = "gnome", Troll = "troll" }
 local RACE_NAMES = { Human = "Human", Orc = "Orc", Dwarf = "Dwarf", ["Night Elf"] = "NightElf", Undead = "Scourge",
     Tauren = "Tauren", Gnome = "Gnome", Troll = "Troll" }
+-- The game's own models of each, for the window ("kult med animert bilde", the owner, 2026-12-10, of an NPC shown
+-- with SetDisplayInfo; an orc warrior's helm hid the whole face): twelve NPC displays per race and body type,
+-- spread over all that show it. From build 71346's data: creaturedisplayinfoextra by DisplayRaceID and DisplaySexID,
+-- nothing in the head (0), shoulder (1) or tabard (9) slot of npcmodelitemslotdisplayinfo, a shirt (2) or chest (3)
+-- on, and a plain model (CreatureModelAlpha 255, scale 1, no effect package or state kit).
+local WANTED_MODELS = {
+    human = { m = { 1288, 1517, 2368, 3262, 3449, 3691, 4327, 4827, 6957, 12610, 127994, 141307 }, f = { 176, 1497, 2367, 3269, 3485, 3989, 4968, 8191, 11929, 18052, 137116, 142130 } },
+    orc = { m = { 1139, 1372, 1880, 3737, 3858, 4202, 4492, 4898, 6575, 10186, 13434, 139729 }, f = { 1312, 1878, 4031, 4351, 4536, 5367, 8671, 12392, 14499, 15892, 139978, 142398 } },
+    dwarf = { m = { 115, 1663, 3038, 3098, 3407, 3451, 3909, 4597, 5105, 7931, 11831, 137306 }, f = { 1286, 1841, 2585, 3059, 3070, 3838, 4967, 7989, 9264, 12933, 27963, 145046 } },
+    nightelf = { m = { 1285, 1899, 2245, 2265, 2596, 4201, 4483, 7019, 9549, 12044, 15884, 140713 }, f = { 1700, 1914, 2209, 2224, 3296, 4313, 5441, 9270, 10615, 14784, 15886, 143406 } },
+    undead = { m = { 1027, 1600, 2611, 2640, 2853, 3548, 3948, 4132, 5832, 10590, 15178, 141677 }, f = { 1029, 1639, 2668, 3517, 3654, 4012, 4122, 4179, 10725, 13816, 15952, 145035 } },
+    tauren = { m = { 1624, 2100, 3002, 3796, 3821, 4301, 5507, 7624, 10182, 10736, 11884, 139658 }, f = { 1905, 2119, 2178, 3807, 4529, 6831, 9254, 10233, 11771, 12976, 15957, 143715 } },
+    gnome = { m = { 1832, 3040, 3112, 3316, 4286, 4896, 6923, 6974, 10215, 12921, 15711, 131979 }, f = { 3106, 3120, 3125, 5042, 6976, 9331, 10571, 10722, 11800, 15458, 130182, 140695 } },
+    troll = { m = { 1976, 4068, 4095, 4363, 4575, 4771, 6417, 7902, 11054, 12709, 16446, 142270 }, f = { 1882, 4002, 4357, 4780, 6536, 9767, 11665, 12049, 14767, 16445, 142275, 144639 } },
+    skyborne_highorder = { m = { 136836, 137343, 137818, 138001, 138017, 138145, 139401, 140063, 143545, 143665, 144938, 147923 }, f = { 131648, 136970, 137690, 137824, 138007, 138011, 138115, 139682, 140071, 143531, 145770, 147962 } },
+    skyborne_windshaper = { m = { 136966, 136972, 136975, 137998, 138038, 138039, 138040, 138131, 139627, 139671, 140049, 149012 }, f = { 138035, 138036, 138037, 138130, 140050, 140054, 140066, 140070, 140080, 147351, 147943, 148494 } },
+}
 
 --- The race's face, by its token or its name: "skyborne_windshaper", "troll", or nil.
 local function RaceFace(rf, r)
@@ -87,15 +104,15 @@ local function RaceFace(rf, r)
     return type(rf) == "string" and WANTED_FACES[rf] or nil
 end
 
---- The painted face a WANTED poster shows for a player, info = { rf (race file token), r (race name), sx (the
---- game's sex: 2 a man, 3 a woman) }: the texture's name under Media. A woman's face where we know they are one,
---- else a man's: an order names no sex, and their race's face says more than none. A Skyborne known by the token
+--- Whose face a WANTED poster shows for a player, info = { rf (race file token), r (race name), sx (the game's
+--- sex: 2 a man, 3 a woman) }: their race (WANTED_MODELS' key), and true for a woman where we know they are one,
+--- else a man: an order names no sex, and their race's face says more than none. A Skyborne known by the token
 --- alone is the other side's: everyone a kill order is out on is an enemy. Nobody knows their race: the other
 --- side's first race, an orc for the Alliance and a human for the Horde, in your own body type - "så om jeg er orc
 --- female og vil poste på noen jeg ikke veit hva er, så vises female human" (the owner, 2026-11-21; it showed their
---- class's crest, or the skull). nil only where the client names no side for you. The kill order's poster and the
---- fulfilled one both ask here.
-function GK.WantedFace(info)
+--- class's crest, or the skull). nil only where the client names no side for you: the class's crest shows. The kill
+--- order's poster and the fulfilled one both ask here, through GK.WantedModel.
+local function WantedRace(info)
     if type(info) ~= "table" then return nil end
     local f, sx = RaceFace(info.rf, info.r), info.sx
     if not f then
@@ -104,7 +121,20 @@ function GK.WantedFace(info)
         if not f then return nil end
         sx = UnitSex and UnitSex("player")
     end
-    return "wanted_" .. f .. (sx == 3 and "_female" or "")
+    return f, sx == 3
+end
+
+--- The game's model of that face (WANTED_MODELS): one of their race's NPCs, the same one for the same name every
+--- time, by a sum over its letters - "vi kan randomize disse" (the owner, 2026-12-10). nil where WantedRace is.
+--- Then the race and whether a woman's, as WantedRace says.
+function GK.WantedModel(info, key)
+    local f, woman = WantedRace(info)
+    local list = f and WANTED_MODELS[f] and WANTED_MODELS[f][woman and "f" or "m"]
+    if not list or #list == 0 then return nil end
+    local h = 0
+    key = type(key) == "string" and key or ""
+    for i = 1, #key do h = (h * 31 + key:byte(i)) % 1000003 end
+    return list[h % #list + 1], f, woman
 end
 
 -- ---------------------------------------------------------------------------
@@ -202,6 +232,7 @@ end
 --- The half's poster and its boxes, shown or not: your full list takes their place.
 local function ShowSheet(on)
     for _, part in ipairs(frame.sheetParts) do part:SetShown(on) end
+    frame.model:SetShown(on and frame.model.on == true)
 end
 
 local function FullRow(i)
@@ -305,8 +336,13 @@ local function Build(parent)
     frame = CreateFrame("Frame", "GrudgekeeperPost", parent)
     frame:SetSize(W, H)
     frame:SetPoint("TOPLEFT", parent, "TOPLEFT", 304, -22)
-    -- the paper over the face: the window is a hole in it
-    local top, foot = frame:CreateTexture(nil, "BORDER"), frame:CreateTexture(nil, "BORDER")
+    -- the paper over the face: the window is a hole in it. A frame draws over its parent's art, so the paper's top
+    -- goes on a frame of its own over the model's (DressFace): the window's inked edge frames a model as it does a
+    -- painting
+    frame.model = CreateFrame("PlayerModel", nil, frame)
+    frame.over = CreateFrame("Frame", nil, frame)
+    frame.over:SetAllPoints(frame)
+    local top, foot = frame.over:CreateTexture(nil, "BORDER"), frame:CreateTexture(nil, "BORDER")
     for _, t in ipairs({ top, foot }) do t:SetTexture(MEDIA .. "fx_poster") end
     top:SetTexCoord(PAPER_U0, PAPER_U1, 0, CUT_TOP)
     top:SetSize(POSTER_W, NAT * CUT_TOP)
@@ -326,16 +362,21 @@ local function Build(parent)
     frame.face = frame:CreateTexture(nil, "BACKGROUND", nil, 2)
     frame.face:SetSize(side, side)
     frame.face:SetPoint("CENTER", frame, "TOPLEFT", cx, -cy)
-    -- their class, a crest in the bronze ring on the window's corner, as on the ledger's faces
-    frame.crest = frame:CreateTexture(nil, "ARTWORK", nil, 2)
+    frame.model:SetSize(side, side)
+    frame.model:SetPoint("CENTER", frame, "TOPLEFT", cx, -cy)
+    if frame.model.SetKeepModelOnHide then frame.model:SetKeepModelOnHide(true) end
+    frame.model:Hide()
+    -- their class, a crest in the bronze ring on the window's corner, as on the ledger's faces: on the paper, over
+    -- the model
+    frame.crest = frame.over:CreateTexture(nil, "ARTWORK", nil, 2)
     frame.crest:SetSize(20, 20)
     frame.crest:SetPoint("CENTER", frame, "TOPLEFT", WIN_R - 3, -(WIN_B - 3))
     frame.crest:SetTexture(CLASS_ICONS)
-    local mask = frame:CreateMaskTexture()
+    local mask = frame.over:CreateMaskTexture()
     mask:SetTexture(PORTRAIT_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
     mask:SetAllPoints(frame.crest)
     frame.crest:AddMaskTexture(mask)
-    frame.crestRing = frame:CreateTexture(nil, "ARTWORK", nil, 3)
+    frame.crestRing = frame.over:CreateTexture(nil, "ARTWORK", nil, 3)
     frame.crestRing:SetTexture(MEDIA .. "portrait_ring")
     frame.crestRing:SetDesaturation(0.35)
     frame.crestRing:SetSize(25, 25)
@@ -448,19 +489,46 @@ local function Build(parent)
     frame.full:Hide()
 end
 
---- The face for a target, in the window: our painting of their race, else their class's crest, else our seal
---- (GK.SetPortrait). The crest on the window's corner only beside a painting. Race from the target, else from
---- what we kept of their looks (GK.FaceOf), and their sex from the looks: a target is seen as it is targeted.
+--- Whether t is your target right now. A GUID kept from us (an instance) is not.
+local function IsTarget(t)
+    if not (t and t.guid) then return false end
+    local g = UnitGUID("target")
+    if issecretvalue and issecretvalue(g) then return false end
+    return g == t.guid
+end
+
+--- Their model in the window: the player themselves, gear and all, while they are your target - "vi kan randomize
+--- disse men bare om du ikke har target på den samme personen" (the owner, 2026-12-10) - else one of their race's
+--- NPCs (GK.WantedModel), as for anyone the game won't show. False where it shows neither: their class's crest.
+local function ShowModel(t, info)
+    local m = frame.model
+    m:Show()
+    local ok
+    if IsTarget(t) then ok = pcall(m.SetUnit, m, "target") end
+    if not ok then
+        local id = GK.WantedModel(info, t.key)
+        ok = id ~= nil and pcall(m.SetDisplayInfo, m, id)
+    end
+    if ok then pcall(m.SetPortraitZoom, m, 1) end
+    m.on = ok and true or false
+    m:SetShown(m.on)
+    frame.over:SetFrameLevel(m:GetFrameLevel() + 1)      -- the paper over it, whatever level the window is raised to
+    return m.on
+end
+
+--- The face for a target, in the window: the game's model of them (ShowModel), else their class's crest, else our
+--- seal (GK.SetPortrait). The crest on the window's corner only beside a model. Race from the target, else from what
+--- we kept of their looks (GK.FaceOf), and their sex from the looks: a target is seen as it is targeted.
 local function DressFace(t)
     local look = GK.FaceOf and GK.FaceOf(t.key, t.c) or {}
-    local file = GK.WantedFace({ rf = t.rf or look.rf, r = t.r, sx = t.sx or look.sx })
-    if file then
-        frame.face:SetTexture(MEDIA .. file)
-        frame.face:SetTexCoord(0, 1, 0, 1)
+    local info = { rf = t.rf or look.rf, r = t.r, sx = t.sx or look.sx }
+    local shown = ShowModel(t, info)
+    if shown then
+        frame.face:SetTexture(nil)              -- the paper's colour behind them, nothing showing through
     else
         GK.SetPortrait(frame.face, { c = t.c })
     end
-    local coords = file and t.c and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[t.c]
+    local coords = shown and t.c and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[t.c]
     if coords then frame.crest:SetTexCoord(unpack(coords)) end
     frame.crest:SetShown(coords and true or false)
     frame.crestRing:SetShown(coords and true or false)
