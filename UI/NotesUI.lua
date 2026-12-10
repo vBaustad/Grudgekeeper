@@ -1302,20 +1302,10 @@ function GK.RunNotesCommand(cmd, rest)
     return true
 end
 
+-- Ours under /grudge; anything else is Core.lua's, whose help names /grudge notes. Our own six lines of help went on
+-- 2026-12-10, with its: "trim ned hvor mye vi sender i chat om man skriver feil command?" (the owner). They came
+-- after anything Core didn't list as its own, so /grudge news opened the patch notes and printed them too.
 local OURS = { note = true, watch = true, shame = true, kudos = true, move = true, notes = true, import = true }
--- what Core.lua's /grudge answers itself; anything else it meets it answers with its help
-local CORE = { orders = true, hitlist = true, board = true, leaderboard = true, post = true, letters = true,
-    read = true, test = true, notice = true, options = true, settings = true, debug = true, guild = true,
-    spree = true, arrange = true }
-
-local function PrintHelp()
-    print("  /grudge note [first surname] <text>  - write a note on a player (no name: your target)")
-    print("  /grudge shame <first> <surname> [text]  - put a player on your Shame list")
-    print("  /grudge kudos <first> <surname> [text]  - put a player on your Kudos list")
-    print("  /grudge move <first> <surname> shame|kudos|none  - move your mark on a player")
-    print("  /grudge notes  - open Karma on Shame (/grudge kudos on Kudos)")
-    print("  /grudge import  - take over Guild Grudge's notes (import force: again)")
-end
 
 local coreSlash = SlashCmdList.GRUDGEKEEPER
 SlashCmdList.GRUDGEKEEPER = function(msg)
@@ -1326,7 +1316,6 @@ SlashCmdList.GRUDGEKEEPER = function(msg)
         return
     end
     coreSlash(msg)
-    if cmd and not CORE[cmd] then PrintHelp() end
 end
 
 -- ---------------------------------------------------------------------------

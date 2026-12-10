@@ -1958,16 +1958,21 @@ test("/grudge: our subcommands act, everything else is Core's, and the help grow
     -- Core's own, untouched
     slash("options")
     eq(W2.optionsOpened, true)
-    -- its help for what nobody knows, with ours below
+    -- what nobody knows: Core's help, one line, that names ours too (2026-12-10)
     W.printed = {}
     slash("bogus")
-    local all = table.concat(W.printed, "\n")
-    assert(all:find("commands:", 1, true), "Core's help")
-    assert(all:find("/grudge notes", 1, true), "ours")
-    -- a command Core knows gets no help from us
+    eq(#W.printed, 1, "one line of help")
+    assert(W.printed[1]:find("/grudge opens the window", 1, true), "Core's help")
+    assert(W.printed[1]:find("/grudge notes", 1, true), "ours in it")
+    -- a command Core knows says nothing more, nor one it knows that an old list of ours left out: renamed says
+    -- only its own line
     W.printed = {}
     slash("notice")
-    assert(not table.concat(W.printed, "\n"):find("/grudge notes", 1, true))
+    eq(#W.printed, 0, "/grudge notice: no help after it")
+    W.printed = {}
+    slash("renamed")
+    eq(#W.printed, 1, "/grudge renamed: its own line, no help after it")
+    assert(W.printed[1]:find("old name", 1, true), W.printed[1])
 end)
 
 test("/gg is ours only when Guild Grudge isn't loaded", function()
@@ -3980,7 +3985,7 @@ test("the settings page and the help say the release, not how many changes there
     GK.Changed()
     W.printed = {}
     SlashCmdList.GRUDGEKEEPER("help")
-    assert((W.printed[1] or ""):find("v0.0.0-test commands", 1, true), tostring(W.printed[1]))
+    assert((W.printed[1] or ""):find("v0.0.0-test:", 1, true), tostring(W.printed[1]))
 end)
 
 -- "lydene er kun for spree og slikt, ikke for normalt" (the owner, 2026-11-12)
