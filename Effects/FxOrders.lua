@@ -61,18 +61,25 @@ local function OrderRace(key)
 end
 
 --- The face on the poster, in its own colours (B in the effect lab, which the owner picked over A's sepia,
---- 2026-11-19): our painted face for their race, the same as on the poster they were posted on (GK.WantedFace,
---- Post.lua: "bruk portrettene på fulfilled-plakaten også", the owner, 2026-11-21), else their class's crest,
---- else the skull (GK.SetPortrait). item.face is the sample's; a real order has the target's key and class (the
+--- 2026-11-19): the game's portrait of the NPC the kill order poster shows for them (GK.WantedModel, Post.lua: "finnes
+--- det statiske assets kanskje", the owner, 2026-12-10), a still one, as the poster jolts and shakes every frame.
+--- Else our painted face for their race (GK.WantedFace: "bruk portrettene på fulfilled-plakaten også", the owner,
+--- 2026-11-21), else their class's crest, else the skull (GK.SetPortrait). item.face is the sample's; a real order has the target's key and class (the
 --- order's), and what we kept of their looks: race and sex. Never seen, the order's race does: a man's face
 --- when no sex is known, as an order names none - never a skull while the order knows their class.
 local MEDIA = "Interface\\AddOns\\Grudgekeeper\\Media\\"
+-- The game draws a portrait round, on black: the square inside the round fills the window (the owner's screenshot,
+-- 2026-12-10, of an orc woman's)
+local CROP = 0.16
 local function Face(tex, item)
     local face = type(item.face) == "table" and item.face
         or (GK.FaceOf and type(item.targetKey) == "string" and GK.FaceOf(item.targetKey, item.targetClass)) or {}
-    local file = GK.WantedFace and GK.WantedFace({ rf = face.rf, sx = face.sx,
-        r = not face.rf and OrderRace(item.targetKey) or nil })
-    if file then
+    local info = { rf = face.rf, sx = face.sx, r = not face.rf and OrderRace(item.targetKey) or nil }
+    local id = GK.WantedModel and GK.WantedModel(info, item.targetKey)
+    local file = GK.WantedFace and GK.WantedFace(info)
+    if id and pcall(SetPortraitTextureFromCreatureDisplayID, tex, id) then
+        tex:SetTexCoord(CROP, 1 - CROP, CROP, 1 - CROP)
+    elseif file then
         tex:SetTexture(MEDIA .. file)
         tex:SetTexCoord(0, 1, 0, 1)
     elseif GK.SetPortrait then

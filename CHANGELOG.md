@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Wanted posters.** The face on a kill order's poster is now the game's own model. Your target shows as they are, in their own gear, and anyone else as one of their race.
+- **Wanted posters.** Kill order posters now show the game's own character models instead of painted faces. Your target appears as they are, in their own gear, and anyone else as one of their race.
 
 ## 1.17.0
 
