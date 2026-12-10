@@ -161,16 +161,18 @@ local function Action(def)
 end
 
 --- line: something stands on the line under the title this time - words, tabs or links.
-local function ListFrame(def, line, foot)
+local function ListFrame(def, line, foot, boxed)
     local top = LIST_TOP
     if #Headings(def) == 0 then
         top = top - 30
         if not line then top = top - 16 end
     end
     -- a line at the foot (def.foot) takes two lines of small type from 14 up, 40 with its spacing: the rows stop
-    -- over it
-    local bottom = foot and PAGE_H - 42 or LIST_FOOT
-    return top, math.floor((bottom - top) / ROW_H)
+    -- over it. Over a box in the bottom left (def.picker: Kill orders' sort box on Public) it stands 26 higher, the
+    -- box's height, and the rows with it. Returns where the line goes too, up from the page's foot.
+    local footY = (foot and boxed) and 40 or 14
+    local bottom = foot and PAGE_H - 28 - footY or LIST_FOOT
+    return top, math.floor((bottom - top) / ROW_H), footY
 end
 
 --- Where each page of a list starts (0-based offsets into it): perPage rows a page (ROWS, where a page does
@@ -447,6 +449,18 @@ local function OrderItems()
     if ordersPage.view == "mine" and GK.PublicMineItems then
         for _, it in ipairs(GK.PublicMineItems()) do items[#items + 1] = it end
     end
+    -- Newest in the sort box (GK.PageSort): every row by when it went up, the newest first, and no line over those
+    -- with no gold. A public one of yours on Mine goes by when we heard of it, as good as when it went up.
+    if GK.PageSort("Kill orders") == "newest" then
+        local at = {}
+        for i, it in ipairs(items) do
+            at[it], it.rule = i, nil
+        end
+        table.sort(items, function(a, b)
+            if (a.ts or 0) ~= (b.ts or 0) then return (a.ts or 0) > (b.ts or 0) end
+            return at[a] < at[b]
+        end)
+    end
     if #items > 0 then return items, "" end
     -- Empty, it says when the last one was: what an empty page is missing is when something last happened on it
     -- ("noe tekst som sier at det ikke har skjedd noe her siste X timene", the owner, 2026-12-01). A closed order
@@ -582,6 +596,39 @@ local function GuildItems(guild)
 end
 
 
+-- The orders a page's sort box offers (SortBox), its own first, since 1.17.0: Kill orders' ("sortering på kill orders
+-- ... på mengde gold og "nyeste"", the owner, 2026-12-10) and the Death Note's (a player on CurseForge,
+-- 2026-12-09). A box in the bottom left, not headings over the rows: with those the Death Note was "veldig trangt".
+local SORTS = {
+    ["Kill orders"] = { { "gold", "Most gold" }, { "newest", "Newest" } },
+    ["Death Note"] = { { "name", "Name" }, { "met", "Last met" }, { "owed", "Score" } },
+}
+
+--- The order picked in a page's sort box, kept per page in GK.db.sortBy; one it does not offer is its own, the first.
+function GK.PageSort(name)
+    local options = SORTS[name]
+    local key = type(GK.db.sortBy) == "table" and GK.db.sortBy[name] or nil
+    for _, o in ipairs(options) do
+        if o[1] == key then return key end
+    end
+    return options[1][1]
+end
+
+--- A page's sort box (def.picker): the game's dropdown box in the bottom left, as Grudges' character switch. Its own
+--- order keeps nothing in GK.db.sortBy, and a pick keeps the row chosen (keep).
+local function SortBox(name)
+    local options, on = SORTS[name], GK.PageSort(name)
+    local text = options[1][2]
+    for _, o in ipairs(options) do
+        if o[1] == on then text = o[2] end
+    end
+    return { text = "Sort: " .. text, on = on, options = options, tip = "Sort the list", keep = true,
+        pick = function(v)
+            if type(GK.db.sortBy) ~= "table" then GK.db.sortBy = {} end
+            GK.db.sortBy[name] = v ~= options[1][1] and v or nil
+        end }
+end
+
 -- Two lists of players since 2026-11-22, where Grudges was one from 2026-11-20 with both in it: "han vil ha en
 -- Deathnote tab. KUN de han selv har lagt på lista, ikke randoms han har møtt" (the owner, of a streamer's word).
 -- The Death list is whom you put there, and Grudges' Killed me what came by itself. Drawn first
@@ -597,15 +644,23 @@ local function DeathListItems()
     for key, t in pairs(GK.TrackedList() or c.tracked or {}) do
         tracked[#tracked + 1] = { key = key, t = t, s = GK.Seen and GK.Seen(key), name = GK.Show(key) }
     end
+    local foes, view = c.foes, nil
+    if GK.DeathNoteFoes then foes, view = GK.DeathNoteFoes() end
+    -- whoever was seen lately first, whatever the order: a warning names them, and here is where to find them. Then
+    -- the order picked in the sort box (GK.PageSort): by name, by when you last fought them (never last), or by how
+    -- far they lead you
+    local by = GK.PageSort("Death Note")
+    local function Met(e) return foes[e.key] and foes[e.key].last or 0 end
+    local function Lead(e) return foes[e.key] and Owed(foes[e.key]) or 0 end
     table.sort(tracked, function(a, b)
         local x, y = a.s and a.s.t or -1, b.s and b.s.t or -1
         if x ~= y then return x > y end
+        if by == "met" and Met(a) ~= Met(b) then return Met(a) > Met(b) end
+        if by == "owed" and Lead(a) ~= Lead(b) then return Lead(a) > Lead(b) end
         if a.name:lower() ~= b.name:lower() then return a.name:lower() < b.name:lower() end
         return a.key < b.key
     end)
     local clock, wall = GetTime(), time()
-    local foes, view = c.foes, nil
-    if GK.DeathNoteFoes then foes, view = GK.DeathNoteFoes() end
     for _, e in ipairs(tracked) do
         local f = foes[e.key]
         local sub
@@ -625,9 +680,7 @@ local function DeathListItems()
         if view then spec.t.alts = view end
         items[#items + 1] = { key = "t:" .. e.key, name = e.name, class = look.c, face = { key = e.key, c = look.c },
             desc = Short(look.l, look.c, look.r), sub = sub, noted = note ~= nil, score = { you, they },
-            select = spec, you = you, they = they, ts = f and f.last or e.t.t, own = true,
-            -- what the headings sort by: when you last fought them, 0 for never, and by how much they lead
-            met = f and f.last or 0, owed = they - you }
+            select = spec, you = you, they = they, ts = f and f.last or e.t.t, own = true }
     end
     return items, "No names written yet. Add someone, or right-click an enemy and pick Add to Death Note."
 end
@@ -1091,6 +1144,12 @@ GK.LedgerPages = {
       end,
       -- Rules at the tabs' right end, on Public (2026-12-05)
       rules = function() return ordersPage.view == "public" end,
+      -- the sort box in the bottom left (SortBox): Most gold, its own order, or Newest. Not on Done, whose line stands
+      -- there, nor over no orders at all
+      picker = function(listed)
+          if ordersPage.view == "done" or listed == 0 then return nil end
+          return SortBox("Kill orders")
+      end,
       -- under the list, so nobody takes Done for all there is; and under Public, that a stranger's claim is their word
       -- (rule 4.1: "You decide whether to pay", the design's line on the Public view, asked for on #47 by Daniel,
       -- 2026-12-01)
@@ -1151,18 +1210,11 @@ GK.LedgerPages = {
     -- en homage til animeen" (the owner), who picked the line under its title of four in our own words.
     -- nudge: on a second character of the account, one time for the account, the line and glowing button that
     -- offer one Death Note for them all (docs/alt-sync.md D1). Its panel takes the rows' place while open.
-    -- Headings to sort by since 1.17.0, and a second click gives the page its own order back (seen lately first,
-    -- then A to Z): "Any chance to give an option to make the Death Note names appear in chronological order, as
-    -- in last time we fought or got killed?" (a player on CurseForge, 2026-12-09). None over an empty Death Note,
-    -- and no Only mine: every name on it is yours.
-    { name = "Death Note", sortable = true,
-      headings = function()
-          if not next((GK.TrackedList and GK.TrackedList()) or GK.char.tracked or {}) then return {} end
-          return { { "Name", 48, nil, "name", "name, A to Z" },
-              { "Last met", SCORE_X - 26, "RIGHT", "met", "last met, most recent first" },
-              { "Score", SCORE_X + 8, "CENTER", "owed", "score, most owed first" } }
-      end,
-      onlyMine = function() return false end,
+    -- The sort box in its bottom left since 1.17.0 (SortBox): "Any chance to give an option to make the Death Note
+    -- names appear in chronological order, as in last time we fought or got killed?" (a player on CurseForge,
+    -- 2026-12-09). None over an empty Death Note.
+    { name = "Death Note", headings = {},
+      picker = function(listed) return listed > 0 and SortBox("Death Note") or nil end,
       nudge = function() return GK.ShowAltNudge ~= nil and GK.ShowAltNudge() end,
       items = DeathListItems,
       icon = ICONS .. "Ability_Hunter_SniperShot",          -- the hunter's mark: marked to be hunted
@@ -2392,7 +2444,8 @@ local function BuildList(page)
     -- The character switch on Grudges' Killed me (def.picker, docs/alt-sync.md D3): the game's own dropdown box, as
     -- the settings and the Looking For Group window have, in the bottom left (Refresh). Ink with an arrow first; "a bit
     -- hard to see. Can we make it like use a box like a lot of other wow settings already have" (the user,
-    -- 2026-11-27). A radio for This character, All my characters and each one.
+    -- 2026-11-27). A radio for This character, All my characters and each one. Kill orders' and the Death Note's sort
+    -- box too, since 1.17.0 (SortBox).
     local picker = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
     picker:SetWidth(PICKER_W)
     picker:SetupMenu(function(self, root)
@@ -2401,7 +2454,8 @@ local function BuildList(page)
         for _, o in ipairs(p.options) do
             root:CreateRadio(o[2], function() return p.on == o[1] end, function()
                 p.pick(o[1])
-                selected[tab], pinned, offset = nil, nil, 0
+                if not p.keep then selected[tab], pinned = nil, nil end        -- a sort keeps the row chosen
+                offset = 0
                 Refresh()
             end)
         end
@@ -2412,7 +2466,7 @@ local function BuildList(page)
     end
     picker:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Whose grudges to show")
+        GameTooltip:SetText(self.p and self.p.tip or "Whose grudges to show")
         GameTooltip:Show()
     end)
     picker:HookScript("OnLeave", function() GameTooltip:Hide() end)
@@ -4030,6 +4084,7 @@ Refresh = function()
     local folded = Folded()
     local def = GK.LedgerPages[tab]
     local items, empty = def.items()
+    local listed = #items                              -- before a search: the sort box stays while it finds nobody
     local list, detail = win.list, win.detail
     -- a card pinned from outside marks no row; one that has nothing to show any more lets the page choose
     local card = pinned and DetailCard(pinned)
@@ -4105,7 +4160,7 @@ Refresh = function()
     -- Leaderboard had four tabs while the News was one), in the bottom left, level with the page count, where a picker
     -- would be; on a page with a picker or a foot line there, not at all. Not while a search is typed: Karma's "the
     -- latest 25 of 31" is not true of rows found among all 31, and the page count says how many it found.
-    local pick = last and def.picker and def.picker() or nil
+    local pick = def.picker and def.picker(listed) or nil
     local tailRight = mineShown and list.mine.width + 14 or 12
     local tail = not query and last and def.linksTail and def.linksTail() or ""
     list.reset:ClearAllPoints()
@@ -4136,7 +4191,7 @@ Refresh = function()
     list.underline:SetShown(#heads > 0)
     -- the foot's line: a page with no rows says it in its empty text
     local footText = #items > 0 and def.foot and def.foot() or nil
-    local top, perPage = ListFrame(def, last ~= nil or subText ~= "", footText ~= nil)
+    local top, perPage, footY = ListFrame(def, last ~= nil or subText ~= "", footText ~= nil, pick ~= nil)
     if list.top ~= top then
         list.top = top
         for i, row in ipairs(list.rows) do row:SetPoint("TOPLEFT", 4, -(top + (i - 1) * ROW_H)) end
@@ -4213,6 +4268,8 @@ Refresh = function()
     -- the foot's line, beside the pager when there is one
     list.foot:SetWidth(more and PAGE_W - 150 or PAGE_W - 24)
     list.foot:SetText(footText or "")
+    list.foot:ClearAllPoints()
+    list.foot:SetPoint("BOTTOMLEFT", 12, footY)
     -- the detail: the right-hand page, or the page turned
     local showDetail = not folded or turned
     list:SetShown(not folded or not turned)

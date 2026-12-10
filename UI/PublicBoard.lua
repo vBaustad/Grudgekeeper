@@ -79,9 +79,12 @@ function GK.PublicItems()
     end
     -- as the guild's page has them (Window.lua, OrderItems): those with gold first, the biggest first; then those with
     -- none, the newest first ("public viser ikke gold icons osv slik som guild", the owner, 2026-12-02)
+    -- Newest in Kill orders' sort box (Window.lua, GK.PageSort): by when it went up alone, the latest to expire, and
+    -- no line over those with no gold
+    local newest = GK.PageSort ~= nil and GK.PageSort("Kill orders") == "newest"
     table.sort(open, function(a, b)
         local pa, pb = GK.PublicPot(a), GK.PublicPot(b)
-        if pa ~= pb then return pa > pb end
+        if pa ~= pb and not newest then return pa > pb end
         return (a.expires or 0) > (b.expires or 0)
     end)
     table.sort(claimed, function(a, b) return (a.closedAt or 0) > (b.closedAt or 0) end)
@@ -119,7 +122,7 @@ function GK.PublicItems()
     for _, o in ipairs(open) do
         Row(o)
         if GK.PublicPot(o) > 0 then gold = gold + 1
-        elseif gold > 0 and gold == #items - 1 then items[#items].rule = true end    -- the first with none, under a line
+        elseif not newest and gold > 0 and gold == #items - 1 then items[#items].rule = true end    -- the first with none, under a line
     end
     for i, o in ipairs(claimed) do
         Row(o)

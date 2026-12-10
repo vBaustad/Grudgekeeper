@@ -515,11 +515,12 @@ local PATCH_NOTES = {
         { "New", {
             -- "Pet kills skal vi be folk rapportere om det fortsatt ikke funker" (the owner, 2026-12-09)
             { "Pet kills", "Your pet's killing blow on an enemy player now counts as your kill, not an assist.",
-              "Still getting an assist when your pet finishes someone? Tell us on CurseForge." },
+              -- "apologies for the slow fix, it was hard figuring this one out" (the owner, 2026-12-10)
+              "Apologies for the slow fix, it was hard figuring this one out. Still getting an assist when your pet finishes someone? Tell us on CurseForge." },
             { "Search", "Type part of a name in the search box at the top of most lists to find a player." },
             -- "Any chance to give an option to make the Death Note names appear in chronological order" (a
-            -- player on CurseForge, 2026-12-09)
-            { "Death Note sorting", "Click Name, Last met or Score at the top of your Death Note to sort it." },
+            -- player on CurseForge, 2026-12-09), and Kill orders by gold and newest (the owner, 2026-12-10)
+            { "Sorting", "Sort Kill orders and your Death Note with the Sort box in the bottom left." },
         } },
         { "Changed", {
             { "Leaderboards", "The leaderboards now show the top 100 instead of the top 25." },

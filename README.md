@@ -19,7 +19,7 @@ leaderboard, and kill orders with a bounty on them.
   someone**, **Put someone on Shame** and **Give someone kudos**. It asks who:
   your target, the enemies you met lately, your group and who just left it, or a name you type. For a kill
   order and the Death Note the search has the WANTED poster on its right, and stays open for the next one. Where a list
-  has column headings, click one to sort by it; the kill orders page keeps its own order.
+  has column headings, click one to sort by it; Kill orders and the Death Note have a Sort box in the bottom left.
 - **Death Note** is your own list, and holds only who you put there: **Add someone** on its page, **Add to
   Death Note** on their card or in the right-click menu on an enemy. Up to 100, never shared, and nobody leaves
   it unless you take them off. With **One Death Note for all my characters** on (Settings, Death Note), your
