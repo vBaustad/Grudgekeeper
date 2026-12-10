@@ -8,9 +8,9 @@
 -- ... vi utvider søkevinduet til dobbelt så bredt og har deler av designet for wanted posteren på høyre side. da
 -- kan man trykke seg igjennom flere ... kan ha litt av assetsa men ikke alt, for det må passe inn med ramma og
 -- burde bruke wow knapper isteden" (the owner, 2026-11-22), drawn first (art/mockups/round8). The paper is the
--- poster a fulfilled order is crossed out on (fx_poster, FxOrders.lua), with a face of our own for every race in
--- its window ("et portrait for hver av rasene ... kun for de wanted posters"): Media/wanted_<race>, painted for
--- it (art/codex_race_portraits.ps1).
+-- poster a fulfilled order is crossed out on (fx_poster, FxOrders.lua), with the game's own model of them in its
+-- window (ShowModel, 2026-12-10). Until then a face we had painted for every race, which #68 called "obvious
+-- AI-generated imagery": those files are in docs/wanted-paintings, not in the download.
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")      -- names by themselves (Core.lua, GK.Lib)
 
@@ -67,8 +67,8 @@ local function Ink(fs, colour, font, size) GK.Ink(fs, colour, font, size) end
 -- ---------------------------------------------------------------------------
 -- The faces on a WANTED poster
 -- ---------------------------------------------------------------------------
--- Ours, one for each playable race, by the race's file token. The two Skyborne share "Skyborne" and differ by
--- the race's name (chrraces 95 "High Order Skyborne", Alliance; 96 "Windshaper Skyborne", Horde).
+-- Each playable race by its file token. The two Skyborne share "Skyborne" and differ by the race's name (chrraces
+-- 95 "High Order Skyborne", Alliance; 96 "Windshaper Skyborne", Horde).
 local WANTED_FACES = { Human = "human", Orc = "orc", Dwarf = "dwarf", NightElf = "nightelf", Scourge = "undead",
     Tauren = "tauren", Gnome = "gnome", Troll = "troll" }
 local RACE_NAMES = { Human = "Human", Orc = "Orc", Dwarf = "Dwarf", ["Night Elf"] = "NightElf", Undead = "Scourge",
@@ -104,14 +104,14 @@ local function RaceFace(rf, r)
     return type(rf) == "string" and WANTED_FACES[rf] or nil
 end
 
---- The painted face a WANTED poster shows for a player, info = { rf (race file token), r (race name), sx (the
---- game's sex: 2 a man, 3 a woman) }: the texture's name under Media. A woman's face where we know they are one,
---- else a man's: an order names no sex, and their race's face says more than none. A Skyborne known by the token
+--- Whose face a WANTED poster shows for a player, info = { rf (race file token), r (race name), sx (the game's
+--- sex: 2 a man, 3 a woman) }: their race (WANTED_MODELS' key), and true for a woman where we know they are one,
+--- else a man: an order names no sex, and their race's face says more than none. A Skyborne known by the token
 --- alone is the other side's: everyone a kill order is out on is an enemy. Nobody knows their race: the other
 --- side's first race, an orc for the Alliance and a human for the Horde, in your own body type - "så om jeg er orc
 --- female og vil poste på noen jeg ikke veit hva er, så vises female human" (the owner, 2026-11-21; it showed their
---- class's crest, or the skull). nil only where the client names no side for you. The kill order's poster and the
---- fulfilled one both ask here.
+--- class's crest, or the skull). nil only where the client names no side for you: the class's crest shows. The kill
+--- order's poster and the fulfilled one both ask here, through GK.WantedModel.
 local function WantedRace(info)
     if type(info) ~= "table" then return nil end
     local f, sx = RaceFace(info.rf, info.r), info.sx
@@ -124,13 +124,9 @@ local function WantedRace(info)
     return f, sx == 3
 end
 
-function GK.WantedFace(info)
-    local f, woman = WantedRace(info)
-    return f and ("wanted_" .. f .. (woman and "_female" or "")) or nil
-end
-
 --- The game's model of that face (WANTED_MODELS): one of their race's NPCs, the same one for the same name every
---- time, by a sum over its letters - "vi kan randomize disse" (the owner, 2026-12-10). nil where WantedFace is.
+--- time, by a sum over its letters - "vi kan randomize disse" (the owner, 2026-12-10). nil where WantedRace is.
+--- Then the race and whether a woman's, as WantedRace says.
 function GK.WantedModel(info, key)
     local f, woman = WantedRace(info)
     local list = f and WANTED_MODELS[f] and WANTED_MODELS[f][woman and "f" or "m"]
@@ -138,7 +134,7 @@ function GK.WantedModel(info, key)
     local h = 0
     key = type(key) == "string" and key or ""
     for i = 1, #key do h = (h * 31 + key:byte(i)) % 1000003 end
-    return list[h % #list + 1]
+    return list[h % #list + 1], f, woman
 end
 
 -- ---------------------------------------------------------------------------
@@ -503,14 +499,13 @@ end
 
 --- Their model in the window: the player themselves, gear and all, while they are your target - "vi kan randomize
 --- disse men bare om du ikke har target på den samme personen" (the owner, 2026-12-10) - else one of their race's
---- NPCs (GK.WantedModel). False where the game shows neither: the painting stays.
+--- NPCs (GK.WantedModel), as for anyone the game won't show. False where it shows neither: their class's crest.
 local function ShowModel(t, info)
     local m = frame.model
     m:Show()
     local ok
-    if IsTarget(t) then
-        ok = pcall(m.SetUnit, m, "target")
-    else
+    if IsTarget(t) then ok = pcall(m.SetUnit, m, "target") end
+    if not ok then
         local id = GK.WantedModel(info, t.key)
         ok = id ~= nil and pcall(m.SetDisplayInfo, m, id)
     end
@@ -521,23 +516,19 @@ local function ShowModel(t, info)
     return m.on
 end
 
---- The face for a target, in the window: the game's model of them (ShowModel), else our painting of their race,
---- else their class's crest, else our seal (GK.SetPortrait). The crest on the window's corner only beside a face of
---- their race. Race from the target, else from what we kept of their looks (GK.FaceOf), and their sex from the
---- looks: a target is seen as it is targeted.
+--- The face for a target, in the window: the game's model of them (ShowModel), else their class's crest, else our
+--- seal (GK.SetPortrait). The crest on the window's corner only beside a model. Race from the target, else from what
+--- we kept of their looks (GK.FaceOf), and their sex from the looks: a target is seen as it is targeted.
 local function DressFace(t)
     local look = GK.FaceOf and GK.FaceOf(t.key, t.c) or {}
     local info = { rf = t.rf or look.rf, r = t.r, sx = t.sx or look.sx }
-    local file = GK.WantedFace(info)
-    if ShowModel(t, info) then
-        frame.face:SetTexture(nil)              -- the paper's colour behind them, no painting showing through
-    elseif file then
-        frame.face:SetTexture(MEDIA .. file)
-        frame.face:SetTexCoord(0, 1, 0, 1)
+    local shown = ShowModel(t, info)
+    if shown then
+        frame.face:SetTexture(nil)              -- the paper's colour behind them, nothing showing through
     else
         GK.SetPortrait(frame.face, { c = t.c })
     end
-    local coords = file and t.c and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[t.c]
+    local coords = shown and t.c and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[t.c]
     if coords then frame.crest:SetTexCoord(unpack(coords)) end
     frame.crest:SetShown(coords and true or false)
     frame.crestRing:SetShown(coords and true or false)
