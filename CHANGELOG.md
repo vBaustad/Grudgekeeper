@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Wanted posters.** The face on a kill order's poster is now the game's own model. Your target shows as they are, in their own gear, and anyone else as one of their race.
+
 ## 1.17.0
 
 - **Pet kills.** When your pet lands the killing blow on an enemy player, it now counts as your kill, not an assist. Apologies for the slow fix, it was hard figuring this one out. Still getting an assist when your pet finishes someone? Tell us on CurseForge.
