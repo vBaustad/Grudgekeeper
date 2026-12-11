@@ -75,7 +75,8 @@ leaderboard, and kill orders with a bounty on them.
 - The **You** tab is your own page: your card, and your latest kills, assists and deaths.
 - Each of our lines in the game's right-click menu on a player has a box of its own under Settings, **Right-click
   menu**: on an enemy the Grudge file, the kill order, the Death Note and, for an officer, their guild; on a player on
-  your side the profile, Shame, Kudos and their notes.
+  your side the profile, Shame, Kudos and their notes. Nothing is added in dungeons, raids and battlegrounds, so
+  the game's raid markers keep working there.
 - Right-click a player on your side and pick **Grudgekeeper profile**: their profile in a window of its own -
   title, points, kills and deaths - with the way to the ledger under it. A player outside your guild is asked
   for theirs as it opens, and it fills in when they answer. On an enemy the line is **Grudge file**: what your
