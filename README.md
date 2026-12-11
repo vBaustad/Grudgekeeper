@@ -70,7 +70,7 @@ leaderboard, and kill orders with a bounty on them.
   **Paid** marks one paid another way.
 - `/grudge options` opens the settings, a page of the ledger with its tabs still under it. **Arrange on screen** there, or
   `/grudge arrange`, lets you drag the letter icon, the splash and the toasts where you want them.
-- `/grudge test` puts four sample letters in your pile.
+- `/grudge test` puts three sample letters in your pile.
 - `/grudge news` opens the patch notes of this version, and `/grudge news 1.15.0` an earlier one's.
 - The **You** tab is your own page: your card, and your latest kills, assists and deaths.
 - Each of our lines in the game's right-click menu on a player has a box of its own under Settings, **Right-click
