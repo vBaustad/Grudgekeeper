@@ -632,6 +632,12 @@ end
 -- An enemy player gets the poster, the kill order on them and Track, and an officer their guild on watch:
 -- the only lines of ours on an enemy, since Shame and Kudos are a friendly player's (NotesUI.lua, 2026-11-20).
 -- A friendly player gets the record line only when there is a record: you, or a guildie on the board.
+-- Nothing in a dungeon, raid or battleground (GK.InWorld). A line we add taints the game's menus, and in an instance
+-- the game keeps values secret that its own lines then trip over: right-clicking a mob for a raid marker opened no
+-- menu at all (the owner's BugSack, 2026-12-11: Menu.lua:2023 "boolean test on a secret boolean value (execution
+-- tainted by 'Grudgekeeper')", 25 times, beside 40 "numeric conversion on a secret number"). Blizzard's bug, open on
+-- retail too: github.com/Stanzilla/WoWUIBugs/issues/826. Leaving instances alone was the owner's pick over moving our
+-- lines out of the menu ("B", 2026-12-11). Not checked: whether a menu opened outside, before, still taints one inside.
 local FRIENDLY = { "SELF", "PLAYER", "PARTY", "RAID_PLAYER", "RAID", "FRIEND", "COMMUNITIES_GUILD_MEMBER", "GUILD" }
 
 --- A name from the menu's context: a plain string the client lets us read, or nil.
@@ -902,7 +908,7 @@ end
 local FILE_LABEL = "Grudge file"
 
 local function OnEnemyMenu(_, root, ctx)
-    if not (GK.db and GK.char and GK.MenuAny()) or type(ctx) ~= "table" then return end
+    if not (GK.db and GK.char and GK.MenuAny() and GK.InWorld()) or type(ctx) ~= "table" then return end
     local unit = Text(ctx.unit)
     local t = unit and GK.ReadUnit(unit)   -- an enemy player we can tell apart, or nil
     if not t then return end
@@ -942,7 +948,7 @@ end
 -- A friendly player's profile, every one of them since 2026-11-20: a player outside the guild is asked for
 -- their score as it opens (GK.AskProfile), and it fills in when they answer.
 local function OnFriendlyMenu(_, root, ctx)
-    if not (GK.db and GK.char and GK.MenuLine("menuProfile")) then return end
+    if not (GK.db and GK.char and GK.MenuLine("menuProfile") and GK.InWorld()) then return end
     local key, unit = GK.MenuKey(ctx)
     if not key then return end
     -- an enemy in a friendly menu (a name in chat, an addon's unit frame) has no profile to share (NotesUI.lua, MenuEnemy)

@@ -554,7 +554,8 @@ function GK.SettingsChapters()
             Pair(Check("menuGuild", "Track their guild", "For officers: track their whole guild."),
                 Check("menuNotes", "Their notes", "When someone wrote about them.")),
             Ruled(),
-            Note("Unticked options are left out of the menu. Untick them all and Grudgekeeper adds nothing."),
+            Note("Unticked options are left out of the menu. Nothing is added in dungeons, raids and battlegrounds, "
+                .. "so the game's raid markers keep working."),
           } },
         { group = "GENERAL", name = "Buttons & tabs", title = "Buttons & tabs",
           intro = "Grudgekeeper's tabs and buttons in the game's own windows.",

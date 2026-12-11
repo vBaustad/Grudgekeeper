@@ -871,6 +871,7 @@ end
 GK.MenuEnemy = MenuEnemy
 
 local function OnFriendlyNotesMenu(_, root, ctx)
+    if not GK.InWorld() then return end       -- no line in an instance: it breaks the game's raid markers (Profile.lua)
     local t = MenuPlayer(ctx)
     if not t then return end
     if MenuEnemy(ctx, t) then return end      -- your own side's lists; an enemy's own menu has Profile.lua's lines
