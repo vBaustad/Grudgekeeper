@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Pet kills on your target.** When your pet lands the killing blow on the enemy you have targeted, it now counts as your kill and completes any kill order on them. Before, it could still count as an assist, with no bounty.
 - **Wanted posters.** Kill order posters now show the game's own character models instead of painted faces. Your target appears as they are, in their own gear, and anyone else as one of their race.
 
 ## 1.17.0
