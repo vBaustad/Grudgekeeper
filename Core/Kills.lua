@@ -871,9 +871,16 @@ function GK.OnUnitDied(guid)
     NotePet()
     NotePetTarget()                             -- still on them, perhaps, as the game says they died
     local died = GetTime()
+    -- Asked once a death. The game tells of the death of your target twice in one frame, by UNIT_DIED and
+    -- PLAYER_TARGET_DIED, so two of these wait with the same moment: the second found the rise the first took and
+    -- wrote "did not go up" over its kill ("same issue in latest patch", a hunter on CurseForge after 1.17.0,
+    -- 2026-12-11).
     C_Timer.After(KB_SPAN + 0.5, function()
         local p = pending[guid]
-        if p and p.died == died then p.blow, p.why = BlowAt(guid, died) end
+        if p and p.died == died and not p.asked then
+            p.asked = true
+            p.blow, p.why = BlowAt(guid, died)
+        end
     end)
     C_Timer.After(DIED_WAIT, function()
         local now = GetTime()

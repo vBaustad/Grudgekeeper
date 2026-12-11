@@ -2558,6 +2558,7 @@ test("a pet's kill: killing blows up as they die, and nothing else to explain it
         _G.UnitGUID = function(unit)
             if unit == "pet" then return "Pet-0-WOLF" end
             if unit == "pettarget" then return opts.petOn end
+            if unit == "target" and opts.target then return opts.target end
             return guid(unit)
         end
         _G.UnitExists = function(unit) return _G.UnitGUID(unit) ~= nil end
@@ -2604,6 +2605,17 @@ test("a pet's kill: killing blows up as they die, and nothing else to explain it
     endFight(LIB, { { "Me", 300 } })
     eq(GK.char.kills .. "/" .. GK.char.assists, "1/0", "the count up a line before UNIT_DIED: a kill")
     Says(GK, "your pet on them", "the game's order")
+    -- the pet's kill on your target ("same issue in latest patch", a hunter on CurseForge after 1.17.0, 2026-12-11):
+    -- the game tells of the death twice in that frame, by UNIT_DIED and PLAYER_TARGET_DIED, and the second look at
+    -- the count found the rise taken by the first and wrote "did not go up" over its kill
+    GK, LIB = Hunter({ petOn = FOE_GUID, target = FOE_GUID })
+    Blow(LIB)
+    LIB.fire("UNIT_DIED", FOE_GUID)
+    LIB.fire("PLAYER_TARGET_DIED")
+    W.advance(3)
+    endFight(LIB, { { "Me", 300 } })
+    eq(GK.char.kills .. "/" .. GK.char.assists, "1/0", "the pet's kill on your target: a kill")
+    Says(GK, "your pet on them", "the pet's kill on your target")
     -- no pet target seen, and only enemy players in the fight: a kill
     GK, LIB = Hunter({})
     GK.OnUnitDied(FOE_GUID)
