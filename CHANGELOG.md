@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.17.1
 
 - **Pet kills on your target.** When your pet lands the killing blow on the enemy you have targeted, it now counts as your kill and completes any kill order on them. Before, it could still count as an assist, with no bounty.
 - **Raid markers in dungeons.** Right-clicking a mob to set a raid marker no longer fails in dungeons. Grudgekeeper now adds nothing to the right-click menu in dungeons, raids and battlegrounds.
