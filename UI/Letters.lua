@@ -264,7 +264,8 @@ end
 function GK.NewsForTest() return Add("news", { sample = true }, true) end
 
 --- /grudge test: one of each, so the look can be judged without a fight. Marked as samples: their
---- buttons do nothing and they count for nothing.
+--- buttons do nothing and they count for nothing. No update letter: a real one opens the patch notes and is never
+--- drawn as a letter, so a sample of it showed a letter nobody gets ("fjern det fra testen", the owner, 2026-12-11).
 function GK.SampleLetters()
     local me = LIB.Me() or "you"
     -- The enemies in the samples are from the other side, whichever side you're on.
@@ -278,8 +279,7 @@ function GK.SampleLetters()
     Add("order", S({ by = "Edvard", reward = 2000, note = "Camps the flight master in Tarren Mill.", times = 24 }))
     Add("complete", S({ by = me, reward = 2000, doneBy = "Vebjørn", z = "Hillsbrad Foothills" }))
     Add("slain", S({ times = 24, z = "Hillsbrad Foothills", spell = "Ambush" }))
-    Add("news", { sample = true })                 -- about no one: no enemy's class on it
-    print(GK.TAG .. ": four sample letters are in your pile - click the letter icon to read them.")
+    print(GK.TAG .. ": three sample letters are in your pile - click the letter icon to read them.")
 end
 
 -- What's new: one small letter after an update with something worth a word. Once per account, to the
