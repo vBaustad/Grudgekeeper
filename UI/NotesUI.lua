@@ -776,8 +776,9 @@ end
 -- ---------------------------------------------------------------------------
 -- The game's right-click menu on a player
 -- ---------------------------------------------------------------------------
--- Same hooks as Profile.lua: Menu.ModifyMenu adds our lines after Blizzard's own are built.
-local FRIENDLY = { "SELF", "PLAYER", "PARTY", "RAID_PLAYER", "RAID", "FRIEND", "COMMUNITIES_GUILD_MEMBER", "GUILD" }
+-- Same hooks as Profile.lua: Menu.ModifyMenu adds our lines after Blizzard's own are built. Not your own portrait's
+-- menu (MENU_UNIT_SELF), as there.
+local FRIENDLY = { "PLAYER", "PARTY", "RAID_PLAYER", "RAID", "FRIEND", "COMMUNITIES_GUILD_MEMBER", "GUILD" }
 
 --- Who a unit is, if it is a player and not you: the key, or nil. Every read is cheap, and none keeps a
 --- table, because the nameplates ask it for everyone in sight.

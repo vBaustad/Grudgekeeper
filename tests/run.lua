@@ -2127,9 +2127,11 @@ test("the right-click menu: Put on Shame and Give kudos on a friendly player, wi
     local W2 = require("wow_mock")
     local enemyMenu = W2.menus["MENU_UNIT_ENEMY_PLAYER"]
     assert(enemyMenu, "hooked")
-    for _, which in ipairs({ "SELF", "PLAYER", "PARTY", "RAID_PLAYER", "RAID", "FRIEND", "COMMUNITIES_GUILD_MEMBER", "GUILD" }) do
+    for _, which in ipairs({ "PLAYER", "PARTY", "RAID_PLAYER", "RAID", "FRIEND", "COMMUNITIES_GUILD_MEMBER", "GUILD" }) do
         assert(W2.menus["MENU_UNIT_" .. which], which)
     end
+    -- nothing of ours on your own portrait ("vi trenger ikke på vårt eget portrett at least", the owner, 2026-12-12)
+    eq(W2.menus["MENU_UNIT_SELF"], nil, "your own portrait's menu: not hooked")
     W.units.mouseover = GANK
     -- an enemy: no line of the notes'
     local root = fakeNode("root")

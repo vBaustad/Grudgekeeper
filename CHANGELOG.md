@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Right-click menu.** Grudgekeeper no longer adds anything to the menu on your own portrait.
+
 ## 1.17.1
 
 - **Pet kills on your target.** When your pet lands the killing blow on the enemy you have targeted, it now counts as your kill and completes any kill order on them. Before, it could still count as an assist, with no bounty.
