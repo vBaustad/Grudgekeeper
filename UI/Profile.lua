@@ -638,7 +638,9 @@ end
 -- tainted by 'Grudgekeeper')", 25 times, beside 40 "numeric conversion on a secret number"). Blizzard's bug, open on
 -- retail too: github.com/Stanzilla/WoWUIBugs/issues/826. Leaving instances alone was the owner's pick over moving our
 -- lines out of the menu ("B", 2026-12-11). Not checked: whether a menu opened outside, before, still taints one inside.
-local FRIENDLY = { "SELF", "PLAYER", "PARTY", "RAID_PLAYER", "RAID", "FRIEND", "COMMUNITIES_GUILD_MEMBER", "GUILD" }
+-- Not your own portrait's menu (MENU_UNIT_SELF), so one menu fewer runs a line of ours: "vi trenger ikke på vårt eget
+-- portrett at least" (the owner, 2026-12-12, on Gargul adding its line there only for a leader).
+local FRIENDLY = { "PLAYER", "PARTY", "RAID_PLAYER", "RAID", "FRIEND", "COMMUNITIES_GUILD_MEMBER", "GUILD" }
 
 --- A name from the menu's context: a plain string the client lets us read, or nil.
 local function Text(v)
