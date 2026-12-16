@@ -7171,9 +7171,203 @@ controlled("settings: the Public page says BETA by its name and warns first, ove
     eq(public.rows[2].key, "publicBoard", "...and the switch under it")
     eq(public.rows[2].help:find("beta", 1, true), nil, "the switch's help no longer says it: the box does")
 end, {
-    { "the chapter's tag", '        { group = "GENERAL", name = "Public", title = "Public board", tag = "BETA",',
-      '        { group = "GENERAL", name = "Public", title = "Public board",', "UI/Options.lua" },
+    { "the chapter's tag", [[ title = T["Public board"], tag = T["BETA"],]], [[ title = T["Public board"],]],
+      "UI/Options.lua" },
     { "the box", "            BetaBox(),", "", "UI/Options.lua" },
+})
+
+-- ---------------------------------------------------------------------------
+-- The settings in a language's own words (groundwork for #39, step 3): every word drawn is asked of the table, and
+-- what is kept, compared or opened by is an id or a value, never the words. In Russian, for the letters string.lower
+-- never knew. Grudgekeeper's own names (Death Note, Shame, Kudos, the titles) stay English until the owner says.
+-- ---------------------------------------------------------------------------
+local OPT = "UI/Options.lua"
+local RU_SETTINGS = {                  -- the Russian in a comment over each
+    -- Быстрая настройка
+    ["Quick setup"] = "\208\145\209\139\209\129\209\130\209\128\208\176\209\143 \208\189\208\176\209\129\209\130\209\128\208\190\208\185\208\186\208\176",
+    -- Мои
+    ["Mine"] = "\208\156\208\190\208\184",
+    -- Предупреждения
+    ["Warnings"] = "\208\159\209\128\208\181\208\180\209\131\208\191\209\128\208\181\208\182\208\180\208\181\208\189\208\184\209\143",
+    -- УВЕДОМЛЕНИЯ
+    ["NOTIFICATIONS"] = "\208\163\208\146\208\149\208\148\208\158\208\156\208\155\208\149\208\157\208\152\208\175",
+    -- ОБЩЕЕ
+    ["GENERAL"] = "\208\158\208\145\208\169\208\149\208\149",
+    -- ЧТО ВЫ ВИДИТЕ
+    ["WHAT YOU SEE"] = "\208\167\208\162\208\158 \208\146\208\171 \208\146\208\152\208\148\208\152\208\162\208\149",
+    -- Стандарт
+    ["Standard"] = "\208\161\209\130\208\176\208\189\208\180\208\176\209\128\209\130",
+    -- Серия убийств
+    ["Kill spree"] = "\208\161\208\181\209\128\208\184\209\143 \209\131\208\177\208\184\208\185\209\129\209\130\208\178",
+    -- Звук: %s
+    ["%s: sound"] = "\208\151\208\178\209\131\208\186: %s",
+    -- Только %s
+    ["Only %s"] = "\208\162\208\190\208\187\209\140\208\186\208\190 %s",
+    -- новые звания
+    ["new titles"] = "\208\189\208\190\208\178\209\139\208\181 \208\183\208\178\208\176\208\189\208\184\209\143",
+    -- %d из %d
+    ["%d of %d"] = "%d \208\184\208\183 %d",
+    -- Выкл.
+    ["Off"] = "\208\146\209\139\208\186\208\187.",
+    -- Да
+    ["Yes"] = "\208\148\208\176",
+    -- Нет
+    ["No"] = "\208\157\208\181\209\130",
+    -- %s (заставка %s)
+    ["%s (splash %s)"] = "%s (\208\183\208\176\209\129\209\130\208\176\208\178\208\186\208\176 %s)",
+    -- %s и выше
+    ["%s and up"] = "%s \208\184 \208\178\209\139\209\136\208\181",
+    -- %d секунда / %d секунды / %d секунд
+    ["%d second"] = {
+        "%d \209\129\208\181\208\186\209\131\208\189\208\180\208\176",
+        "%d \209\129\208\181\208\186\209\131\208\189\208\180\209\139",
+        "%d \209\129\208\181\208\186\209\131\208\189\208\180",
+    },
+    -- %d убийство и больше / %d убийства и больше / %d убийств и больше
+    ["%d kill and up"] = {
+        "%d \209\131\208\177\208\184\208\185\209\129\209\130\208\178\208\190 \208\184 \208\177\208\190\208\187\209\140\209\136\208\181",
+        "%d \209\131\208\177\208\184\208\185\209\129\209\130\208\178\208\176 \208\184 \208\177\208\190\208\187\209\140\209\136\208\181",
+        "%d \209\131\208\177\208\184\208\185\209\129\209\130\208\178 \208\184 \208\177\208\190\208\187\209\140\209\136\208\181",
+    },
+}
+
+--- Core and Options.lua with the settings' Russian in the table, as Locales/ruRU.lua would set it before them.
+local function bootSettingsRu()
+    local GK = boot({ me = ME, locale = "ruRU", translate = RU_SETTINGS })
+    _G.SOUNDKIT = { RAID_WARNING = 1, PVP_THROUGH_QUEUE = 2 }
+    W.loadFile(OPT, GK)
+    local chapters = GK.SettingsChapters()
+    local function Find(key)
+        for _, ch in ipairs(chapters) do
+            for _, r in ipairs(ch.rows) do
+                if r.key == key then return r, ch end
+                if r.cell and r.cell.key == key then return r.cell, ch end
+                if r.left and r.left.key == key then return r.left, ch end
+                if r.right and r.right.key == key then return r.right, ch end
+                for _, part in ipairs(r.parts or {}) do
+                    if part.cell and part.cell.key == key then return part.cell, ch end
+                    if part.check and part.check.key == key then return part.check, ch end
+                end
+            end
+        end
+        error("no setting " .. key)
+    end
+    local function Fact(label)
+        for _, r in ipairs(chapters[1].rows) do if r.kind == "fact" and r.label == label then return r end end
+        error("no fact " .. label)
+    end
+    return GK, chapters, Find, Fact
+end
+
+controlled("settings: in a language's own words - its pages, counts and a sound's box, and searched in its letters", function()
+    local GK, chapters, Find, Fact = bootSettingsRu()
+    -- a page's name is drawn in the language, and its id is the English GK.OpenOptions is given
+    eq(chapters[1].name, "\208\145\209\139\209\129\209\130\209\128\208\176\209\143 \208\189\208\176\209\129\209\130\209\128\208\190\208\185\208\186\208\176")
+    eq(chapters[1].id, "Quick setup")
+    eq(chapters[2].name .. "/" .. chapters[2].id .. "/" .. chapters[2].group, "\208\156\208\190\208\184/Mine/\208\163\208\146\208\149\208\148\208\158\208\156\208\155\208\149\208\157\208\152\208\175")
+    for _, ch in ipairs(chapters) do
+        if ch.id == "Death Note" then eq(ch.name, "Death Note", "Grudgekeeper's own name, English") end
+    end
+    eq(Find("menuShame").label .. "/" .. Find("menuDeathNote").label .. "/" .. Find("menuKudos").label,
+        "Shame/Death Note/Kudos", "the right-click menu's own names, English")
+    -- a sound's box is named whole, in the language's order
+    eq(Find("spreeSound").name, "\208\151\208\178\209\131\208\186: \208\161\208\181\209\128\208\184\209\143 \209\131\208\177\208\184\208\185\209\129\209\130\208\178")
+    -- counts in the language's forms: 3 and 5 are two forms in Russian
+    local times = Find("announceTime").choices()
+    eq(times[1][2] .. "|" .. times[1][3] .. "|" .. times[2][3], "3 \209\129\208\181\208\186\209\131\208\189\208\180\209\139 (\208\183\208\176\209\129\209\130\208\176\208\178\208\186\208\176 1.5)|3 \209\129\208\181\208\186\209\131\208\189\208\180\209\139|5 \209\129\208\181\208\186\209\131\208\189\208\180")
+    local sprees = Find("spreeGuildFrom").choices()
+    eq(sprees[1][2] .. "|" .. sprees[2][2], "3 \209\131\208\177\208\184\208\185\209\129\209\130\208\178\208\176 \208\184 \208\177\208\190\208\187\209\140\209\136\208\181|5 \209\131\208\177\208\184\208\185\209\129\209\130\208\178 \208\184 \208\177\208\190\208\187\209\140\209\136\208\181")
+    eq(Find("rankGuildFrom").choices()[2][2], "Slayer \208\184 \208\178\209\139\209\136\208\181", "the title by its own name, in the language's and up")
+    local see = Find("see").choices()
+    eq(see[1][1] .. "/" .. see[1][2], "standard/\208\161\209\130\208\176\208\189\208\180\208\176\209\128\209\130", "What you see: the id kept, the name drawn")
+    -- Quick setup's facts: one row by its words, whole, then how many
+    for _, key in ipairs(GK.SEE_GUILD) do GK.db[key] = "off" end
+    GK.db.rankGuild = "toast"
+    eq(Fact("Guildies' toasts").value(), "\208\162\208\190\208\187\209\140\208\186\208\190 \208\189\208\190\208\178\209\139\208\181 \208\183\208\178\208\176\208\189\208\184\209\143")
+    GK.db.spreeGuild = "toast"
+    eq(Fact("Guildies' toasts").value(), "2 \208\184\208\183 6")
+    eq(Fact("Where you are").value(), "\208\148\208\176")
+    -- searched in the language's letters: capitals typed find its small ones, a row by its name first
+    local spree = GK.SearchSettings("\208\161\208\149\208\160\208\152\208\175", chapters)[1]
+    eq(spree and spree.label, "\208\161\208\181\209\128\208\184\209\143 \209\131\208\177\208\184\208\185\209\129\209\130\208\178", "a row found by its name")
+    eq(spree.best, 1, "...as its name, not only its sound's")
+    local page = GK.SearchSettings("\208\191\209\128\208\181\208\180\209\131\208\191\209\128\208\181\208\182\208\180\208\181\208\189\208\184\209\143", chapters)[1]
+    eq(page.page, true, "a page by its own name first")
+    eq(page.path, "\208\163\208\178\208\181\208\180\208\190\208\188\208\187\208\181\208\189\208\184\209\143", "where it lives, as a heading's word")
+    eq(GK.SearchSettings("\209\129\209\130\208\176\208\189\208\180\208\176\209\128\209\130", chapters)[1].label, "\208\167\209\130\208\190 \208\178\209\139 \208\178\208\184\208\180\208\184\209\130\208\181", "a choice, by the heading over it")
+end, {
+    { "a sound's box named whole", '    check.name = T["%s: sound"]:format(label)', '    check.name = label .. ": sound"', OPT },
+    { "one row by its words, whole", 'return T["Only %s"]:format(words[last])', 'return "Only " .. words[last]', OPT },
+    { "how many, asked", '    return T["%d of %d"]:format(shown, #keys)', '    return ("%d of %d"):format(shown, #keys)', OPT },
+    { "yes, asked", 'return on and T["Yes"] or T["No"], not on', 'return on and "Yes" or "No", not on', OPT },
+    { "a time's count", '    local seconds = GK.Plural(n, "%d second", "%d seconds")', '    local seconds = n .. " seconds"', OPT },
+    { "a spree's count", 'return { n, GK.Plural(n, "%d kill and up", "%d kills and up") }', 'return { n, n .. " kills and up" }',
+      OPT },
+    { "a title's and up", '{ 100, T["%s and up"]:format("Slayer") }', '{ 100, "Slayer and up" }', OPT },
+    { "What you see's names", 'name = T["Standard"]', 'name = "Standard"', "Core/Core.lua" },
+    { "a chapter's name drawn", 'name = T["Quick setup"]', 'name = "Quick setup"', OPT },
+    { "the search in any letters", 'for word in GK.Lower(tostring(text or "")):gmatch("%S+")',
+      'for word in tostring(text or ""):lower():gmatch("%S+")', OPT },
+    { "a row's own words in any letters", 'into[#into + 1] = GK.Lower(s)', 'into[#into + 1] = s:lower()', OPT },
+    { "a row's name in any letters", '        local named = has({ GK.Lower(label) })',
+      '        local named = has({ label:lower() })', OPT },
+    { "a page's name in any letters", 'best = has({ GK.Lower(ch.name) }) and 0 or 3', 'best = has({ ch.name:lower() }) and 0 or 3',
+      OPT },
+    { "the group in any letters", 'return ch.group and GK.UpperFirst(GK.Lower(ch.group))',
+      'return ch.group and (ch.group:sub(1, 1) .. ch.group:sub(2):lower())', OPT },
+    { "the heading over a choice", 'head = GK.UpperFirst(GK.Lower(r.label))', 'head = r.label:sub(1, 1) .. r.label:sub(2):lower()',
+      OPT },
+})
+
+--- The settings' window on stand-ins that keep what they are told: a frame's words, its scripts, and what a dropdown
+--- is set to say. Enough to open a page and read it (Options.lua, Build). Returns the window and a way to put the
+--- globals back.
+local function settingsWindow(GK)
+    local object = {}
+    object.__index = function(_, method)
+        if method == "SetText" then return function(self, t) rawset(self, "_text", t) end end
+        if method == "GetText" then return function(self) return rawget(self, "_text") or "" end end
+        if method == "OverrideText" then return function(self, t) rawset(self, "_said", t) end end
+        if method == "SetScript" or method == "HookScript" then return function() end end
+        if method:find("^Create") then return function() return setmetatable({}, object) end end
+        if method:find("^Get") then return function() return 0 end end
+        return function() end
+    end
+    local had = { CreateFrame = _G.CreateFrame, GameTooltip = _G.GameTooltip }
+    _G.CreateFrame = function() return setmetatable({}, object) end
+    _G.GameTooltip = setmetatable({}, object)
+    local win = setmetatable({}, object)
+    GK.LedgerSettingsPage = function() return win end
+    GK.ShowLedgerSettings = function() end
+    return win, function()
+        _G.CreateFrame, _G.GameTooltip = had.CreateFrame, had.GameTooltip
+    end
+end
+
+controlled("settings: the window in a language's own words - a page opened by its id, and Off grey by its value", function()
+    local GK = bootSettingsRu()
+    local win, restore = settingsWindow(GK)
+    local ok, err = pcall(function()
+        GK.db.spreeMine = "off"
+        GK.OpenOptions("Warnings")
+        eq(win.title._text, "\208\159\209\128\208\181\208\180\209\131\208\191\209\128\208\181\208\182\208\180\208\181\208\189\208\184\209\143", "Warnings, turned to by its id")
+        GK.OpenOptions("Mine")
+        local spree
+        for _, row in ipairs(win.pages[2].rows) do                -- a stand-in answers any name: ask its own fields
+            for _, part in ipairs(rawget(row, "parts") or {}) do
+                local cell = rawget(part, "cell")
+                if cell and cell.key == "spreeMine" then spree = part end
+            end
+        end
+        eq(spree and spree._said, "|cff8d8d8d\208\146\209\139\208\186\208\187.|r", "Off in the language's words, grey for its value")
+    end)
+    restore()
+    if not ok then error(err, 0) end
+end, {
+    { "a page by its id", '        if ch.id == chapter then turnTo = i end', '        if ch.name == chapter then turnTo = i end',
+      OPT },
+    { "grey by its value", 'if not live or cell.get() == "off" then', 'if not live or words == "Off" or words == "None" then',
+      OPT },
 })
 
 -- Its target near (rule 7.5): on the Public page, off to begin with, locked while the board is off.

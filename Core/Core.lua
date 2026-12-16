@@ -292,18 +292,21 @@ do
         targetedBy = "off" }
     local ORDERS_ONLY = All(GUILD, "off")
     ORDERS_ONLY.orderDone = "toast"
+    -- name and says are drawn (Options.lua), in the player's language; id is what is kept and compared
+    local T = GK.L
     GK.SEE = {
-        { id = "standard", name = "Standard", says = "Your big moments, your guild's biggest ones, and warnings.",
+        { id = "standard", name = T["Standard"], says = T["Your big moments, your guild's biggest ones, and warnings."],
           rows = Rows(MINE_ON, GUILD_STANDARD, WARN_STANDARD) },
-        { id = "all", name = "Everything", says = "Everything from you and your guild, and every warning.",
+        { id = "all", name = T["Everything"], says = T["Everything from you and your guild, and every warning."],
           rows = Rows(MINE_ON, All(GUILD, "toast"), All(WARN, "screen")) },
-        { id = "orders", name = "Kill orders", says = "Your moments, and only completed kill orders from your guild.",
+        { id = "orders", name = T["Kill orders"],
+          says = T["Your moments, and only completed kill orders from your guild."],
           rows = Rows(MINE_ON, ORDERS_ONLY, WARN_STANDARD) },
-        { id = "mine", name = "Only mine", says = "Your moments and warnings. Nothing from your guild.",
+        { id = "mine", name = T["Only mine"], says = T["Your moments and warnings. Nothing from your guild."],
           rows = Rows(MINE_ON, All(GUILD, "off"), WARN_STANDARD) },
-        { id = "warn", name = "Warnings only", says = "Only warnings about who's nearby or joins your group.",
+        { id = "warn", name = T["Warnings only"], says = T["Only warnings about who's nearby or joins your group."],
           rows = Rows(All(MINE, "off"), All(GUILD, "off"), WARN_STANDARD) },
-        { id = "none", name = "Nothing on screen", says = "No splashes, toasts or warnings. You still get letters.",
+        { id = "none", name = T["Nothing on screen"], says = T["No splashes, toasts or warnings. You still get letters."],
           rows = Rows(All(MINE, "off"), All(GUILD, "off"), All(WARN, "off")) },
     }
     local isGuild, isWarn = All(GUILD, true), All(WARN, true)

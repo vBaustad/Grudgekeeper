@@ -31,37 +31,46 @@
 -- draws it.
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")      -- names by themselves (Core.lua, GK.Lib)
+local T = GK.L                          -- the words in the player's language (Locale.lua)
 
 -- ---------------------------------------------------------------------------
 -- What a dropdown offers: { value, the menu's words, the dropdown's own words where those are shorter }
 -- ---------------------------------------------------------------------------
-local STYLES = { { "splash", "Splash: big", "Splash" }, { "toast", "Toast: small", "Toast" }, { "off", "Off" } }
-local WARN_WAYS = { { "screen", "On screen" }, { "chat", "Chat line" }, { "off", "Off" } }
+local STYLES = { { "splash", T["Splash: big"], T["Splash"] }, { "toast", T["Toast: small"], T["Toast"] },
+    { "off", T["Off"] } }
+local WARN_WAYS = { { "screen", T["On screen"] }, { "chat", T["Chat line"] }, { "off", T["Off"] } }
 -- What you share (Quick setup and Sharing), Mode's three until 2026-11-24, by what each does. The values stay.
-local MODES = { { "normal", "Everything" }, { "streamer", "Everything but my location" }, { "private", "Nothing" } }
-local SHARE_SAYS = { normal = "Your score, your location, and where you spot targets.",
-    streamer = "Your score, but never your location or where you spot targets.",
-    private = "Only what kill orders need. No score, location or profile." }
+local MODES = { { "normal", T["Everything"] }, { "streamer", T["Everything but my location"] },
+    { "private", T["Nothing"] } }
+local SHARE_SAYS = { normal = T["Your score, your location, and where you spot targets."],
+    streamer = T["Your score, but never your location or where you spot targets."],
+    private = T["Only what kill orders need. No score, location or profile."] }
 -- A guildie's rows by what Quick setup calls them, when one alone is on (Counted)
-local GUILD_WORDS = { spreeGuild = "kill sprees", rankGuild = "new titles", orderDone = "completed kill orders",
-    revengeGuild = "revenges", spreeEndedGuild = "sprees ended", spreeTormentorGuild = "tormentors put down" }
-local WHEN = { { "always", "Always" }, { "noCombat", "Not in combat" },
-    { "noCombatInInstance", "Not in combat in a dungeon or raid", "Not in combat in dungeons" },
-    { "noInstance", "Never in a dungeon or raid", "Not in dungeons" } }
+local GUILD_WORDS = { spreeGuild = T["kill sprees"], rankGuild = T["new titles"],
+    orderDone = T["completed kill orders"], revengeGuild = T["revenges"], spreeEndedGuild = T["sprees ended"],
+    spreeTormentorGuild = T["tormentors put down"] }
+local WHEN = { { "always", T["Always"] }, { "noCombat", T["Not in combat"] },
+    { "noCombatInInstance", T["Not in combat in a dungeon or raid"], T["Not in combat in dungeons"] },
+    { "noInstance", T["Never in a dungeon or raid"], T["Not in dungeons"] } }
 -- How long an announcement shows: the seconds a toast does, and a splash half of them (Announce.lua).
 -- Beyond these it is a setting nobody needs ("legg settings så folk kan sette lengde selv", the owner,
 -- 2026-11-14).
-local TIMES = { { 3, "3 seconds (splash 1.5)", "3 seconds" }, { 5, "5 seconds (splash 2.5)", "5 seconds" },
-    { 7, "7 seconds (splash 3.5)", "7 seconds" }, { 10, "10 seconds (splash 5)", "10 seconds" },
-    { 15, "15 seconds (splash 7.5)", "15 seconds" } }
+-- "7 seconds (splash 3.5)" in the menu and "7 seconds" on the dropdown, a count in its language's form.
+local function Time(n)
+    local seconds = GK.Plural(n, "%d second", "%d seconds")
+    return { n, T["%s (splash %s)"]:format(seconds, ("%g"):format(n / 2)), seconds }
+end
+local TIMES = { Time(3), Time(5), Time(7), Time(10), Time(15) }
 -- A guildie's sprees, from how many kills in a row (the tiers' own counts and never their names; "round": only
 -- 25, 50 and 100), and a guildie's titles, from which title (the points it stands at). How it shows is a dropdown of
 -- its own: one menu set both until 2026-11-22.
-local SPREES_FROM = { { 3, "3 kills and up" }, { 5, "5 kills and up" }, { 7, "7 kills and up" },
-    { 10, "10 kills and up" }, { 15, "15 kills and up" }, { "round", "Only 25, 50 and 100" } }
-local TITLES_FROM = { { 0, "Every title" }, { 100, "Slayer and up" }, { 450, "Avenger and up" },
-    { 900, "Nemesis and up" } }
-local SKINS = { { "parchment", "Parchment" }, { "classic", "Classic" } }
+local function KillsUp(n) return { n, GK.Plural(n, "%d kill and up", "%d kills and up") } end
+local SPREES_FROM = { KillsUp(3), KillsUp(5), KillsUp(7), KillsUp(10), KillsUp(15),
+    { "round", T["Only 25, 50 and 100"] } }
+-- the titles by their own names, English (DECISIONS.md, #39), in the language's "and up"
+local TITLES_FROM = { { 0, T["Every title"] }, { 100, T["%s and up"]:format("Slayer") },
+    { 450, T["%s and up"]:format("Avenger") }, { 900, T["%s and up"]:format("Nemesis") } }
+local SKINS = { { "parchment", T["Parchment"] }, { "classic", T["Classic"] } }
 local PLAY_ICON = "common-dropdown-icon-play"
 
 -- ---------------------------------------------------------------------------
@@ -157,11 +166,11 @@ end
 local function SoundCell(key, get, set)
     local cell = Cell(key, function() return GK.SoundChoices() end, get, set)
     cell.scroll = true
-    cell.missing = "Missing sound"       -- one picked that is gone (a pack taken away): the default plays
+    cell.missing = T["Missing sound"]    -- one picked that is gone (a pack taken away): the default plays
     function cell.picked(value) GK.PreviewSound(value) end
     function cell.preview(value) GK.PreviewSound(value) end
     function cell.enabled() return GK.db.warnSounds ~= false end
-    cell.lockedWords = "None"            -- Play sounds off: grey and None, the pick kept for when it is on again
+    cell.lockedWords = T["None"]         -- Play sounds off: grey and None, the pick kept for when it is on again
     return cell
 end
 
@@ -193,11 +202,11 @@ local function Pair(left, right) return { kind = "pair", left = left, right = ri
 --- A moment's sound box: locked, unticked and grey while its page's Play sounds is off, or while it doesn't show.
 local function SoundBox(label, key, master, shownBy)
     local check = Check(key, "")         -- the column says Sound: the box needs no words beside it
-    check.name = label .. ": sound"
+    check.name = T["%s: sound"]:format(label)
     function check.enabled() return GK.db[master] ~= false and GK.db[shownBy] ~= "off" end
     function check.why()
-        if GK.db[master] == false then return "Locked while Play sounds is off." end
-        return "No sound while this is set to Off."
+        if GK.db[master] == false then return T["Locked while Play sounds is off."] end
+        return T["No sound while this is set to Off."]
     end
     return check
 end
@@ -223,7 +232,7 @@ end
 local function ShareSays() return SHARE_SAYS[GK.Mode()] end
 
 local function ShareRow()
-    return { kind = "line", label = "What you share", height = 54, help = ShareSays,
+    return { kind = "line", label = T["What you share"], height = 54, help = ShareSays,
         parts = { Drop(268, 200, ShareCell()) } }
 end
 
@@ -231,12 +240,12 @@ end
 --- Each choice says what it does under the mouse.
 local function SeeCell()
     local list = {}
-    for i, c in ipairs(GK.SEE) do list[i] = { c.id, c.name, tip = c.says } end
+    for i, c in ipairs(GK.SEE) do list[i] = { c.id, c.name, tip = c.says } end       -- asked in Core.lua
     local cell = Cell("see", list, function() return GK.SeeChoice() end, function(id)
         GK.SetSee(id)
         GK.Changed()
     end)
-    cell.missing = "Custom"
+    cell.missing = T["Custom"]
     return cell
 end
 
@@ -245,7 +254,7 @@ local function SeeSays()
     for _, c in ipairs(GK.SEE) do
         if c.id == id then return c.says end
     end
-    return "You've changed some rows yourself. Pick an option to reset them."
+    return T["You've changed some rows yourself. Pick an option to reset them."]
 end
 
 --- How many of a page's rows show: all, none, "Only" the one, or "n of N". True after the words for none.
@@ -256,22 +265,22 @@ local function Counted(keys, on, all, none, words)
     end
     if shown == 0 then return none, true end
     if shown == #keys then return all end
-    if shown == 1 and words and words[last] then return "Only " .. words[last] end
-    return ("%d of %d"):format(shown, #keys)
+    if shown == 1 and words and words[last] then return T["Only %s"]:format(words[last]) end
+    return T["%d of %d"]:format(shown, #keys)
 end
 
 local function Shown(key) return GK.db[key] ~= "off" end
 local function Warned(key) return GK.WarnStyle(key) ~= "off" end
-local function Yes(on) return on and "Yes" or "No", not on end
+local function Yes(on) return on and T["Yes"] or T["No"], not on end
 
 --- The public board as it stands (Public.lua, GK.PublicStatus), grey while it is not on.
 local function BoardSays()
-    if GK.db.publicBoard ~= true or not GK.PublicStatus then return "Off", true end
-    if GK.Mode() == "private" then return "Off while What you share is set to Nothing", true end
+    if GK.db.publicBoard ~= true or not GK.PublicStatus then return T["Off"], true end
+    if GK.Mode() == "private" then return T["Off while What you share is set to Nothing"], true end
     local st = GK.PublicStatus()
-    if st.off then return "Paused: the other faction is on the channel", true end
-    if st.gaveUp then return "Paused: the chat channel is locked", true end
-    return st.joined and "On" or "Connecting", false
+    if st.off then return T["Paused: the other faction is on the channel"], true end
+    if st.gaveUp then return T["Paused: the chat channel is locked"], true end
+    return st.joined and T["On"] or T["Connecting"], false
 end
 
 --- The players Hide put off the public board (rule 5.5; the design's "Hidden players: the list Hide this player
@@ -281,10 +290,10 @@ end
 -- en knapp som er "manage hidden players" elns som åpner et lite vindu med liste som man kan legge til og fjerne folk
 -- fra listen" (the owner, 2026-12-03).
 local function HiddenRow()
-    return { kind = "hidden", label = "Hidden players", height = 56, button = "Manage hidden players",
+    return { kind = "hidden", label = T["Hidden players"], height = 56, button = T["Manage hidden players"],
         -- in plain words, and no "None": "hva betyr hidden players none?" (the owner, 2026-12-01)
-        help = "You don't see their public orders or their score.",
-        empty = "Nobody hidden. Hide a player here, or on their public order or leaderboard card.",
+        help = T["You don't see their public orders or their score."],
+        empty = T["Nobody hidden. Hide a player here, or on their public order or leaderboard card."],
         list = function() return GK.PublicHiddenList and GK.PublicHiddenList() or {} end,
         open = function() if GK.OpenHiddenPlayers then GK.OpenHiddenPlayers() end end }
 end
@@ -293,23 +302,23 @@ end
 --- refused post has its why ("info så de kan vite hvorfor de ikke kan legge ut en order", the owner, 2026-12-05). Drawn as
 --- the hidden players' row is, with no count.
 local function RulesRow()
-    return { kind = "button", label = "Rules", height = 56, button = "Read the rules",
-        help = "Who you can post on, the limits, and how paying works.",
+    return { kind = "button", label = T["Rules"], height = 56, button = T["Read the rules"],
+        help = T["Who you can post on, the limits, and how paying works."],
         open = function() if GK.OpenPublicRules then GK.OpenPublicRules() end end }
 end
 
 --- The Public page's warning, at its top: it is a beta, and what that can cost ("vi må være tydelige på at det er
 --- beta og at det kommer til å være problemer osv.", the owner, 2026-12-03; mockup A, the box, picked the same day).
 local function BetaBox()
-    return { kind = "beta", height = 60, tag = "BETA", label = "Expect problems",
-        text = "Only a few players have tried it so far. Orders, claims and scores can go missing, the rules will "
-            .. "change, and the board may be reset. Tell us what goes wrong on CurseForge." }
+    -- one string, so a translator's file has it as one line (tests/locales.lua reads T["..."] as written)
+    return { kind = "beta", height = 60, tag = T["BETA"], label = T["Expect problems"],
+        text = T["Only a few players have tried it so far. Orders, claims and scores can go missing, the rules will change, and the board may be reset. Tell us what goes wrong on CurseForge."] }
 end
 
 --- A setting of Sharing that sharing Nothing turns off: unticked, grey and kept for when it is on again.
 local function Shared(check)
     function check.enabled() return GK.Mode() ~= "private" end
-    function check.why() return "Locked while What you share is set to Nothing." end
+    function check.why() return T["Locked while What you share is set to Nothing."] end
     return check
 end
 
@@ -329,8 +338,8 @@ end
 --- A page's own Play sounds, over the column of what it locks.
 local function PlaySounds(key, x, tip)
     local check = Check(key, "")
-    check.name, check.tip = "Play sounds", tip
-    return { kind = "line", label = "Play sounds", height = 40, parts = { Tick(x, 52, check) } }
+    check.name, check.tip = T["Play sounds"], tip
+    return { kind = "line", label = T["Play sounds"], height = 40, parts = { Tick(x, 52, check) } }
 end
 
 local function WarnRow(setting, label, sound, help, tag)
@@ -345,11 +354,11 @@ end
 -- Its help, "Uses your kill order warning sound, at most once every 10 minutes per player.", went for Report targets
 -- I see (2026-12-14): the page holds 430 and was at 396.
 local function PublicNearRow()
-    local row = WarnRow("alertPublicNear", "A public kill order target is near")
+    local row = WarnRow("alertPublicNear", T["A public kill order target is near"])
     row.parts[1].x = 330                 -- no sound column here, and the label is longer than Warnings' longest
     local cell = row.parts[1].cell
     function cell.enabled() return GK.db.publicBoard == true end
-    cell.lockedWords = "Off"
+    cell.lockedWords = T["Off"]
     return row
 end
 
@@ -357,11 +366,11 @@ end
 --- guild's target near on Warnings, as the Public page had no room. A line on screen, no sound: they are not near you.
 --- Locked, grey and Off while the board is off.
 local function PublicSeenRow()
-    local row = WarnRow("alertPublicSeen", "My public target is seen", nil,
-        "For your public kill orders and those you added gold to. Shows the zone, with no sound.")
+    local row = WarnRow("alertPublicSeen", T["My public target is seen"], nil,
+        T["For your public kill orders and those you added gold to. Shows the zone, with no sound."])
     local cell = row.parts[1].cell
     cell.enabled = function() return GK.db.publicBoard == true end      -- as the near row's (PublicNearRow)
-    cell.lockedWords = "Off"
+    cell.lockedWords = T["Off"]
     return row
 end
 
@@ -369,8 +378,8 @@ end
 --- avkrysning", the owner's pick, 2026-12-14). Nil is on, as it starts. Locked while the board is off, and while What
 --- you share is Nothing, which turns the board off too.
 local function PublicReportRow()
-    local check = Shared({ kind = "check", key = "publicReport", label = "Report targets I see",
-        help = "Shows your faction where you saw a public kill order target.",
+    local check = Shared({ kind = "check", key = "publicReport", label = T["Report targets I see"],
+        help = T["Shows your faction where you saw a public kill order target."],
         get = function() return GK.db.publicReport ~= false end,
         set = function(on)
             if on then GK.db.publicReport = nil else GK.db.publicReport = false end
@@ -378,9 +387,9 @@ local function PublicReportRow()
         end })
     function check.enabled() return GK.db.publicBoard == true and GK.SharesPlace() end
     function check.why()
-        if GK.Mode() == "private" then return "Locked while What you share is set to Nothing." end
-        if not GK.SharesPlace() then return "Locked while What you share is set to Everything but my location." end
-        return "Turn on Public board first."
+        if GK.Mode() == "private" then return T["Locked while What you share is set to Nothing."] end
+        if not GK.SharesPlace() then return T["Locked while What you share is set to Everything but my location."] end
+        return T["Turn on Public board first."]
     end
     return check
 end
@@ -400,22 +409,22 @@ end
 --- test reads it without a window.
 function GK.SettingsChapters()
     local mine = {
-        PlaySounds("mineSounds", 420, "Turn the sounds of your splashes and toasts on or off."),
-        Columns(10, "WHEN", 268, "SHOW AS", 426, "SOUND"),
-        MineMoment("Kill spree", "spreeMine", "spreeSound"),
-        MineMoment("New title", "rankMine", "rankSound"),
-        MineMoment("Kill order fulfilled", "orderMine", "orderSound"),
-        MineMoment("Revenge", "revengeMine", "revengeSound"),
+        PlaySounds("mineSounds", 420, T["Turn the sounds of your splashes and toasts on or off."]),
+        Columns(10, T["WHEN"], 268, T["SHOW AS"], 426, T["SOUND"]),
+        MineMoment(T["Kill spree"], "spreeMine", "spreeSound"),
+        MineMoment(T["New title"], "rankMine", "rankSound"),
+        MineMoment(T["Kill order fulfilled"], "orderMine", "orderSound"),
+        MineMoment(T["Revenge"], "revengeMine", "revengeSound"),
         -- yours alone: a guildie's score with an enemy is theirs (Announce.lua, GK_GRUDGE)
-        MineMoment("Grudge or Death Note kill", "grudgeMine", "grudgeSound"),
-        MineMoment("Spree ended", "spreeEnded", "endedSound"),
-        MineMoment("Tormentor put down", "spreeTormentor", "tormentorSound"),
+        MineMoment(T["Grudge or Death Note kill"], "grudgeMine", "grudgeSound"),
+        MineMoment(T["Spree ended"], "spreeEnded", "endedSound"),
+        MineMoment(T["Tormentor put down"], "spreeTormentor", "tormentorSound"),
         Ruled(),
         -- each says what it sets: "Show them" read "Show the...", and said nothing whole either ("samme på flere
         -- sider, gir ikke så mye mening", the owner, 2026-11-22)
-        { kind = "line", label = "Show my notifications", parts = {
+        { kind = "line", label = T["Show my notifications"], parts = {
             Drop(268, 240, Cell("announceWhenMine", WHEN, function() return GK.db.announceWhenMine or "always" end)) } },
-        { kind = "line", label = "How long notifications stay", parts = {
+        { kind = "line", label = T["How long notifications stay"], parts = {
             Drop(268, 130, Cell("announceTime", TIMES, function() return GK.db.announceTime or 7 end)) } },
     }
 
@@ -424,131 +433,143 @@ function GK.SettingsChapters()
     local titlesFrom = Cell("rankGuildFrom", TITLES_FROM)
     titlesFrom.enabled = function() return GK.db.rankGuild ~= "off" end
     local guild = {
-        PlaySounds("guildSounds", 298, "Turn the sounds of guildmates' toasts on or off."),
-        Columns(10, "WHEN A GUILDIE HAS", 236, "TOAST", 304, "SOUND", 378, "ONLY FROM"),
-        GuildMoment("A kill spree", "spreeGuild", "spreeSoundGuild", spreesFrom),
-        GuildMoment("A new title", "rankGuild", "rankSoundGuild", titlesFrom),
-        GuildMoment("A kill order fulfilled", "orderDone", "orderSoundGuild"),
-        GuildMoment("A revenge", "revengeGuild", "revengeSoundGuild"),
-        GuildMoment("A spree ended", "spreeEndedGuild", "endedSoundGuild"),
-        GuildMoment("Put a tormentor down", "spreeTormentorGuild", "tormentorSoundGuild"),
+        PlaySounds("guildSounds", 298, T["Turn the sounds of guildmates' toasts on or off."]),
+        Columns(10, T["WHEN A GUILDIE HAS"], 236, T["TOAST"], 304, T["SOUND"], 378, T["ONLY FROM"]),
+        GuildMoment(T["A kill spree"], "spreeGuild", "spreeSoundGuild", spreesFrom),
+        GuildMoment(T["A new title"], "rankGuild", "rankSoundGuild", titlesFrom),
+        GuildMoment(T["A kill order fulfilled"], "orderDone", "orderSoundGuild"),
+        GuildMoment(T["A revenge"], "revengeGuild", "revengeSoundGuild"),
+        GuildMoment(T["A spree ended"], "spreeEndedGuild", "endedSoundGuild"),
+        GuildMoment(T["Put a tormentor down"], "spreeTormentorGuild", "tormentorSoundGuild"),
         Ruled(),
-        { kind = "line", label = "Show guildie notifications", parts = {
+        { kind = "line", label = T["Show guildie notifications"], parts = {
             Drop(268, 240, Cell("announceWhenGuild", WHEN,
                 function() return GK.db.announceWhenGuild or "noCombat" end)) } },
-        Check("guildZoneOnly", "Only when they are in my zone"),
+        Check("guildZoneOnly", T["Only when they are in my zone"]),
     }
 
     local warnings = {
-        PlaySounds("warnSounds", 398, "Turn the sounds of the warnings on this page on or off."),
-        Columns(10, "WARN ME WHEN", 282, "SHOW AS", 404, "SOUND"),
-        WarnRow("alertNear", "A kill order target is near",
+        PlaySounds("warnSounds", 398, T["Turn the sounds of the warnings on this page on or off."]),
+        Columns(10, T["WARN ME WHEN"], 282, T["SHOW AS"], 404, T["SOUND"]),
+        WarnRow("alertNear", T["A kill order target is near"],
             SoundCell("near", function() return GK.db.nearSound end, function(value)
                 GK.db.nearSound = value
                 GK.Changed()
             end),
-            "This sound also plays for your Death Note and tracked guilds."),
+            T["This sound also plays for your Death Note and tracked guilds."]),
         PublicSeenRow(),
-        WarnRow("watchNearby", "A Shame player is near"),
-        WarnRow("watchGroup", "A Shame player joins my group",
+        WarnRow("watchNearby", T["A Shame player is near"]),
+        WarnRow("watchGroup", T["A Shame player joins my group"],
             SoundCell("shame", function() return GK.ShameSoundKey() end, function(value)
                 GK.db.shameSound = value
                 GK.Changed()
             end)),
-        WarnRow("kudosGroup", "A Kudos player joins my group"),
+        WarnRow("kudosGroup", T["A Kudos player joins my group"]),
         -- 2026-11-24: "skal vi prøve å legge til warning om fiender targeter oss?" (the owner); off to begin with.
         -- In beta (2026-11-29, #22): "A Death Note enemy targets me burde merkes at er 'i beta'" (the owner), as it
         -- rests on an enemy's nameplate, which nobody has seen work in game yet.
-        WarnRow("targetedBy", "A Death Note enemy targets me",
+        WarnRow("targetedBy", T["A Death Note enemy targets me"],
             SoundCell("target", function() return GK.db.targetSound end, function(value)
                 GK.db.targetSound = value
                 GK.Changed()
             end),
-            "In beta. Out of combat only, for enemies you can see. Needs enemy nameplates.", "BETA"),
+            T["In beta. Out of combat only, for enemies you can see. Needs enemy nameplates."], T["BETA"]),
     }
 
     -- Quick setup (2026-11-24): what you see, what you share, and what each comes to
     local quick = {
-        Section("WHAT YOU SEE"),
+        Section(T["WHAT YOU SEE"]),
         Choice(SeeCell(), SeeSays),
-        Fact("Your splashes and toasts", function() return Counted(GK.SEE_MINE, Shown, "On", "Off") end),
-        Fact("Guildies' toasts", function() return Counted(GK.SEE_GUILD, Shown, "All of them", "None", GUILD_WORDS) end),
-        Fact("Warnings", function() return Counted(GK.SEE_WARN, Warned, "All of them", "Off") end),
+        Fact(T["Your splashes and toasts"], function() return Counted(GK.SEE_MINE, Shown, T["On"], T["Off"]) end),
+        Fact(T["Guildies' toasts"], function()
+            return Counted(GK.SEE_GUILD, Shown, T["All of them"], T["None"], GUILD_WORDS)
+        end),
+        Fact(T["Warnings"], function() return Counted(GK.SEE_WARN, Warned, T["All of them"], T["Off"]) end),
         Ruled(),
-        Section("WHAT YOU SHARE"),
+        Section(T["WHAT YOU SHARE"]),
         Choice(ShareCell(), ShareSays),
-        Fact("Score on the leaderboard", function() return Yes(GK.SharesScore()) end),
-        Fact("Where you are", function() return Yes(GK.SharesPlace()) end),
-        Fact("Profile outside the guild", function() return Yes(GK.SharesOutside()) end),
-        -- one line here, and the rest on its page (rule 1.2)
-        Fact("Public board", BoardSays, "Public"),
+        Fact(T["Score on the leaderboard"], function() return Yes(GK.SharesScore()) end),
+        Fact(T["Where you are"], function() return Yes(GK.SharesPlace()) end),
+        Fact(T["Profile outside the guild"], function() return Yes(GK.SharesOutside()) end),
+        -- one line here, and the rest on its page (rule 1.2); "Public" is the page's id, never drawn
+        Fact(T["Public board"], BoardSays, "Public"),
         Ruled(),
-        Note("Seals and marks over players are under Nameplates & map. Letters have their own page."),
+        Note(T["Seals and marks over players are under Nameplates & map. Letters have their own page."]),
     }
 
+    -- A chapter's id is its English name, what GK.OpenOptions is given (Letters.lua, MapPins.lua); its name is drawn.
+    -- The group's words are compared only with another chapter's, both asked of the table.
+    local NOTIFICATIONS, GENERAL = T["NOTIFICATIONS"], T["GENERAL"]
     return {
-        { name = "Quick setup", title = "Quick setup",
-          intro = "Start here. You can fine-tune each setting on the pages below.", rows = quick },
-        { group = "NOTIFICATIONS", name = "Mine", title = "My notifications",
-          intro = "Splashes and sounds for your own kill sprees, titles and more.", rows = mine },
-        { group = "NOTIFICATIONS", name = "Guildies", title = "Guildie notifications",
-          intro = "Toasts and sounds when a guildmate gets a kill spree, a title and more.", rows = guild },
-        { group = "NOTIFICATIONS", name = "Warnings", title = "Warnings",
-          intro = "Get warned about enemies nearby and players who join your group.", rows = warnings },
-        { group = "GENERAL", name = "Letters", title = "Letters", intro = "News from Grudgekeeper arrives as sealed letters.",
+        { id = "Quick setup", name = T["Quick setup"], title = T["Quick setup"],
+          intro = T["Start here. You can fine-tune each setting on the pages below."], rows = quick },
+        { group = NOTIFICATIONS, id = "Mine", name = T["Mine"], title = T["My notifications"],
+          intro = T["Splashes and sounds for your own kill sprees, titles and more."], rows = mine },
+        { group = NOTIFICATIONS, id = "Guildies", name = T["Guildies"], title = T["Guildie notifications"],
+          intro = T["Toasts and sounds when a guildmate gets a kill spree, a title and more."], rows = guild },
+        { group = NOTIFICATIONS, id = "Warnings", name = T["Warnings"], title = T["Warnings"],
+          intro = T["Get warned about enemies nearby and players who join your group."], rows = warnings },
+        { group = GENERAL, id = "Letters", name = T["Letters"], title = T["Letters"],
+          intro = T["News from Grudgekeeper arrives as sealed letters."],
           rows = {
-            Check("anyLetters", "Letters", "Get news as small sealed letters.", false,
+            Check("anyLetters", T["Letters"], T["Get news as small sealed letters."], false,
                 function() if GK.NoticeUpdate then GK.NoticeUpdate(false) end end),     -- the icon at once
-            Check("letters", "Kill orders", "A letter when a kill order has gold, comes from a friend or is about you.", true),
-            Check("myLetters", "My own deaths", "A letter when one of your deaths posts a kill order.", true),
-            Check("keepLetters", "Wait until read", "Keep letters until you read them. When off, they disappear after two minutes.", true,
+            Check("letters", T["Kill orders"],
+                T["A letter when a kill order has gold, comes from a friend or is about you."], true),
+            Check("myLetters", T["My own deaths"], T["A letter when one of your deaths posts a kill order."], true),
+            Check("keepLetters", T["Wait until read"],
+                T["Keep letters until you read them. When off, they disappear after two minutes."], true,
                 function(on) if not on and GK.FadeLetters then GK.FadeLetters() end end),   -- what waited fades
           } },
-        -- a page of its own, for its one setting (the owner, 2026-11-24: "kanskje egen page for death note")
-        { group = "GENERAL", name = "Death Note", title = "Death Note", intro = "Your own list of the enemies you want dead.",
+        -- a page of its own, for its one setting (the owner, 2026-11-24: "kanskje egen page for death note"). Its
+        -- name is Grudgekeeper's own, English until the owner says otherwise (#39)
+        { group = GENERAL, id = "Death Note", name = "Death Note", title = "Death Note",
+          intro = T["Your own list of the enemies you want dead."],
           rows = {
-            Check("deathNoteShared", "One Death Note for all my characters",
-                "Your characters on the same faction share one list, your notes and its warning.", false,
+            Check("deathNoteShared", T["One Death Note for all my characters"],
+                T["Your characters on the same faction share one list, your notes and its warning."], false,
                 function(on)
                     if on then GK.DeathNoteTurnedOn() end
                 end),
             Ruled(),
-            Note("Set its warning sound under Warnings, and the eye over their nameplate under Nameplates & map."),
+            Note(T["Set its warning sound under Warnings, and the eye over their nameplate under Nameplates & map."]),
           } },
-        { group = "GENERAL", name = "Sharing", title = "Sharing", intro = "What other players can see about you.",
+        { group = GENERAL, id = "Sharing", name = T["Sharing"], title = T["Sharing"],
+          intro = T["What other players can see about you."],
           rows = {
             ShareRow(),
-            Shared(Check("share", "Share my score with the guild", "Show your kills, deaths and points on the guild leaderboard.",
+            Shared(Check("share", T["Share my score with the guild"],
+                T["Show your kills, deaths and points on the guild leaderboard."],
                 false, function(on) if on then GK.SendBoard() end end)),
             -- a player on your side outside the guild who opens your profile or inspects you (2026-11-20)
-            Shared(Check("shareOutside", "Share my profile outside the guild",
-                "Players on your faction can look up your title, points, kills and deaths.")),
+            Shared(Check("shareOutside", T["Share my profile outside the guild"],
+                T["Players on your faction can look up your title, points, kills and deaths."])),
             -- each player's own: it is the victim's client that posts (Guild.lua, GK.AutoOrder). "dette er en
             -- settings for deg selv personlig er det ikke. skrevet som om du bestemmer settingen for hele guilden"
             -- (the owner, 2026-11-22)
-            Shared(Check("autoOrders", "My deaths can post kill orders",
-                "Posts one when someone kills you 3 times in 30 minutes, or 3 guildmates in 2 hours.")),
+            Shared(Check("autoOrders", T["My deaths can post kill orders"],
+                T["Posts one when someone kills you 3 times in 30 minutes, or 3 guildmates in 2 hours."])),
           } },
         -- Everything public on a page of its own, beside Sharing: "er vel greit med en 'public' tab elns i options" (the
         -- owner, 2026-11-30). One switch, off, for the whole board (rule 1.1, docs/public-board-rules.md), its target near
         -- (rule 7.5) and who you hid (rule 5.5). The seal's row comes with the seal; a row that does nothing yet is not
         -- shown.
         -- BETA by its name in the menu and by the page's title, and the warning over the switch (2026-12-03)
-        { group = "GENERAL", name = "Public", title = "Public board", tag = "BETA",
-          intro = "Share kill orders and a weekly leaderboard with your whole faction, not just your guild.",
+        { group = GENERAL, id = "Public", name = T["Public"], title = T["Public board"], tag = T["BETA"],
+          intro = T["Share kill orders and a weekly leaderboard with your whole faction, not just your guild."],
           rows = {
             BetaBox(),
-            Shared({ kind = "check", key = "publicBoard", label = "Public board",
+            Shared({ kind = "check", key = "publicBoard", label = T["Public board"],
               -- the beta said where it is switched on, in a line and no popup (Daniel's beta proposal on #13, point 1;
               -- the owner: "Ja, begge", 2026-12-01). The box over it says so since 2026-12-03, so "In beta: rules start
               -- strict" went from this line. One line, cut past 526: the first one ran to 636 (2026-12-02).
-              help = "Share your kill orders and this week's score with your faction.",
+              help = T["Share your kill orders and this week's score with your faction."],
               get = function() return GK.db.publicBoard == true end,
               set = function(on)
                   if GK.SetPublicBoard then GK.SetPublicBoard(on) else GK.db.publicBoard = on or nil end
                   GK.Changed()
               end }),
-            Fact("Status", BoardSays),
+            Fact(T["Status"], BoardSays),
             PublicReportRow(),
             PublicNearRow(),
             HiddenRow(),
@@ -561,71 +582,74 @@ function GK.SettingsChapters()
             -- in FRIZQT at 12 each note is two lines of 550 even drawn 15% wider (measured offline, 2026-12-02). The
             -- claims you weren't paid for went in with N (rule 4.7, 2026-12-02), and "you put" and "the" came out to fit
             -- the two lines (the width test said 1159 of 1100)
-            Note("Others see your name, level and class with your public orders, the gold you add, "
-                .. "your claims, payments you refuse or never got, and this week's score."),
+            Note(T["Others see your name, level and class with your public orders, the gold you add, your claims, payments you refuse or never got, and this week's score."]),
             -- your location since 2026-12-14, with Report targets I see (rule 7.6)
-            Note("Never your notes, and your location only with Report targets I see. It uses a hidden chat "
-                .. "channel, joined only while this is on. What you share: Nothing turns it off too."),
+            Note(T["Never your notes, and your location only with Report targets I see. It uses a hidden chat channel, joined only while this is on. What you share: Nothing turns it off too."]),
           } },
         -- In the game's eight boxes are three pages (2026-11-24): "sidebar items under general burde ha bedre navn. i
         -- hvert fall 'in the game'" (the owner). The right-click menu has a box a line.
-        { group = "GENERAL", name = "Nameplates & map", title = "Nameplates & map",
-          intro = "Marks on players, tooltips and the map.",
+        { group = GENERAL, id = "Nameplates & map", name = T["Nameplates & map"], title = T["Nameplates & map"],
+          intro = T["Marks on players, tooltips and the map."],
           rows = {
-            Check("tooltip", "Line on enemy tooltips", "Only for enemies you have a history with."),
-            Check("plateMarks", "Seal over kill order targets", "Also an eye over players in your Death Note. Needs enemy nameplates."),
-            Check("plateNotes", "Mark over Shame and Kudos players", "Shows a medal for each tag. Kudos medals show only out of combat."),
-            Check("mapPins", "Last seen on the map", "Shows where a guildmate or the public board spotted a target, for 15 minutes."),
+            Check("tooltip", T["Line on enemy tooltips"], T["Only for enemies you have a history with."]),
+            Check("plateMarks", T["Seal over kill order targets"],
+                T["Also an eye over players in your Death Note. Needs enemy nameplates."]),
+            Check("plateNotes", T["Mark over Shame and Kudos players"],
+                T["Shows a medal for each tag. Kudos medals show only out of combat."]),
+            Check("mapPins", T["Last seen on the map"],
+                T["Shows where a guildmate or the public board spotted a target, for 15 minutes."]),
           } },
-        { group = "GENERAL", name = "Right-click menu", title = "Right-click menu",
-          intro = "Grudgekeeper's options in the menu when you right-click a player.",
+        { group = GENERAL, id = "Right-click menu", name = T["Right-click menu"], title = T["Right-click menu"],
+          intro = T["Grudgekeeper's options in the menu when you right-click a player."],
           rows = {
-            Columns(10, "ON AN ENEMY", 286, "ON A FRIENDLY PLAYER"),
-            Pair(Check("menuFile", "Grudge file", "What your guild knows about them."),
-                Check("menuProfile", "Grudgekeeper profile", "Their title and score.")),
-            Pair(Check("menuOrder", "Kill order", "Post a kill order or add gold to one."),
-                Check("menuShame", "Shame", "Add them to Shame with a tag.")),
-            Pair(Check("menuDeathNote", "Death Note", "Add or remove them."),
-                Check("menuKudos", "Kudos", "Give them Kudos with a tag.")),
-            Pair(Check("menuGuild", "Track their guild", "For officers: track their whole guild."),
-                Check("menuNotes", "Their notes", "When someone wrote about them.")),
+            Columns(10, T["ON AN ENEMY"], 286, T["ON A FRIENDLY PLAYER"]),
+            Pair(Check("menuFile", T["Grudge file"], T["What your guild knows about them."]),
+                Check("menuProfile", T["Grudgekeeper profile"], T["Their title and score."])),
+            -- Shame, Death Note and Kudos by their own names, English (#39)
+            Pair(Check("menuOrder", T["Kill order"], T["Post a kill order or add gold to one."]),
+                Check("menuShame", "Shame", T["Add them to Shame with a tag."])),
+            Pair(Check("menuDeathNote", "Death Note", T["Add or remove them."]),
+                Check("menuKudos", "Kudos", T["Give them Kudos with a tag."])),
+            Pair(Check("menuGuild", T["Track their guild"], T["For officers: track their whole guild."]),
+                Check("menuNotes", T["Their notes"], T["When someone wrote about them."])),
             Ruled(),
-            Note("Unticked options are left out of the menu. Nothing is added in dungeons, raids and battlegrounds, "
-                .. "so the game's raid markers keep working."),
+            Note(T["Unticked options are left out of the menu. Nothing is added in dungeons, raids and battlegrounds, so the game's raid markers keep working."]),
           } },
-        { group = "GENERAL", name = "Buttons & tabs", title = "Buttons & tabs",
-          intro = "Grudgekeeper's tabs and buttons in the game's own windows.",
+        { group = GENERAL, id = "Buttons & tabs", name = T["Buttons & tabs"], title = T["Buttons & tabs"],
+          intro = T["Grudgekeeper's tabs and buttons in the game's own windows."],
           rows = {
-            Check("inspectTab", "Tab on the Inspect window", "Shows a guildmate's record when you inspect them."),
-            { kind = "check", key = "guildButton", label = "Tab on the guild window",
-              help = "Shows your week, kill orders, the leaderboard and guild chat.",
+            Check("inspectTab", T["Tab on the Inspect window"], T["Shows a guildmate's record when you inspect them."]),
+            { kind = "check", key = "guildButton", label = T["Tab on the guild window"],
+              help = T["Shows your week, kill orders, the leaderboard and guild chat."],
               get = function() return GK.db.guildButton ~= false end,
               set = function(on)
                   GK.db.guildButton = on and true or false
                   GK.RefreshGuildTab()
               end },
-            { kind = "check", key = "minimap", label = "Minimap button",
-              help = "Left-click opens Grudgekeeper, right-click opens the settings.",
+            { kind = "check", key = "minimap", label = T["Minimap button"],
+              help = T["Left-click opens Grudgekeeper, right-click opens the settings."],
               get = function() return not (GK.db.minimap and GK.db.minimap.hide) end,
               set = function(on) GK.SetMinimapShown(on) end },
           } },
-        { group = "GENERAL", name = "Appearance", title = "Appearance",
-          intro = "Theme, portraits, sounds and screenshots.",
+        { group = GENERAL, id = "Appearance", name = T["Appearance"], title = T["Appearance"],
+          intro = T["Theme, portraits, sounds and screenshots."],
           rows = {
             -- the skin dresses the ledger and the notes (GK.SetLook), never these pages; the letters and the
             -- kill order's poster are the Grudgekeeper's paper in both
             -- Theme, not Ledger skin ("ledger skin er teit, finn bedre ord for hele appen", the owner, 2026-12-08; #80)
-            { kind = "line", label = "Theme", height = 48, parts = {
+            { kind = "line", label = T["Theme"], height = 48, parts = {
                 Drop(212, 180, Cell("look", SKINS, function() return GK.db.look or "parchment" end,
                     function(value) GK.SetLook(value) end)) } },
             -- the faces go with neither skin ("classic portraits no matter what ... en egen settings
             -- uavhengig av classic/parchment settings", the owner, 2026-11-11)
-            Check("oldPortraits", "Old race portraits", "Use portraits from the old character screen instead of today's icons."),
-            Check("sound", "Window and letter sounds", "Sounds for pages, tabs and letters. Notifications have their own."),
+            Check("oldPortraits", T["Old race portraits"],
+                T["Use portraits from the old character screen instead of today's icons."]),
+            Check("sound", T["Window and letter sounds"],
+                T["Sounds for pages, tabs and letters. Notifications have their own."]),
             Ruled(),
-            Section("SCREENSHOTS"),
-            Check("shotFulfil", "When I fulfil a kill order"),
-            Check("shotEveryKill", "At every kill"),
+            Section(T["SCREENSHOTS"]),
+            Check("shotFulfil", T["When I fulfil a kill order"]),
+            Check("shotEveryKill", T["At every kill"]),
           } },
     }
 end
@@ -639,7 +663,7 @@ GK.SEARCH_SHOWN, GK.SEARCH_ROW = 12, 32
 --- A row's words: what it is called, and what else it says (its help, its tip, a dropdown's choices). A sound's
 --- menu is left out: it holds every sound pack's names, and a search for "horn" is not a search for a setting.
 local function RowWords(r, into)
-    local function add(s) if type(s) == "string" and s ~= "" then into[#into + 1] = s:lower() end end
+    local function add(s) if type(s) == "string" and s ~= "" then into[#into + 1] = GK.Lower(s) end end
     add(r.help)
     add(r.tip)
     add(r.name)
@@ -657,10 +681,11 @@ local function RowWords(r, into)
 end
 
 --- The rows that hold every word of text, best first: { chapter, row, label, where }. chapter and row are
---- indexes into chapters (GK.SettingsChapters() when not given); a chapter's own name finds it with no row.
+--- indexes into chapters (GK.SettingsChapters() when not given); a chapter's own name finds it with no row. In the
+--- words drawn, whatever their letters: GK.Lower, as string.lower knows a to z only.
 function GK.SearchSettings(text, chapters)
     local terms = {}
-    for word in tostring(text or ""):lower():gmatch("%S+") do terms[#terms + 1] = word end
+    for word in GK.Lower(tostring(text or "")):gmatch("%S+") do terms[#terms + 1] = word end
     if #terms == 0 then return {} end
     chapters = chapters or GK.SettingsChapters()
     local function has(words)
@@ -674,25 +699,25 @@ function GK.SearchSettings(text, chapters)
         return true
     end
     -- where a hit lives, as the menu shows it: "Notifications > Mine", and Quick setup with no group over it
-    local function Group(ch) return ch.group and (ch.group:sub(1, 1) .. ch.group:sub(2):lower()) end
+    local function Group(ch) return ch.group and GK.UpperFirst(GK.Lower(ch.group)) end
     local function Path(ch) return Group(ch) and (Group(ch) .. " > " .. ch.name) or ch.name end
     local hits = {}
     local function hit(ci, ri, label, rest)
-        local named = has({ label:lower() })
-        if named or has(RowWords(rest, { label:lower() })) then
+        local named = has({ GK.Lower(label) })
+        if named or has(RowWords(rest, { GK.Lower(label) })) then
             hits[#hits + 1] = { chapter = ci, row = ri, label = label, path = Path(chapters[ci]),
                 best = named and 1 or 2, n = #hits }
         end
     end
     for ci, ch in ipairs(chapters) do
-        if has({ ch.name:lower(), ch.title:lower(), (ch.intro or ""):lower() }) then
+        if has({ GK.Lower(ch.name), GK.Lower(ch.title), GK.Lower(ch.intro or "") }) then
             hits[#hits + 1] = { chapter = ci, label = ch.name, page = true, path = Group(ch) or "",
-                best = has({ ch.name:lower() }) and 0 or 3, n = #hits }
+                best = has({ GK.Lower(ch.name) }) and 0 or 3, n = #hits }
         end
         local head
         for ri, r in ipairs(ch.rows) do
             if r.kind == "head" then
-                head = r.label:sub(1, 1) .. r.label:sub(2):lower()           -- WHAT YOU SEE: What you see
+                head = GK.UpperFirst(GK.Lower(r.label))                -- WHAT YOU SEE: What you see
             elseif r.kind == "choice" and head then
                 hit(ci, ri, head, r)
             elseif r.kind == "pair" then
@@ -833,7 +858,8 @@ local function DropBox(parent, part)
     function d:Refresh()
         local live = not cell.enabled or cell.enabled()
         local words = not live and cell.lockedWords or cell.text()
-        if not live or words == "Off" or words == "None" then words = OFF_WORDS:format(words) end
+        -- grey for off by its value, never its words: Off, None, or a language's own for them
+        if not live or cell.get() == "off" then words = OFF_WORDS:format(words) end
         self:OverrideText(words)
         if cell.enabled then self:SetEnabled(live and true or false) end
     end
@@ -1158,13 +1184,15 @@ local function ShowResults(text)
         local line, h = results.lines[i], hits[i]
         line:SetShown(i <= shown)
         if i <= shown then
-            line.label:SetText(h.page and ("|cffe6b35aPage:|r " .. h.label) or h.label)
+            line.label:SetText(h.page and ("|cffe6b35a%s|r %s"):format(T["Page:"], h.label) or h.label)
             line.where:SetText(h.path)
             line.hit = h
         end
     end
     local more = #hits - shown
-    local foot = #hits == 0 and "No matches." or more > 0 and ("And %d more. Keep typing to narrow it down."):format(more)
+    local foot = #hits == 0 and T["No matches."]
+        or more > 0 and GK.Plural(more, "And %d more. Keep typing to narrow it down.",
+            "And %d more. Keep typing to narrow it down.")
     results.more:SetText(foot or "")
     results.more:SetShown(foot ~= nil)
     results:SetHeight(shown * GK.SEARCH_ROW + (foot and 24 or 0) + 12)
@@ -1312,11 +1340,11 @@ local function Build()
     local move = CreateFrame("Button", nil, win, GK.BUTTON)
     move:SetSize(158, 26)
     move:SetPoint("BOTTOMLEFT", 26, 28)
-    move:SetText("Arrange on screen")
+    move:SetText(T["Arrange on screen"])
     move:SetScript("OnClick", MoveThings)
     move:HookScript("OnEnter", function(self)
-        Tip(self, "Closes settings and shows the splash, toasts and letter icon so you can move them.",
-            "Drag each one where you want it, then press Done to return to settings.")
+        Tip(self, T["Closes settings and shows the splash, toasts and letter icon so you can move them."],
+            T["Drag each one where you want it, then press Done to return to settings."])
     end)
     move:HookScript("OnLeave", function() GameTooltip:Hide() end)
     win.move = move
@@ -1324,7 +1352,7 @@ local function Build()
     -- the chapter chosen, right of the line: its name, what it is about, and its settings
     pageTitle = Words(win, 20, GOLD)
     pageTitle:SetPoint("TOPLEFT", PAGE_X + 6, -40)
-    pageTag = Tag(win, "BETA")                -- by the title of a chapter with a tag (Select)
+    pageTag = Tag(win, T["BETA"])             -- by the title of a chapter with a tag (Select)
     pageTag:Hide()
     pageIntro = Words(win, 12, QUIET)
     pageIntro:SetPoint("TOPLEFT", PAGE_X + 6, -66)
@@ -1340,14 +1368,14 @@ local function Build()
     LIB.Listen("GRUDGEKEEPER_CHANGED", function() if win:IsShown() then RefreshPage() end end)
 end
 
---- Open the settings, in a fight too: plain frames, nothing of the game's own. chapter: its name, to turn
---- to it. key: a setting on that page, its row lit a moment as a search's hit is (a map pin's right-click,
+--- Open the settings, in a fight too: plain frames, nothing of the game's own. chapter: its id, the English name,
+--- to turn to it. key: a setting on that page, its row lit a moment as a search's hit is (a map pin's right-click,
 --- MapPins.lua). The ledger opens on them, or turns to them where it is open.
 function GK.OpenOptions(chapter, key)
     if not win then Build() end
     local turnTo = current
     for i, ch in ipairs(chapters) do
-        if ch.name == chapter then turnTo = i end
+        if ch.id == chapter then turnTo = i end
     end
     Select(turnTo)
     if key then
@@ -1382,12 +1410,11 @@ function GK.RegisterOptions()
         note:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -8)
         note:SetWidth(520)
         note:SetJustifyH("LEFT")
-        note:SetText("Grudgekeeper's settings are in its own window. You can also open them with the Settings button in Grudgekeeper's window, "
-            .. "by right-clicking the minimap button, or with /grudge options.")
+        note:SetText(T["Grudgekeeper's settings are in its own window. You can also open them with the Settings button in Grudgekeeper's window, by right-clicking the minimap button, or with /grudge options."])
         local open = CreateFrame("Button", nil, self, "UIPanelButtonTemplate")
         open:SetSize(220, 24)
         open:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -14)
-        open:SetText("Open Grudgekeeper's settings")
+        open:SetText(T["Open Grudgekeeper's settings"])
         open:SetScript("OnClick", function() GK.OpenOptions() end)
         self.open = open
     end)
