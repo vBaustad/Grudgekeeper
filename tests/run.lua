@@ -10080,93 +10080,6 @@ end, {
     { "no word over the name", 'rich.kicker = T["Notes"]', "rich.kicker = nil", NU },
 })
 
--- What hid each hidden player (#77): "vi vet ikke hvordan han dukket opp der" (the owner, 2026-12-07), of a player
--- the level check had hidden on two clients. The first reason is kept; Unhide, or being let go for room, forgets it; a
--- reason we don't know, or one from a saved file that isn't ours, is none. Fails without it: GK.PublicHide took no reason
--- and the list had none to give.
-controlled("public: what hid each hidden player is kept with them - the first reason, forgotten when shown again or let go", function()
-    local GK = boardOn()
-    local function Why(who)
-        for _, h in ipairs(GK.PublicHiddenList()) do
-            if h.who == who and not h.on then return h.why or "none" end
-        end
-    end
-    GK.PublicHide(KARI, true, "you")
-    W.advance(1)
-    GK.PublicHide(KARI, true, "lower")              -- hidden already
-    GK.PublicHide(EDVARD, true, "made up")
-    GK.db.publicHidden[POLSE] = time()              -- hidden before the reasons were kept
-    GK.PublicHideOrdersOn(GAERD)
-    eq(Why(KARI), "you", "the first reason")
-    eq((GK.db.publicHiddenWhy or {})[EDVARD], nil, "a reason we don't know is not kept")
-    eq(Why(EDVARD), "none")
-    eq(Why(POLSE), "none", "...nor is there one from before")
-    local target
-    for _, h in ipairs(GK.PublicHiddenList()) do
-        if h.on then target = h end
-    end
-    eq(target and target.why, "you", "orders on a target: only you hide those")
-    GK.db.publicHiddenWhy[POLSE] = "|cffff0000Hacked|r"
-    eq(Why(POLSE), "none", "a saved reason that isn't ours")
-    GK.PublicHide(POLSE, false)
-    GK.PublicHide(KARI, false)
-    eq((GK.db.publicHiddenWhy or {})[KARI], nil, "shown again: no reason left")
-    GK.PublicHide(KARI, true)
-    eq(Why(KARI), "none", "...so hidden again with none, it has none")
-    GK.PublicHide(KARI, false)
-    GK.PublicHide(KARI, true, "fast")
-    eq(Why(KARI), "fast", "...and with one, the new one")
-    W.advance(1)
-    for i = 1, 200 do
-        GK.PublicHide("Name" .. i, true, "seen")
-        W.advance(1)
-    end
-    eq(GK.PublicHidden(KARI), false, "200 since: let go for room")
-    eq((GK.db.publicHiddenWhy or {})[KARI], nil, "...and its reason with it")
-    eq(count(GK.db.publicHiddenWhy), 200, "a reason for each one hidden, no more")
-    eq(Why("Name200"), "seen")
-end, {
-    { "the first kept", "    local fresh = on ~= false and list[key] == nil\n", "    local fresh = on ~= false\n" },
-    { "only ours", "    if fresh and WHY[why] then whys[key] = why end", "    if fresh and why then whys[key] = why end" },
-    { "only ours, read", "why = WHY[whys[who]] and whys[who] or nil }", "why = whys[who] }" },
-    { "forgotten", "        if list[k] == nil then whys[k] = nil end\n", "" },
-})
-
--- The search box on the tabs (#75; the owner's pick A, 2026-12-07): the rows whose name holds the letters, in any case and
--- as plain text, a heading kept with its rows and dropped with none left under it. Fails without GK.SearchItems: there
--- is no such function.
-controlled("ledger: a search keeps the rows whose name holds the letters, any case, and a heading with its rows", function()
-    local GK = bootLedger()
-    local items = {
-        { header = true, name = "FULFILLED" },
-        { name = "Kari Nordmann" }, { name = "Edvard Grim" },
-        { header = true, name = "OPEN" },
-        { name = "Pølse Hans" }, { name = "Gærd Balle" }, { key = "x:no name" },
-    }
-    local function Names(list)
-        local out = {}
-        for _, it in ipairs(list) do out[#out + 1] = (it.header and "#" or "") .. (it.name or it.key) end
-        return table.concat(out, "|")
-    end
-    eq(GK.SearchItems(items, nil), items, "nothing typed: the list as it was")
-    eq(GK.SearchItems(items, ""), items, "...and an empty box the same")
-    eq(Names(GK.SearchItems(items, "KARI")), "#FULFILLED|Kari Nordmann", "any case, and its heading with it")
-    eq(Names(GK.SearchItems(items, "ar")), "#FULFILLED|Kari Nordmann|Edvard Grim", "inside a name, the heading once")
-    eq(Names(GK.SearchItems(items, "an")), "#FULFILLED|Kari Nordmann|#OPEN|Pølse Hans", "under both headings")
-    eq(Names(GK.SearchItems(items, "balle")), "#OPEN|Gærd Balle", "a heading with nothing found under it goes")
-    eq(Names(GK.SearchItems(items, "%a")), "", "plain text: %a is no letter")
-    eq(Names(GK.SearchItems(items, "x:")), "", "a row with no name is never found")
-end, {
-    { "an empty box", '    if type(text) ~= "string" or text == "" then return items end',
-      '    if type(text) ~= "string" then return items end', "UI/Window.lua" },
-    { "any case", '        elseif GK.Lower(it.name or ""):find(want, 1, true) then',
-      '        elseif (it.name or ""):find(want, 1, true) then', "UI/Window.lua" },
-    { "plain text", '        elseif GK.Lower(it.name or ""):find(want, 1, true) then',
-      '        elseif GK.Lower(it.name or ""):find(want) then', "UI/Window.lua" },
-    { "the heading kept", "                out[#out + 1] = head\n", "", "UI/Window.lua" },
-    { "the heading once", "                head = nil\n", "", "UI/Window.lua" },
-})
-
 -- ---------------------------------------------------------------------------
 -- #39, step 6: the grudge file, Shame and Kudos, and the tooltip line, in another language
 -- ---------------------------------------------------------------------------
@@ -10406,6 +10319,93 @@ test("words: a line asked both as a count and as a plain line is found", functio
     _, _, bad = LC.Keys({ { "c.lua", 'local y = GK.Plural(n, "Player", "Players")\nlocal z = GK.Plural(m, "Player", "Players")\n' } })
     eq(#bad, 0, "a count twice is one count")
 end)
+
+-- What hid each hidden player (#77): "vi vet ikke hvordan han dukket opp der" (the owner, 2026-12-07), of a player
+-- the level check had hidden on two clients. The first reason is kept; Unhide, or being let go for room, forgets it; a
+-- reason we don't know, or one from a saved file that isn't ours, is none. Fails without it: GK.PublicHide took no reason
+-- and the list had none to give.
+controlled("public: what hid each hidden player is kept with them - the first reason, forgotten when shown again or let go", function()
+    local GK = boardOn()
+    local function Why(who)
+        for _, h in ipairs(GK.PublicHiddenList()) do
+            if h.who == who and not h.on then return h.why or "none" end
+        end
+    end
+    GK.PublicHide(KARI, true, "you")
+    W.advance(1)
+    GK.PublicHide(KARI, true, "lower")              -- hidden already
+    GK.PublicHide(EDVARD, true, "made up")
+    GK.db.publicHidden[POLSE] = time()              -- hidden before the reasons were kept
+    GK.PublicHideOrdersOn(GAERD)
+    eq(Why(KARI), "you", "the first reason")
+    eq((GK.db.publicHiddenWhy or {})[EDVARD], nil, "a reason we don't know is not kept")
+    eq(Why(EDVARD), "none")
+    eq(Why(POLSE), "none", "...nor is there one from before")
+    local target
+    for _, h in ipairs(GK.PublicHiddenList()) do
+        if h.on then target = h end
+    end
+    eq(target and target.why, "you", "orders on a target: only you hide those")
+    GK.db.publicHiddenWhy[POLSE] = "|cffff0000Hacked|r"
+    eq(Why(POLSE), "none", "a saved reason that isn't ours")
+    GK.PublicHide(POLSE, false)
+    GK.PublicHide(KARI, false)
+    eq((GK.db.publicHiddenWhy or {})[KARI], nil, "shown again: no reason left")
+    GK.PublicHide(KARI, true)
+    eq(Why(KARI), "none", "...so hidden again with none, it has none")
+    GK.PublicHide(KARI, false)
+    GK.PublicHide(KARI, true, "fast")
+    eq(Why(KARI), "fast", "...and with one, the new one")
+    W.advance(1)
+    for i = 1, 200 do
+        GK.PublicHide("Name" .. i, true, "seen")
+        W.advance(1)
+    end
+    eq(GK.PublicHidden(KARI), false, "200 since: let go for room")
+    eq((GK.db.publicHiddenWhy or {})[KARI], nil, "...and its reason with it")
+    eq(count(GK.db.publicHiddenWhy), 200, "a reason for each one hidden, no more")
+    eq(Why("Name200"), "seen")
+end, {
+    { "the first kept", "    local fresh = on ~= false and list[key] == nil\n", "    local fresh = on ~= false\n" },
+    { "only ours", "    if fresh and WHY[why] then whys[key] = why end", "    if fresh and why then whys[key] = why end" },
+    { "only ours, read", "why = WHY[whys[who]] and whys[who] or nil }", "why = whys[who] }" },
+    { "forgotten", "        if list[k] == nil then whys[k] = nil end\n", "" },
+})
+
+-- The search box on the tabs (#75; the owner's pick A, 2026-12-07): the rows whose name holds the letters, in any case and
+-- as plain text, a heading kept with its rows and dropped with none left under it. Fails without GK.SearchItems: there
+-- is no such function.
+controlled("ledger: a search keeps the rows whose name holds the letters, any case, and a heading with its rows", function()
+    local GK = bootLedger()
+    local items = {
+        { header = true, name = "FULFILLED" },
+        { name = "Kari Nordmann" }, { name = "Edvard Grim" },
+        { header = true, name = "OPEN" },
+        { name = "Pølse Hans" }, { name = "Gærd Balle" }, { key = "x:no name" },
+    }
+    local function Names(list)
+        local out = {}
+        for _, it in ipairs(list) do out[#out + 1] = (it.header and "#" or "") .. (it.name or it.key) end
+        return table.concat(out, "|")
+    end
+    eq(GK.SearchItems(items, nil), items, "nothing typed: the list as it was")
+    eq(GK.SearchItems(items, ""), items, "...and an empty box the same")
+    eq(Names(GK.SearchItems(items, "KARI")), "#FULFILLED|Kari Nordmann", "any case, and its heading with it")
+    eq(Names(GK.SearchItems(items, "ar")), "#FULFILLED|Kari Nordmann|Edvard Grim", "inside a name, the heading once")
+    eq(Names(GK.SearchItems(items, "an")), "#FULFILLED|Kari Nordmann|#OPEN|Pølse Hans", "under both headings")
+    eq(Names(GK.SearchItems(items, "balle")), "#OPEN|Gærd Balle", "a heading with nothing found under it goes")
+    eq(Names(GK.SearchItems(items, "%a")), "", "plain text: %a is no letter")
+    eq(Names(GK.SearchItems(items, "x:")), "", "a row with no name is never found")
+end, {
+    { "an empty box", '    if type(text) ~= "string" or text == "" then return items end',
+      '    if type(text) ~= "string" then return items end', "UI/Window.lua" },
+    { "any case", '        elseif GK.Lower(it.name or ""):find(want, 1, true) then',
+      '        elseif (it.name or ""):find(want, 1, true) then', "UI/Window.lua" },
+    { "plain text", '        elseif GK.Lower(it.name or ""):find(want, 1, true) then',
+      '        elseif GK.Lower(it.name or ""):find(want) then', "UI/Window.lua" },
+    { "the heading kept", "                out[#out + 1] = head\n", "", "UI/Window.lua" },
+    { "the heading once", "                head = nil\n", "", "UI/Window.lua" },
+})
 
 say(("\n%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)
