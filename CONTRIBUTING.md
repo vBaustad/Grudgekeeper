@@ -102,6 +102,7 @@ line nobody has translated shows in English.
 - **A count is a list of your language's forms:** `T["%d kill"] = { "%d убийство", "%d убийства", "%d убийств" }`.
   Russian has three (1 and 21, 2 to 4 and 22, 5 to 20), French and Portuguese count 0 as 1, Korean and Chinese write
   one line. Write the number in every form, even where English says "once": in Russian 21 takes the first form.
+  Where the English has no number, a word under a count drawn beside it (`"Backer"`), write none.
 - `lua5.1 tests/run.lua` checks every file the TOC loads: only lines, each `%s` and `%d` kept, nothing the code no
   longer says.
 - **What stays English:** what other players read (the guild chat line, mail, a kill order's own note), what is kept or
@@ -111,7 +112,9 @@ line nobody has translated shows in English.
 When you write text a player reads: the whole sentence in one `T["..."]` with `%s` for what changes, never glued
 from pieces, as a translation may need another order. The key is one written string, however long: the check reads
 no `T["a " .. "b"]`. Counts through `GK.Plural(n, "%d kill", "%d kills")` (both
-forms as written strings), `GK.Ordinal(n)`, `GK.AndList(names)`. `string.upper` and `string.lower` know a to z only:
+forms as written strings), `GK.Ordinal(n)`, `GK.AndList(names)`. A count whose case its sentence decides is the whole
+sentence in both forms, `GK.Plural(days, "... in the last %d day.", "... in the last %d days.")`, never a `"%d days"`
+put into it. `string.upper` and `string.lower` know a to z only:
 use `GK.Upper`, `GK.UpperFirst` and `GK.Lower`. Never compare, store or send the drawn words, nor cut a piece off
 them: keep the English, or a value, and translate where it is drawn; for a shorter form ask for one, as
 `GK.Describe(l, c, r, true)` leaves out "Level" and `GK.AgoBare` the "ago". A ledger page (`GK.LedgerPages`) keeps
