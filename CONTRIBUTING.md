@@ -109,11 +109,13 @@ line nobody has translated shows in English.
   own names (Death Note, Shame, Kudos, the titles, the sprees) stay English for now.
 
 When you write text a player reads: the whole sentence in one `T["..."]` with `%s` for what changes, never glued
-from pieces, as a translation may need another order. Counts through `GK.Plural(n, "%d kill", "%d kills")` (both
+from pieces, as a translation may need another order. The key is one written string, however long: the check reads
+no `T["a " .. "b"]`. Counts through `GK.Plural(n, "%d kill", "%d kills")` (both
 forms as written strings), `GK.Ordinal(n)`, `GK.AndList(names)`. `string.upper` and `string.lower` know a to z only:
 use `GK.Upper`, `GK.UpperFirst` and `GK.Lower`. Never compare, store or send the drawn words, nor cut a piece off
 them: keep the English, or a value, and translate where it is drawn; for a shorter form ask for one, as
-`GK.Describe(l, c, r, true)` leaves out "Level" and `GK.AgoBare` the "ago".
+`GK.Describe(l, c, r, true)` leaves out "Level" and `GK.AgoBare` the "ago". A ledger page (`GK.LedgerPages`) keeps
+its English `name`, which is saved and compared, and draws its `title`.
 
 ## Tests
 
