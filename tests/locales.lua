@@ -61,8 +61,9 @@ function M.Lex(src)
         elseif c:match("%d") then
             Skip(i + #src:match("^[%w%.]+", i))
         else
-            out[#out + 1] = { kind = "other", text = c, line = line }
-            Skip(i + 1)
+            local op = src:match("^%.%.%.?", i) or c      -- .. and ... one token each: no dot before a field's name
+            out[#out + 1] = { kind = "other", text = op, line = line }
+            Skip(i + #op)
         end
     end
     return out

@@ -7642,6 +7642,35 @@ test("words: the check finds a file that is wrong, in each way, and passes one t
     Finds("", "is none of the game's languages", "enUS")
 end)
 
+-- A line asked for after .. is one the check reads (" - " .. T["with %s"]): the lexer read .. as two dots, and the name
+-- after a dot as a field, so the line was in no translator's file. Fails without it.
+test("words: a line asked for after .. is read, as anywhere else", function()
+    local texts = {}
+    for _, t in ipairs(LC.Lex('a .. T["x"] ... b.c')) do texts[#texts + 1] = t.text end
+    eq(table.concat(texts, " "), 'a .. T [ "x" ] ... b . c', ".. and ... one token each, a field's dot one of its own")
+    -- every T["..."] written in the code is a key the check knows, read a second way: by a pattern, line by line
+    local code = LC.FromToc()
+    local _, keys = LC.Keys(code)
+    local missing, seen = {}, 0
+    for _, file in ipairs(code) do
+        local f = assert(io.open(file, "rb"))
+        for line in f:read("*a"):gmatch("[^\n]+") do
+            local said = line:match("^(.-)%-%-") or line              -- what stands before a comment
+            for at, key in said:gmatch('()T%["([^"\\]*)"%]') do
+                local before = said:sub(1, at - 1)
+                local field = before:match("[%w_]$") or (before:match("%.$") and not before:match("%.%.$"))
+                if not field then
+                    seen = seen + 1
+                    if not keys[key] then missing[#missing + 1] = file .. ": " .. key end
+                end
+            end
+        end
+        f:close()
+    end
+    eq(table.concat(missing, "; "), "")
+    assert(seen >= 30, "the pattern found the code's lines: " .. seen)
+end)
+
 test("words: a translator's file, started from nothing and brought up to date, checks clean and keeps their lines", function()
     local GK = boot()
     local order, keys = LC.Keys(LC.FromToc())
