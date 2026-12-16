@@ -2709,8 +2709,10 @@ end)
 -- 2026-11-14)
 -- ---------------------------------------------------------------------------
 --- Guild.lua with the letters an order would bring counted, not written (Letters.lua is not loaded).
-local function bootOrders()
-    local GK, LIB = boot({ me = ME })
+local function bootOrders(opts)
+    local o = { me = ME }                        -- opts: boot's, a language's words among them
+    for k, v in pairs(opts or {}) do o[k] = v end
+    local GK, LIB = boot(o)
     assert(loadfile(W.dir .. "Core/Guild.lua"))("Grudgekeeper", GK)
     local letters = {}
     for _, kind in ipairs({ "OrderLetter", "CompleteLetter", "PaidLetter", "ExpiredLetter" }) do
@@ -3098,8 +3100,8 @@ end)
 -- ---------------------------------------------------------------------------
 --- bootOrders with Profile.lua and Window.lua loaded; GK.OpenWindow records the tab it is asked for, as the
 --- window itself needs frames.
-local function bootLedger()
-    local GK, LIB, letters = bootOrders()
+local function bootLedger(opts)
+    local GK, LIB, letters = bootOrders(opts)
     _G.UnitClass = function() return "Warrior", "WARRIOR" end
     _G.UnitRace = function() return "Human", "Human" end
     _G.UnitLevel = function() return 60 end
@@ -7577,6 +7579,119 @@ end, {
       [[h.word:SetFont(HEAD_FONT, P.HEAD_SIZE, "THICKOUTLINE")]], "Effects/Effects.lua" },
 })
 
+-- The ledger in the player's language (UI/Window.lua, groundwork for #39, its step 4): each line asked of the table
+-- whole, and a page's English name, what is saved and compared, kept beside the title it draws. Fails without it:
+-- every line here was English, the reset was read back by its English "r", and "Order " stood before the state.
+local LEDGER_DE = {
+    ["Kill orders"] = "Kopfgelder", ["Back to kill orders"] = "Zur\195\188ck zu den Kopfgeldern",
+    ["Fulfilled"] = "Erf\195\188llt", ["Order fulfilled"] = "Auftrag erf\195\188llt", ["%s by %s"] = "%s von %s",
+    ["Closed"] = "Geschlossen", ["Sort: %s"] = "Sortieren: %s", ["Most gold"] = "Meistes Gold",
+    ["No open kill orders. The last one, on %s, was got by %s %s."] = "Keine offenen Kopfgelder. Das letzte, auf %s, holte %s %s.",
+    ["resets in %d day"] = { "setzt in %d Tag zur\195\188ck", "setzt in %d Tagen zur\195\188ck" },
+    ["Resets in %d day."] = { "Setzt in %d Tag zur\195\188ck.", "Setzt in %d Tagen zur\195\188ck." },
+    ["Just for fun. Scores are self-reported."] = "Nur zum Spa\195\159.",
+    ["Your death put a price on %s"] = "Dein Tod setzte ein Kopfgeld auf %s",
+    ["%s ended your %d-kill spree"] = "%s beendete deine Serie von %d",
+}
+local WINDOW = "UI/Window.lua"
+
+controlled("words: the ledger asks its lines whole, and a page is still opened and sorted by its English name", function()
+    local GK = bootLedger({ locale = "deDE", translate = LEDGER_DE })
+    local names = {}
+    for i, def in ipairs(GK.LedgerPages) do names[i] = def.name end
+    eq(table.concat(names, "|"), "Kill orders|Leaderboard|Death Note|Grudges|News|You", "the English names, kept")
+    local orders, oi = page(GK, "Kill orders")
+    eq(orders.title, "Kopfgelder", "the title drawn")
+    eq(orders.back, "Zur\195\188ck zu den Kopfgeldern", "the way back to it")
+    eq(page(GK, "Leaderboard").title, "Leaderboard", "a line nobody translated: the English")
+    GK.OpenLedgerPage("Kill orders")
+    eq(GK.opened[#GK.opened], oi, "opened by its English name")
+    eq(orders.picker(1).text, "Sortieren: Meistes Gold", "the sort box")
+    orders.picker(1).pick("newest")
+    eq(GK.db.sortBy["Kill orders"], "newest", "the pick kept under the English name")
+    -- the last order got, a sentence of its own; its card closed in the language's words
+    local o = kariSaysGot(GK, time() - 3 * 86400)
+    orders.setView("guild")
+    eq(select(2, orders.items()), "Keine offenen Kopfgelder. Das letzte, auf Aaa, holte Edvard 3 days ago.")
+    local card = GK.CardForSpec({ kind = "poster", order = o, t = { key = o.n } }).rich
+    eq(card.kicker, "Auftrag erf\195\188llt", "the state over the name, whole")
+    local closed
+    for _, sec in ipairs(card.sections or {}) do
+        for _, r in ipairs(sec.rows or {}) do
+            if r[1] == "Geschlossen" then closed = r[2] end
+        end
+    end
+    eq(closed, "Erf\195\188llt von Edvard, 3 days ago", "the Closed row: the state and who got them, whole")
+    -- the News: your own lines are lines of their own, as "your" is no name with 's after it
+    local feed = GK.Store().feed
+    feed[1] = { t = time() - 10, who = ME, kind = "C", au = true, n = "Foe One", c = "ROGUE" }
+    feed[2] = { t = time() - 20, who = ME, kind = "E", n = "Gankalot", c = "MAGE", s = 5 }
+    local news = page(GK, "News").items()
+    eq(news[1].name, "Dein Tod setzte ein Kopfgeld auf Foe One", "your death's order")
+    eq(news[2].name, "Gankalot beendete deine Serie von 5", "your spree ended")
+    -- the reset, after the week's links and at the public board's foot, each asked whole
+    local saved = _G.C_DateAndTime
+    _G.C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return 2 * 86400 - 60 end }
+    local ok, err = pcall(function()
+        local board = page(GK, "Leaderboard")
+        eq(board.linksTail(), "-  setzt in 2 Tagen zur\195\188ck", "after the week's links")
+        GK.PublicActive = function() return true end
+        board.links()[3].click()
+        eq(board.foot(), "Nur zum Spa\195\159. Setzt in 2 Tagen zur\195\188ck.", "the public board's foot")
+    end)
+    _G.C_DateAndTime = saved
+    if not ok then error(err, 0) end
+end, {
+    { "a page's title", 'title = T["Kill orders"], back = T["Back to kill orders"],', 'back = T["Back to kill orders"],', WINDOW },
+    { "the state over the name, whole", "if not open then d.rich.kicker = state[2] end",
+      'if not open then d.rich.kicker = "Order " .. GK.Lower(state[1]) end', WINDOW },
+    { "the Closed row, whole", [[T["%s by %s"]:format(state[1], GK.WhoGotThem(o.doneBy, o.helpers))]],
+      [[(state[1] .. " by " .. GK.WhoGotThem(o.doneBy, o.helpers))]], WINDOW },
+    { "the last one got, whole", "            return items, said.got:format(GK.Show(last.n), GK.Show(last.doneBy), ago)",
+      [[            return items, "No open kill orders. The last one, " .. ("on %s, was got by %s %s."):format(GK.Show(last.n), GK.Show(last.doneBy), ago)]],
+      WINDOW },
+    { "the foot's reset, never read back", 'if foot then return Plural(days, "Resets in %d day.", "Resets in %d days.") end',
+      'if foot then return (ResetText():gsub("^%-%s+r", "R")) .. "." end', WINDOW },
+    { "the week's reset, asked whole", 'return "-  " .. Plural(days, "resets in %d day", "resets in %d days")',
+      'return "-  resets in " .. Plural(days, "%d day", "%d days")', WINDOW },
+    { "your death's order, a line of its own", 'local whomOnly = kind == "AU" and mine', "local whomOnly = false", WINDOW },
+    { "your spree, a line of its own",
+      '                if mine then return T["%s ended your %d-kill spree"]:format(by, e.s or 0) end\n', "", WINDOW },
+    { "the sort box, asked", 'return { text = T["Sort: %s"]:format(text),', 'return { text = "Sort: " .. text,', WINDOW },
+})
+
+-- A to Z and the search in any letters, not only a to z (GK.Lower): string.lower knew no other, so Ärmel came before
+-- ärger and Борис before белла, and БОР found no Борис. Fails without it.
+controlled("words: A to Z and the search in any letters - Ärmel after ärger, Борис after белла", function()
+    local GK = bootLedger()
+    local ARGER, ARMEL = "\195\164rger", "\195\132rmel"                                         -- ärger, Ärmel
+    local BELLA, BORIS = "\208\177\208\181\208\187\208\187\208\176", "\208\145\208\190\209\128\208\184\209\129"  -- белла, Борис
+    local AZ = table.concat({ ARGER, ARMEL, BELLA, BORIS }, "|")
+    local tracked = { [ARMEL] = { t = time() }, [BORIS] = { t = time() }, [ARGER] = { t = time() },
+        [BELLA] = { t = time() } }
+    GK.TrackedList = function() return tracked end                    -- Sightings.lua's, not loaded here
+    local names = {}
+    for _, it in ipairs((page(GK, "Death Note").items())) do
+        if not it.header and it.name then names[#names + 1] = it.name end
+    end
+    eq(table.concat(names, "|"), AZ, "the Death Note, A to Z")
+    local rows = { { name = BORIS }, { name = ARMEL }, { name = BELLA }, { name = ARGER } }
+    GK.db.sortBy = { Test = "name" }
+    local sorted = {}
+    for i, it in ipairs((GK.SortItems(rows, { name = "Test", sortable = true, headings = { { "Name", 48, nil, "name" } } }))) do
+        sorted[i] = it.name
+    end
+    eq(table.concat(sorted, "|"), AZ, "a page sorted by its Name heading")
+    local found = GK.SearchItems(rows, "\208\145\208\158\208\160")                              -- БОР
+    eq(#found == 1 and found[1].name, BORIS, "БОР finds Борис")
+    eq(#GK.SearchItems(rows, "\195\132R"), 2, "ÄR finds ärger and Ärmel")
+end, {
+    { "the Death Note's A to Z", "low = GK.Lower(name) }", "low = name:lower() }", WINDOW },
+    { "a heading's A to Z", [[if not low[it] then low[it] = GK.Lower(it.name or "") end]],
+      [[if not low[it] then low[it] = (it.name or ""):lower() end]], WINDOW },
+    { "the search's letters", "local want, out, head = GK.Lower(text), {}, nil", "local want, out, head = text:lower(), {}, nil", WINDOW },
+})
+
 local LC = require("locales")
 
 test("words: every count in the code gives both its English forms as words the check can read", function()
@@ -9904,10 +10019,10 @@ controlled("ledger: a search keeps the rows whose name holds the letters, any ca
 end, {
     { "an empty box", '    if type(text) ~= "string" or text == "" then return items end',
       '    if type(text) ~= "string" then return items end', "UI/Window.lua" },
-    { "any case", '        elseif (it.name or ""):lower():find(want, 1, true) then',
+    { "any case", '        elseif GK.Lower(it.name or ""):find(want, 1, true) then',
       '        elseif (it.name or ""):find(want, 1, true) then', "UI/Window.lua" },
-    { "plain text", '        elseif (it.name or ""):lower():find(want, 1, true) then',
-      '        elseif (it.name or ""):lower():find(want) then', "UI/Window.lua" },
+    { "plain text", '        elseif GK.Lower(it.name or ""):find(want, 1, true) then',
+      '        elseif GK.Lower(it.name or ""):find(want) then', "UI/Window.lua" },
     { "the heading kept", "                out[#out + 1] = head\n", "", "UI/Window.lua" },
     { "the heading once", "                head = nil\n", "", "UI/Window.lua" },
 })
