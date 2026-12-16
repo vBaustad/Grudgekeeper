@@ -7330,10 +7330,10 @@ test("public: the test panel's mode keeps the board out", function()
 end)
 
 -- ---------------------------------------------------------------------------
--- The words in the player's language (Core/Locale.lua; groundwork for #39)
+-- The words in the player's language (Core/Locale.lua, tests/locales.lua; groundwork for #39)
 -- ---------------------------------------------------------------------------
 -- English is the key and the fallback: with no language's file every line is the English it was, and these cases
--- say that a line set in the table is the one drawn.
+-- say that a line set in the table is the one drawn, and that a language's file is checked before it ships.
 local LOC = "Core/Locale.lua"
 local RU_KILL = { "%d \208\188\208\190\209\128\208\180\208\176", "%d \208\188\208\190\209\128\208\180\209\139",
     "%d \208\188\208\190\209\128\208\180" }                    -- три формы: "морда", "морды", "морд"
@@ -7425,6 +7425,92 @@ end, {
     { "Profile's counts", "local Plural = GK.Plural", 'local Plural = function(n, one, other) return (n == 1 and one or other):format(n) end',
       "UI/Profile.lua" },
 })
+
+local LC = require("locales")
+
+test("words: every count in the code gives both its English forms as words the check can read", function()
+    local code = LC.FromToc()
+    local order, keys, bad = LC.Keys(code)
+    eq(#bad, 0, table.concat(bad, "; "))
+    eq(keys["%d kill"].other, "%d kills")
+    eq(keys["once"].other, "%d times")
+    eq(keys["twice"].other, nil, "a line, not a count")
+    assert(#order >= 19, "the keys: " .. #order)
+end)
+
+-- A language's file is one PR (CONTRIBUTING.md). What is in the TOC is checked here, and the check itself on files
+-- that are wrong in each way it knows.
+test("words: every language's file in the TOC holds only its lines, keeps each %s and %d, and nothing stale", function()
+    local code, langs = LC.FromToc()
+    local _, keys = LC.Keys(code)
+    local GK = boot()
+    for _, lang in ipairs(langs) do
+        local f = assert(io.open(lang.path, "rb"))
+        local problems = LC.Check(f:read("*a"), lang.path, lang.locale, keys, GK.PluralForms(lang.locale))
+        f:close()
+        eq(#problems, 0, table.concat(problems, "\n      "))
+    end
+end)
+
+test("words: the check finds a file that is wrong, in each way, and passes one that is right", function()
+    local GK = boot()
+    local _, keys = LC.Keys(LC.FromToc())
+    local HEAD = 'if GetLocale() ~= "ruRU" then return end\nlocal _, GK = ...\nlocal T = GK.L\n'
+    local function Problems(body, locale)
+        return LC.Check(HEAD:gsub("ruRU", locale or "ruRU") .. body, "Locales/test.lua", locale or "ruRU", keys,
+            GK.PluralForms(locale or "ruRU"))
+    end
+    local function Finds(body, what, locale)
+        local p = Problems(body, locale)
+        assert(table.concat(p, "\n"):find(what, 1, true), "wanted " .. what .. ", got: " .. table.concat(p, "; "))
+    end
+    local good = 'T["%dth"] = "%d-\208\185"\nT["twice"] = "\208\180\208\178\208\176\208\182\208\180\209\139"\n'
+        .. 'T["%d kill"] = { "%d a", "%d b", "%d c" }\nT["once"] = { "%d x", "%d y", "%d z" }\n'
+    eq(table.concat(Problems(good), "; "), "")
+    eq(table.concat(Problems('T["%s and %s"] = "%2$s \208\184 %1$s"\n'), "; "), "", "%2$s puts the second value first")
+    eq(table.concat(Problems('T["%d kill"] = "%d\230\172\161"\n', "zhCN"), "; "), "", "one form: a line will do")
+    Finds('T["Kills of the old days"] = "x"\n', "the code no longer says this")
+    Finds('T["%dth"] = "%s-\208\185"\n', "value 1 is %s, the English %d")
+    Finds('T["%s and %s"] = "%s"\n', "has 1 values to fill, the English 2")
+    Finds('T["%s and %s"] = "%2$d %1$s"\n', "%2$ is %d, the English %s")
+    Finds('T["%s and %s"] = "%1$s %s"\n', "mixes %1$s with plain %s")
+    Finds('T["%s and %s"] = "%1$s"\n', "leaves out value 2")
+    Finds('T["%d kill"] = { "%d a", "%d b" }\n', "3 forms in this language, the line has 2")
+    Finds('T["%d kill"] = "%d a"\n', "is a count: give its 3 forms as a list")
+    Finds('T["once"] = { "%s a", "%d b", "%d c" }\n', "form 1 value 1 is %s, the English %d")
+    Finds('T["twice"] = ""\n', "the translation is not words")
+    Finds('T["twice"] = "a"\nT["twice"] = "b"\n', 'translates "twice" twice')
+    Finds('T["twice"] = "a"\nprint("hi")\n', "uses print")
+    Finds('T["twice"] = "a"\nGK.Plural = nil\n', "sets GK.Plural")
+    Finds('T["twice"] = T["once"]\n', 'reads T["once"]')
+    Finds('Twice = "a"\n', "sets the global Twice")
+    eq(table.concat(Problems("T[\"twice\"] = (\n"), "; "):find("does not load", 1, true) ~= nil, true, "a broken file")
+    local open = LC.Check('local _, GK = ...\nGK.L["twice"] = "a"\n', "Locales/ruRU.lua", "ruRU", keys, 3)
+    assert(table.concat(open, "; "):find('must begin with if GetLocale() ~= "ruRU" then return end', 1, true),
+        "a file with no line of its language sets words for everyone: " .. table.concat(open, "; "))
+    Finds("", "is none of the game's languages", "enUS")
+end)
+
+test("words: a translator's file, started from nothing and brought up to date, checks clean and keeps their lines", function()
+    local GK = boot()
+    local order, keys = LC.Keys(LC.FromToc())
+    local blank = LC.Template("ruRU", order, keys, nil, 3)
+    assert(blank:find('\n--T["%d kill"] = { "%d kill", "%d kills", "%d kills" }\n', 1, true), "a count's three forms")
+    assert(blank:find('\n--T["twice"] = "twice"\n', 1, true), "a line, waiting")
+    assert(blank:find('\n-- UI/Profile.lua\n', 1, true), "grouped by the file that asks")
+    eq(table.concat(LC.Check(blank, "Locales/ruRU.lua", "ruRU", keys, 3), "; "), "", "nothing translated: clean")
+    local have = { ["twice"] = "\208\180\208\178\208\176\208\182\208\180\209\139", ["%d kill"] = RU_KILL,
+        ['say "hi"\\'] = "x" }
+    local done = LC.Template("ruRU", order, keys, have, 3)
+    assert(done:find('\nT["twice"] = "\208\180\208\178\208\176\208\182\208\180\209\139"\n', 1, true), done)
+    assert(not done:find('say "hi"', 1, true), "a line the code no longer says is left out")
+    eq(table.concat(LC.Check(done, "Locales/ruRU.lua", "ruRU", keys, 3), "; "), "")
+    local back = LC.Run(done, "Locales/ruRU.lua", "ruRU")
+    eq(back["twice"], have["twice"])
+    eq(back["%d kill"][3], RU_KILL[3])
+    eq(LC.Quote('a "b"\\c\n'), '"a \\"b\\"\\\\c\\n"', "quotes, a backslash and a line break, on one line")
+    eq(GK.PluralForms("zhTW"), 1)
+end)
 
 -- ---------------------------------------------------------------------------
 -- The public board's orders (Core/PublicOrders.lua, #20)
