@@ -7966,7 +7966,7 @@ end, {
     { "one per target", "        if Earlier(other.expires or 0, other.poster, expires, who) then return end", "", PO },
     { "the first stays", "    if exp ~= exp2 then return exp < exp2 end", "    if exp ~= exp2 then return exp > exp2 end", PO },
     { "ours withdrawn", "            other.rev, other.lostTo = other.rev + 1, who", "            other.rev = other.rev + 1", PO },
-    { "posting", '    if OpenOn(s, key, me) then return false, "Someone has one on them: add your gold to it." end', "", PO },
+    { "posting", '    if OpenOn(s, key, me) then return false, T["Someone has one on them: add your gold to it."] end', "", PO },
     { "two at once", "        if expires - LASTS < now - TOGETHER then return end\n", "", PO },
 })
 
@@ -8612,7 +8612,7 @@ end, {
     { "a level", "D = 7, N = 6, L = 3,", "D = 7, L = 3,", "Core/Public.lua" },
     { "counted", '            if o.state == "p" and not o.notPaid then', '            if o.state == "p" then', PO },
     { "taken back", "    o.notPaid = on == 1 and time() or nil", "    o.notPaid = time()", PO },
-    { "the line", '            Say(nil, ("%s says they were not paid."):format(GK.Show(o.hunter)))', "", "UI/PublicBoard.lua" },
+    { "the line", '            Say(nil, T["%s says they were not paid."]:format(GK.Show(o.hunter)))', "", "UI/PublicBoard.lua" },
 })
 
 -- Ours: a day after our claim the card offers "I was not paid", said on the board and again with our orders, until we
@@ -8733,7 +8733,7 @@ controlled("public orders: under the refusal lock we post and back nothing new, 
     eq(select(2, GK.PublicPledge("Peer Two", 1, 10000)),
         "You refused to pay 3 of 3 public bounties this past week: no new gold for now.")
 end, {
-    { "posting", '    if locked then\n        return false, ("You refused to pay %d of %d public bounties this past week: no new ones for now."):format(refused, owed)\n    end\n', "", PO },
+    { "posting", '    if locked then\n        return false, T["You refused to pay %d of %d public bounties this past week: no new ones for now."]:format(refused, owed)\n    end\n', "", PO },
     { "backing", "    if locked and copper > 0 then", "    if false then", PO },
 })
 
@@ -8829,7 +8829,7 @@ end, {
     { "the poster", "    if who == o.poster then return end           -- a poster does not claim their own order", "", PO },
     { "the pause", "    Pause(s, o.n, now)                           -- nobody posts them for a day (rule 2.7)", "", PO },
     { "paused targets", "    if Paused(s, target, now) then return end", "", PO },
-    { "ours paused", '    if Paused(s, key, now) then return false, "A public order on them was claimed in the last 24 hours." end',
+    { "ours paused", '    if Paused(s, key, now) then return false, T["A public order on them was claimed in the last 24 hours."] end',
       "", PO },
 })
 
@@ -8981,7 +8981,7 @@ controlled("public orders: a week to run - a peer's kept for it, its card in day
     eq(RunsOut(EDVARD, 3), "Runs out: 1h left", "the last two days in hours")
 end, {
     { "48 hours", "local LASTS = 7 * GK.DAY", "local LASTS = 48 * 3600", PO },
-    { "hours to the end", '    if s < 2 * GK.DAY then return ("%dh left")', '    if false then return ("%dh left")', "UI/PublicBoard.lua" },
+    { "hours to the end", '    if s < 2 * GK.DAY then return T["%dh left"]', '    if false then return T["%dh left"]', "UI/PublicBoard.lua" },
     { "a 1.16.0 order first", "        if expires - LASTS < now - TOGETHER then return end\n", "", PO },
 })
 
@@ -9080,9 +9080,9 @@ end, {
     { "the row", "            if place then bits[#bits + 1] = place end", "", "UI/PublicBoard.lua" },
     { "the row's time", "            bits[#bits + 1] = (GK.AgoShort or GK.Ago)(o.at or Posted(o))",
       "            bits[#bits + 1] = (GK.AgoShort or GK.Ago)(Posted(o))", "UI/PublicBoard.lua" },
-    { "where on the card", '    if place then Say("Where", place) end', "", "UI/PublicBoard.lua" },
-    { "when on the card", '    if o.at then Say("When", GK.Ago(o.at)) end', "", "UI/PublicBoard.lua" },
-    { "posted on the card", '    Say("Posted", GK.Ago(Posted(o)))', "", "UI/PublicBoard.lua" },
+    { "where on the card", '    if place then Say(T["Where"], place) end', "", "UI/PublicBoard.lua" },
+    { "when on the card", '    if o.at then Say(T["When"], GK.Ago(o.at)) end', "", "UI/PublicBoard.lua" },
+    { "posted on the card", '    Say(T["Posted"], GK.Ago(Posted(o)))', "", "UI/PublicBoard.lua" },
 })
 
 -- Rule 7.6 (the owner, 2026-12-14: "om du har public på kan du få varsel om hvor de er ... så kan kill list targets
@@ -9221,8 +9221,8 @@ end, {
     { "ten minutes", "    if warnedAt[target] and now - warnedAt[target] < SEEN_WARN_GAP then return end", "", PO },
     { "the row", '            if type(seen) == "table" and seen.t then' .. NL .. "                local when",
       "            if false then" .. NL .. "                local when", "UI/PublicBoard.lua" },
-    { "the card", '    if type(seen) == "table" and seen.t then' .. NL .. '        Say("Last seen"',
-      "    if false then" .. NL .. '        Say("Last seen"', "UI/PublicBoard.lua" },
+    { "the card", '    if type(seen) == "table" and seen.t then' .. NL .. '        Say(T["Last seen"]',
+      "    if false then" .. NL .. '        Say(T["Last seen"]', "UI/PublicBoard.lua" },
     { "the pin", "                list[#list + 1] = { o = o, m = s.m, x = s.x / 1000, y = s.y / 1000, public = true }",
       "", "UI/MapPins.lua" },
 })
@@ -9245,6 +9245,146 @@ end, {
     { "now, asked", [[now and T["just now"] or when)]], [[when == "now" and "just now" or when)]], "UI/PublicBoard.lua" },
     { "the level, asked short", [[or o.rf) or nil, true)]], [[or o.rf) or nil):gsub("^Level ", "")]],
       "UI/PublicBoard.lua" },
+})
+
+-- The public board in a language (#39's step 5): its rows, its cards, the Post window's refusals, the rules and the hidden
+-- players' window each ask for their lines whole, and a count's words go by the count. Fails without it: each was English,
+-- the race by its English name, and "from 2 players" put an s on "player".
+local PUBLIC_DE = {
+    ["by %s"] = "von %s", ["PUBLIC - %s"] = "ÖFFENTLICH - %s", ["Orc"] = "Ork", ["you"] = "dir",
+    ["Public order"] = "Öffentlicher Auftrag", ["Your public order"] = "Dein öffentlicher Auftrag",
+    ["Bounty"] = "Kopfgeld", ["from %d player"] = { "von %d Spieler", "von %d Spielern" },
+    ["Runs out"] = "Läuft ab", ["left"] = "übrig", ["Backer"] = { "Unterstützer", "Unterstützende" },
+    ["The order"] = "Der Auftrag", ["Posted by"] = "Gepostet von", ["%s, not in your guild"] = "%s, nicht in deiner Gilde",
+    ["Why"] = "Warum", ["Ganking"] = "Ganken",
+    ["Put gold on it"] = "Gold drauflegen", ["Hide %s"] = "%s ausblenden", ["Hide this target"] = "Ziel ausblenden",
+    ["Withdraw"] = "Zurückziehen",
+    -- the Post window's refusals (PublicOrders.lua): one from a table made as the file loads, one asked as it is said
+    ["They are on your faction."] = "Sie sind in deiner Fraktion.", ["Not a player's name."] = "Kein Spielername.",
+    -- the rules: a sentence with its count in it, and a length in another
+    ["Public board rules"] = "Regeln der öffentlichen Tafel", ["Who can be a target"] = "Wer Ziel sein kann",
+    ["Players who killed you or a guildmate in the last %d day."] = {
+        "Wer dich oder jemanden aus deiner Gilde am letzten %d Tag getötet hat.",
+        "Wer dich oder jemanden aus deiner Gilde in den letzten %d Tagen getötet hat." },
+    ["Reward"] = "Belohnung", ["Up to %d gold. An order lasts %s."] = "Bis zu %d Gold. Ein Auftrag läuft %s.",
+    ["%d day"] = { "%d Tag", "%d Tage" },
+    -- the score card
+    ["#%d this week - public"] = "#%d diese Woche - öffentlich", ["Points"] = "Punkte", ["this week"] = "diese Woche",
+    -- the hidden players' window
+    ["Hidden players"] = "Ausgeblendete Spieler", ["Hidden %s"] = "Ausgeblendet %s", ["Orders on %s"] = "Aufträge auf %s",
+    ["Said a lower level than before"] = "Nannte eine niedrigere Stufe als zuvor", ["Unhide"] = "Einblenden",
+}
+
+controlled("words: the public board asks its lines whole - rows, cards, refusals, rules and hidden players", function()
+    local GK, LIB = boardOn({ translate = PUBLIC_DE })
+    boardPages(GK)
+    -- a stranger's order: its row says by whom and what they are, its card its words
+    W.hearBoard(KARI, order(GK, { id = 1, name = GANK }))
+    local row
+    for _, it in ipairs(GK.PublicItems()) do
+        if it.name == GANK then row = it end
+    end
+    eq(row.sub, "von " .. GK.Show(KARI) .. " - 3 days ago")
+    eq(row.desc, "40 Ork", "the race in the player's words")
+    local card = GK.PublicCard(KARI, 1)
+    eq(card.rich.kicker, "Öffentlicher Auftrag")
+    eq(card.rich.tiles[1][2], "Kopfgeld")
+    eq(card.rich.tiles[1][3], "von 1 Spieler", "the poster's gold alone: the form for one")
+    eq(card.rich.tiles[2][2] .. " / " .. card.rich.tiles[2][3], "Läuft ab / übrig")
+    eq(card.rich.sections[1].head, "Der Auftrag")
+    local facts = {}
+    for _, r in ipairs(card.rich.sections[1].rows) do facts[r[1]] = r[2] end
+    eq(facts["Gepostet von"], GK.Show(KARI) .. ", nicht in deiner Gilde")
+    eq(facts["Warum"], "Ganken")
+    eq(card.buttons[1][1], "Gold drauflegen")
+    eq(card.buttons[2][1], "Kari ausblenden")
+    eq(card.buttons[3][1], "Ziel ausblenden")
+    -- our gold on it: two give, the form for more, and it is ours on Mine, its line led by the tag's words
+    assert(GK.PublicPledge(KARI, 1, 50000))
+    eq(GK.PublicCard(KARI, 1).rich.tiles[1][3], "von 2 Spielern")
+    eq(GK.PublicMineItems()[1].sub, "ÖFFENTLICH - von " .. GK.Show(KARI) .. " - 3 days ago")
+    -- our own order: its kicker, nobody backing it in the count's form, and Withdraw
+    GK.char.foes["Other Orc"] = { k = 0, d = 1, hits = {}, last = time(), lastDeath = time() - 60 }
+    local mine = assert(GK.PublicPost({ key = "Other Orc", rf = "Orc", l = 52 }, 200000, "c"))
+    local own = GK.PublicCard(mine.poster, mine.id)
+    eq(own.rich.kicker, "Dein öffentlicher Auftrag")
+    eq(own.rich.tiles[3][2], "Unterstützende", "no backers: the form for more than one")
+    eq(own.rich.sections[1].rows[1][2], "dir", "posted by you")
+    eq(own.buttons[1][1], "Zurückziehen")
+    -- the Post window's refusals
+    eq(select(2, GK.PublicCanPost({ key = "Some Human", rf = "Human", l = 40 })), "Sie sind in deiner Fraktion.")
+    eq(select(2, GK.PublicCanPost({ key = "x" })), "Kein Spielername.")
+    -- the rules: a count's own form, and a length as the language says it
+    local shown
+    GK.ShowNotes = function(head, _, p) shown = { head = head, p = p } end      -- Letters.lua's
+    GK.OpenPublicRules()
+    eq(shown.head, "Regeln der öffentlichen Tafel")
+    local said = {}
+    for _, part in ipairs(shown.p[2]) do
+        for _, point in ipairs(part[2]) do said[point[1]] = point[2] end
+    end
+    eq(said["Wer Ziel sein kann"], "Wer dich oder jemanden aus deiner Gilde in den letzten 7 Tagen getötet hat.")
+    eq(said["Belohnung"], "Bis zu 50 Gold. Ein Auftrag läuft 7 Tage.")
+    -- a stranger's row on the public leaderboard, as a card
+    W.hearBoard(EDVARD, signed(GK, "L", 1, 50, "WARRIOR", GK.WeekId(), 500, 60, 0, 0, "A"))
+    local sc = assert(GK.PublicScoreCard(EDVARD), "Edvard's card")
+    eq(sc.rich.kicker, "#1 diese Woche - öffentlich")
+    eq(sc.rich.tiles[1][2] .. " / " .. sc.rich.tiles[1][3], "Punkte / diese Woche")
+    -- the hidden players' window, on frames that keep the words set on them (only a method's name answers)
+    local object = {}
+    object.__index = function(_, name)
+        if name == "SetText" then return function(f, text) rawset(f, "said", text) end end
+        if name == "GetText" then return function(f) return rawget(f, "said") end end
+        if name:find("^Create") then return function() return setmetatable({}, object) end end
+        if name:find("^%u") then return function() end end
+        return nil
+    end
+    local function Frame() return setmetatable({}, object) end
+    local createFrame = _G.CreateFrame
+    _G.CreateFrame = Frame
+    GK.Ink = function() end
+    GK.PlaceSheet = function() end
+    GK.FrameBox = function() return Frame() end
+    GK.FrameButton = function(_, text) local b = Frame() b.label = text return b end
+    GK.MakeFrameSheet = function(name, _, _, title) local f = Frame() f.title = title _G[name] = f return f end
+    GK.PublicHide("Low Liar", true, "lower")
+    W.advance(60)
+    GK.PublicHideOrdersOn(GANK)
+    GK.OpenHiddenPlayers()
+    local f = _G.GrudgekeeperHiddenPlayers
+    eq(f.title, "Ausgeblendete Spieler")
+    eq(f.rows[1].name.said, "Aufträge auf " .. GK.Show(GANK), "a hidden target, hidden last")
+    eq(f.rows[2].name.said, GK.Show("Low Liar"))
+    eq(f.rows[2].why.said, "Nannte eine niedrigere Stufe als zuvor")
+    eq(f.rows[2].when.said, "Ausgeblendet 3 days ago")
+    eq(f.rows[2].unhide.label, "Einblenden")
+    _G.CreateFrame, _G.GrudgekeeperHiddenPlayers = createFrame, nil
+end, {
+    { "a row", [[T["by %s"]:format(GK.Show(o.poster))]], [[("by %s"):format(GK.Show(o.poster))]], "UI/PublicBoard.lua" },
+    { "a race", [[Orc = T["Orc"],]], [[Orc = "Orc",]], "UI/PublicBoard.lua" },
+    { "the kicker", 'mine and T["Your public order"] or T["Public order"]',
+      'mine and T["Your public order"] or "Public order"', "UI/PublicBoard.lua" },
+    { "a count's form", [[GK.Plural(givers, "from %d player", "from %d players")]],
+      [[("from %d player%s"):format(givers, givers == 1 and "" or "s")]], "UI/PublicBoard.lua" },
+    { "a fact", [[Say(T["Posted by"], LIB.KnownGuildie(o.poster)]], [[Say("Posted by", LIB.KnownGuildie(o.poster)]],
+      "UI/PublicBoard.lua" },
+    { "a button", [[{ T["Hide %s"]:format(FirstName(o.poster)),]], [[{ "Hide " .. FirstName(o.poster),]],
+      "UI/PublicBoard.lua" },
+    { "Mine's tag", [[T["PUBLIC - %s"]:format(it.sub)]], [["PUBLIC - " .. it.sub]], "UI/PublicBoard.lua" },
+    { "no backers", [[GK.Plural(n, "Backer", "Backers")]], [[n == 1 and "Backer" or "Backers"]], "UI/PublicBoard.lua" },
+    { "a refusal kept as the file loads", [[["our side"] = T["They are on your faction."] }]],
+      [[["our side"] = "They are on your faction." }]], PO },
+    { "a refusal asked", [[return false, T["Not a player's name."] end]], [[return false, "Not a player's name." end]], PO },
+    { "the rules' head", [[GK.ShowNotes(T["Public board rules"],]], [[GK.ShowNotes("Public board rules",]],
+      "UI/PublicBoard.lua" },
+    { "a length", [[return GK.Plural(Days(s), "%d day", "%d days") end]], [[return ("%d days"):format(Days(s)) end]],
+      "UI/PublicBoard.lua" },
+    { "the score card", [[kicker = rank and T["#%d this week - public"]:format(rank)]],
+      [[kicker = rank and ("#%d this week - public"):format(rank)]], "UI/PublicBoard.lua" },
+    { "the window's title", [[W, H, T["Hidden players"])]], [[W, H, "Hidden players")]], "UI/PublicBoard.lua" },
+    { "why they are hidden", [[lower = T["Said a lower level than before"],]], [[lower = "Said a lower level than before",]],
+      "UI/PublicBoard.lua" },
+    { "when they were hidden", [[T["Hidden %s"]:format(GK.Ago(h.t))]], [[("Hidden " .. GK.Ago(h.t))]], "UI/PublicBoard.lua" },
 })
 
 -- At most 20 of ours an hour, under the 50 a client says (rule 8.3), so a camp full of targets never crowds out our own
