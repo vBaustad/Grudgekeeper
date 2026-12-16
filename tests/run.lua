@@ -2709,10 +2709,8 @@ end)
 -- 2026-11-14)
 -- ---------------------------------------------------------------------------
 --- Guild.lua with the letters an order would bring counted, not written (Letters.lua is not loaded).
-local function bootOrders(opts)
-    local o = { me = ME }                        -- opts: boot's, a language's words among them
-    for k, v in pairs(opts or {}) do o[k] = v end
-    local GK, LIB = boot(o)
+local function bootOrders()
+    local GK, LIB = boot({ me = ME })
     assert(loadfile(W.dir .. "Core/Guild.lua"))("Grudgekeeper", GK)
     local letters = {}
     for _, kind in ipairs({ "OrderLetter", "CompleteLetter", "PaidLetter", "ExpiredLetter" }) do
@@ -3101,7 +3099,7 @@ end)
 --- bootOrders with Profile.lua and Window.lua loaded; GK.OpenWindow records the tab it is asked for, as the
 --- window itself needs frames.
 local function bootLedger(opts)
-    local GK, LIB, letters = bootOrders(opts)
+    local GK, LIB, letters = bootOrders()
     _G.UnitClass = function() return "Warrior", "WARRIOR" end
     _G.UnitRace = function() return "Human", "Human" end
     _G.UnitLevel = function() return 60 end
@@ -3110,6 +3108,8 @@ local function bootLedger(opts)
     GK.OnLook = GK.OnLook or function() end
     GK.Seen = function() return nil end                          -- Sightings.lua's: nobody in sight
     GK.FaceOf = function() return {} end
+    -- opts.translate: a language's lines, set before the ledger's files ask for them, as a file in Locales/ is
+    for key, words in pairs(opts and opts.translate or {}) do GK.L[key] = words end
     for _, file in ipairs({ "UI/Profile.lua", "UI/Window.lua" }) do
         W.loadFile(file, GK)                     -- through W, so a control can cut a rule out of it
     end
@@ -7596,7 +7596,7 @@ local LEDGER_DE = {
 local WINDOW = "UI/Window.lua"
 
 controlled("words: the ledger asks its lines whole, and a page is still opened and sorted by its English name", function()
-    local GK = bootLedger({ locale = "deDE", translate = LEDGER_DE })
+    local GK = bootLedger({ translate = LEDGER_DE })
     local names = {}
     for i, def in ipairs(GK.LedgerPages) do names[i] = def.name end
     eq(table.concat(names, "|"), "Kill orders|Leaderboard|Death Note|Grudges|News|You", "the English names, kept")
