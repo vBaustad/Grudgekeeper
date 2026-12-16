@@ -7548,8 +7548,8 @@ end, {
     { "you first in the lines, asked", YOU_FIRST .. "    for i, g in ipairs(out) do",
       YOU_COMPARED .. "    for i, g in ipairs(out) do", "UI/NotesUI.lua" },
     { "you first in the rows, asked", YOU_FIRST .. "    local rows = {}", YOU_COMPARED .. "    local rows = {}", "UI/NotesUI.lua" },
-    { "the Latest tile's own time", [[rich.tiles[3] = { GK.AgoBare(latest), "Latest"]],
-      [[rich.tiles[3] = { (GK.Ago(latest):gsub(" ago$", "")), "Latest"]], "UI/NotesUI.lua" },
+    { "the Latest tile's own time", [=[rich.tiles[3] = { GK.AgoBare(latest), T["Latest"]]=],
+      [=[rich.tiles[3] = { (GK.Ago(latest):gsub(" ago$", "")), T["Latest"]]=], "UI/NotesUI.lua" },
 })
 
 controlled("words: a kill order you got says you in the language's word, in gold; a headline writes any alphabet", function()
@@ -10077,7 +10077,7 @@ controlled("a card for nobody's list: plain notes, the rest counted; nothing wri
     eq(e.sections[1].kind, "facts")
     eq(e.sections[1].rows[1][2], "Nothing is written down about them.")
 end, {
-    { "no word over the name", 'rich.kicker = "Notes"', "rich.kicker = nil", NU },
+    { "no word over the name", 'rich.kicker = T["Notes"]', "rich.kicker = nil", NU },
 })
 
 -- What hid each hidden player (#77): "vi vet ikke hvordan han dukket opp der" (the owner, 2026-12-07), of a player
@@ -10166,6 +10166,246 @@ end, {
     { "the heading kept", "                out[#out + 1] = head\n", "", "UI/Window.lua" },
     { "the heading once", "                head = nil\n", "", "UI/Window.lua" },
 })
+
+-- ---------------------------------------------------------------------------
+-- #39, step 6: the grudge file, Shame and Kudos, and the tooltip line, in another language
+-- ---------------------------------------------------------------------------
+local PROFILE, SOCIAL, NOTES_CORE = "UI/Profile.lua", "UI/Social.lua", "Core/Notes.lua"
+
+-- German, as a Locales/deDE.lua would set it: a line, or a count's forms in a list
+local GERMAN_FILE = {
+    ["Killed us: %s - %s."] = "Hat uns getötet: %s - %s.", ["%d time"] = { "%d Mal", "%d Mal" },
+    ["You: %s, %s, %s - your nemesis."] = "Du: %s, %s, %s - deine Nemesis.", ["Your nemesis"] = "Deine Nemesis",
+    ["%d kill"] = { "%d Sieg", "%d Siege" }, ["%d assist"] = { "%d Hilfe", "%d Hilfen" },
+    ["%d death"] = { "%d Tod", "%d Tode" }, ["Kill"] = { "Sieg", "Siege" }, ["Death"] = { "Tod", "Tode" },
+    ["on us"] = "gegen uns", ["on %s"] = "gegen %s", ["by us"] = "durch uns", ["by %s"] = "durch %s",
+    ["You"] = "Du", ["killed them twice"] = "zweimal besiegt", ["died to them once"] = { "einmal gefallen", "%d-mal gefallen" },
+    ["They killed"] = "Sie töteten", ["Last seen"] = "Zuletzt gesehen", ["not lately"] = "länger nicht",
+    ["A GRUDGE"] = "EIN GROLL", ["killed us"] = "uns getötet",
+    ["Post a kill order"] = "Kopfgeld aussetzen", ["Add to Death Note"] = "In die Death Note",
+    ["Forget grudge"] = "Groll vergessen",
+}
+
+controlled("words: a grudge file in another language - each line a sentence of its own, the tiles and history its words", function()
+    local GK = bootLedger({ translate = GERMAN_FILE })
+    GK.Store().wanted[GANK] = { victims = { [KARI] = 2 }, last = time() - 30 }
+    GK.char.foes[GANK] = { k = 2, d = 1 }
+    GK.TrackSaying = function() end                  -- Sightings.lua's: the Death Note button is offered
+    local d = GK.PosterCard({ key = GANK })
+    eq(table.concat(d.lines, "|"), "Hat uns getötet: 2 Mal - Kari 2.|Du: 2 Siege, 0 Hilfen, 1 Tod - deine Nemesis.")
+    eq(d.title, "EIN GROLL")
+    eq(d.rich.sub, "Deine Nemesis")
+    eq(table.concat(d.rich.tiles[1], "|", 1, 3), "2|Siege|gegen uns", "the kills tile, no guild")
+    eq(table.concat(d.rich.tiles[2], "|", 1, 3), "0|Tode|durch uns")
+    eq(table.concat(d.rich.tiles[3], "|"), "-|Zuletzt gesehen|länger nicht")
+    local history = d.rich.sections[#d.rich.sections].rows
+    eq(history[1][1] .. ": " .. history[1][2], "Du: zweimal besiegt, einmal gefallen", "your own, each a phrase")
+    eq(history[2][1], "Sie töteten")
+    local buttons = {}
+    for i, b in ipairs(d.buttons) do buttons[i] = b[1] end
+    eq(table.concat(buttons, "|"), "Kopfgeld aussetzen|In die Death Note|Groll vergessen")
+    -- in a guild the tiles name it, in the language's own words around it
+    GK.shotGuild = "YippYapp"
+    d = GK.PosterCard({ key = GANK })
+    eq(d.rich.tiles[1][3] .. "|" .. d.rich.tiles[2][3], "gegen YippYapp|durch YippYapp")
+end, {
+    { "the Killed us line, asked whole", [[lines[#lines + 1] = T["Killed us: %s - %s."]:format(]],
+      [[lines[#lines + 1] = ("Killed us: %s - %s."):format(]], PROFILE },
+    { "the You line, asked whole", [[(nemesis and T["You: %s, %s, %s - your nemesis."] or T["You: %s, %s, %s."])]],
+      [[(nemesis and "You: %s, %s, %s - your nemesis." or "You: %s, %s, %s.")]], PROFILE },
+    { "the kills tile's guild, asked", [[guild and T["on %s"]:format(guild) or T["on us"] }]],
+      [["on " .. (guild or "us") }]], PROFILE },
+    { "the deaths tile's guild, asked", [[guild and T["by %s"]:format(guild) or T["by us"] }]],
+      [["by " .. (guild or "us") }]], PROFILE },
+    { "your history, a phrase whole", [[said[#said + 1] = f.k == 2 and T["killed them twice"] or]],
+      [[said[#said + 1] = f.k == 2 and "killed them twice" or]], PROFILE },
+    { "the Last seen tile, asked", [[or { "-", T["Last seen"], T["not lately"] }]], [[or { "-", "Last seen", "not lately" }]],
+      PROFILE },
+    { "the buttons, asked", [[d.buttons[#d.buttons + 1] = { T["Add to Death Note"], function()]],
+      [[d.buttons[#d.buttons + 1] = { "Add to Death Note", function()]], PROFILE },
+})
+
+local GERMAN_RECORD = {
+    ["point"] = { "Punkt", "Punkte" }, ["Point"] = { "Punkt", "Punkte" }, ["Kill"] = { "Sieg", "Siege" },
+    ["Death"] = { "Tod", "Tode" }, ["%d kill"] = { "%d Sieg", "%d Siege" }, ["%d death"] = { "%d Tod", "%d Tode" },
+    ["%d assist"] = { "%d Hilfe", "%d Hilfen" }, ["%d point"] = { "%d Punkt", "%d Punkte" },
+    ["All time: %s, %s, %s."] = "Insgesamt: %s, %s, %s.", ["This week: %s, %s, %s, %s."] = "Diese Woche: %s, %s, %s, %s.",
+    ["#%d this week"] = "Platz %d diese Woche", ["Place"] = "Platz", ["of %d all time"] = "von %d insgesamt",
+    ["%d this week"] = "%d diese Woche", ["Highlights"] = "Höhepunkte", ["Kill streak"] = "Serie",
+    ["your best yet"] = "deine beste bisher", ["best ever %d"] = "beste je %d", ["Leaderboard"] = "Bestenliste",
+    ["Kill streak: %d now, best %d."] = "Serie: %d jetzt, beste %d.",
+    -- a stranger's card, once they answered
+    ["Not in your guild"] = "Nicht in deiner Gilde", ["Points"] = "Punkte", ["Kills"] = "Siege", ["Deaths"] = "Tode",
+    ["Assists"] = "Hilfen", ["Best kill streak: %d."] = "Beste Serie: %d.", ["Best spree"] = "Beste Serie",
+    ["%d kills in a row"] = { "%d Sieg in Folge", "%d Siege in Folge" },
+}
+
+controlled("words: a guildie's record and a stranger's score in another language", function()
+    local GK, LIB = bootLedger({ translate = GERMAN_RECORD })
+    GK.char.points, GK.char.kills, GK.char.deaths, GK.char.assists = 12, 3, 1, 2
+    GK.char.streak, GK.char.bestStreak = 2, 4
+    local d = GK.RecordCard(ME)
+    eq(d.caption, "Punkte")
+    local lines = table.concat(d.lines, "|")
+    assert(lines:find("Insgesamt: 3 Siege, 2 Hilfen, 1 Tod.", 1, true), lines)
+    assert(lines:find("Serie: 2 jetzt, beste 4.", 1, true), lines)
+    eq(d.rich.tiles[1][2] .. "|" .. d.rich.tiles[2][2] .. "|" .. d.rich.tiles[3][2], "Punkte|Siege|Tod")
+    eq(d.rich.sections[1].head, "Höhepunkte")
+    local streak
+    for _, row in ipairs(d.rich.sections[1].rows) do
+        if row[1] == "Serie" then streak = row end
+    end
+    eq(streak and streak[3], "beste je 4", "your streak under your best")
+    eq(d.buttons[1][1], "Bestenliste")
+    -- a stranger asked for their score, who answers: their tiles and lines, in the language's words
+    local asked
+    W.sendAnswer = function(text) asked = text:match("^A;1;(%d+)$") or asked return 0 end
+    GK.StartProfiles()
+    assert(GK.AskProfile("Odd Stranger"), "the ask went out")
+    assert(asked, "the ask's number")
+    LIB.fire("CHAT_MSG_ADDON", "GKProfile", ("R;1;%s;40;5;2;1;1"):format(asked), "WHISPER", "Odd Stranger")
+    local s = GK.StrangerCard("Odd Stranger", {})
+    eq(table.concat(s.lines, "|"), "Insgesamt: 5 Siege, 1 Hilfe, 2 Tode.|Beste Serie: 1.")
+    eq(s.rich.kicker, "Nicht in deiner Gilde")
+    local tiles = {}
+    for i, t in ipairs(s.rich.tiles) do tiles[i] = t[2] end
+    eq(table.concat(tiles, "|"), "Punkte|Siege|Tode|Hilfen")
+    eq(s.rich.sections[1].rows[1][1] .. ": " .. s.rich.sections[1].rows[1][2], "Beste Serie: 1 Sieg in Folge")
+end, {
+    { "the record's caption, a count", [[caption = Plural(p, "point", "points") }]],
+      [[caption = p == 1 and "point" or "points" }]], PROFILE },
+    { "All time, asked whole", [[lines[#lines + 1] = r.a and T["All time: %s, %s, %s."]:format(kills, Assists(r.a), deaths)]],
+      [[lines[#lines + 1] = r.a and ("All time: %s, %s, %s."):format(kills, Assists(r.a), deaths)]], PROFILE },
+    { "the streak line, asked", [[lines[#lines + 1] = T["Kill streak: %d now, best %d."]:format(r.st or 0, r.bs)]],
+      [[lines[#lines + 1] = ("Kill streak: %d now, best %d."):format(r.st or 0, r.bs)]], PROFILE },
+    { "the highlights' head, asked", [[rich.sections[1] = { head = T["Highlights"], kind = "highlights", rows = highlights }]],
+      [[rich.sections[1] = { head = "Highlights", kind = "highlights", rows = highlights }]], PROFILE },
+    { "best ever, asked", [[best > streak and T["best ever %d"]:format(best) or]], [[best > streak and ("best ever %d"):format(best) or]],
+      PROFILE },
+    { "the stranger's lines, asked", [[if h.bs > 0 then d.lines[2] = T["Best kill streak: %d."]:format(h.bs) end]],
+      [[if h.bs > 0 then d.lines[2] = ("Best kill streak: %d."):format(h.bs) end]], PROFILE },
+    { "the stranger's kicker, asked", [[kicker = LIB.KnownGuildie(key) and T["Your guild"] or T["Not in your guild"],]],
+      [[kicker = LIB.KnownGuildie(key) and "Your guild" or "Not in your guild",]], PROFILE },
+    { "the stranger's tiles, asked", [[{ Tile(h and h.d), T["Deaths"] },]], [[{ Tile(h and h.d), "Deaths" },]], PROFILE },
+    { "the best spree, a count", [[rows = { { T["Best spree"], Plural(h.bs, "%d kills in a row", "%d kills in a row") } } }]],
+      [[rows = { { T["Best spree"], ("%d kills in a row"):format(h.bs) } } }]], PROFILE },
+})
+
+local GERMAN_NOTES = {
+    ["Also has %s:"] = "Auch auf %s:", ["votes"] = "Stimmen", ["Add a note"] = "Notiz schreiben", ["More..."] = "Mehr...",
+    ["Take off %s"] = "Von %s nehmen", ["Give kudos"] = "Kudos geben", ["Vote on a note"] = "Über eine Notiz abstimmen",
+    ["Delete my note"] = "Meine Notiz löschen", ["Put on Shame"] = "Auf Shame setzen", ["Up"] = "Hoch", ["Down"] = "Runter",
+    ["Notes"] = "Notizen", ["Newest"] = "Neueste", ["%s, on %s"] = "%s, auf %s", ["%s: %s"] = "%s: %s",
+    ["Players"] = { "Spieler", "Spieler" }, ["Player"] = { "Spieler", "Spieler" }, ["Votes"] = "Stimmen",
+    ["Latest"] = "Zuletzt", ["Tags"] = "Tags",
+    ["TRACKED GUILD"] = "VERFOLGTE GILDE", ["Anyone of theirs near warns you."] = "Jeder von ihnen in der Nähe warnt dich.",
+    ["Tracked by %s, %s."] = "Verfolgt von %s, %s.", ["Score: we killed them %d, they killed us %d."] =
+        "Stand: wir %d, sie %d.", ["Nobody of theirs seen in the last 15 minutes."] = "Niemand von ihnen gesehen.",
+    ["Stop tracking"] = "Nicht mehr verfolgen", ["Karma"] = "Karma", ["name, A to Z"] = "Name, A bis Z",
+    ["%s is on your %s list."] = "%s steht auf deiner %s-Liste.", ["%s is off your lists."] = "%s ist von deinen Listen.",
+    ["Toxic"] = "Giftig", ["%s and %s"] = "%s und %s",
+    ["You have %d note on them already - remove one first."] =
+        { "Du hast schon %d Notiz - lösche zuerst eine.", "Du hast schon %d Notizen - lösche zuerst eine." },
+}
+
+controlled("words: Shame and Kudos in another language - the card, its menu, a tracked guild, the page and its replies", function()
+    local GK = bootUI({ translate = GERMAN_NOTES })
+    local W2 = require("wow_mock")
+    W.receive(GK, KARI, msg("N", 1, GANK, 1, B + 10, "", "Toxic", "ROGUE", "Orc", 60, "hers"))
+    W.receive(GK, KARI, msg("L", 1, GANK, "watch", B + 11))
+    GK.AddNote(GANK, "my own", nil, "kudos")
+    GK.SetMark(GANK, "kudos")
+    -- the card: the first list under its own name, the other as "also"; the tag in the language, stored in English
+    local d = GK.NoteCard(GANK, "kudos")
+    local lines = table.concat(d.lines, "|")
+    assert(lines:find("|Auch auf Shame:|", 1, true), lines)
+    eq(d.caption, "Stimmen")
+    eq(d.buttons[1][1] .. "|" .. d.buttons[2][1], "Notiz schreiben|Mehr...")
+    eq(GK.TagWords("Toxic"), "Giftig")
+    eq(GK.TagWords("their own words"), "their own words", "a tag of a player's own stays as written")
+    for _, n in ipairs(GK.NotesOf(GANK)) do
+        if not n.mine then eq(n.tag, "Toxic", "Kari's tag kept, and sent on, in English") end
+    end
+    -- the More menu
+    local root = fakeNode("root")
+    GK.NoteMenu(root, GANK)
+    eq(labels(root), "Auf Shame setzen|Von Kudos nehmen|Über eine Notiz abstimmen|Meine Notiz löschen")
+    eq(labels(kid(root, "Über eine Notiz abstimmen").kids[1]), "Hoch|Runter")
+    -- the notes' rows on a poster in the ledger, asked as rows, and as lines where there is no room for rows
+    W2.posterLines, W2.posterRich = {}, true
+    local p = GK.PosterCard({ key = GANK })
+    W2.posterLines, W2.posterRich = nil, nil
+    local sec = p.rich.sections[1]
+    eq(sec.head, "Notizen")
+    eq(sec.rows[1][1] .. " = " .. sec.rows[1][2], "Notizen = 2, auf Shame und Kudos", "the tag goes with my own list's")
+    eq(sec.rows[2][1], "Neueste")
+    eq(p.lines[1], "Notizen: 2, auf Shame und Kudos")
+    -- the Karma page's headings
+    local karma = page(GK, "Karma")
+    eq(karma.headings[1][1] .. "|" .. karma.headings[1][5] .. "|" .. karma.headings[2][1], "Spieler|Name, A bis Z|Stimmen")
+    -- a tracked guild's card
+    GK.Store().watch = { name = "Bad Guild", by = KARI, ts = B }
+    local g = GK.GuildCard("Bad Guild")
+    eq(g.title, "VERFOLGTE GILDE")
+    eq(g.info, "Jeder von ihnen in der Nähe warnt dich.")
+    eq(g.lines[1], "Verfolgt von Kari, 3 days ago.")
+    -- /grudge move, and a refusal from the book
+    GK.RunNotesCommand("move", GANK .. " shame")
+    eq(W.printed[#W.printed]:sub(#GK.TAG + 3), GANK .. " steht auf deiner Shame-Liste.")
+    for i = 1, 19 do GK.AddNote(GANK, "n" .. i, nil, "kudos") end
+    local ok, why = GK.AddNote(GANK, "one too many", nil, "kudos")
+    eq(ok, nil)
+    eq(why, "Du hast schon 20 Notizen - lösche zuerst eine.")
+end, {
+    { "Also has, asked whole", [[or T["Also has %s:"]:format(WORD[list])]], [[or ("Also has " .. WORD[list] .. ":")]], NU },
+    { "the card's buttons, asked", [[d.buttons[1] = { T["Add a note"], function()]], [[d.buttons[1] = { "Add a note", function()]],
+      NU },
+    { "Take off, asked whole", [[T["Take off %s"]:format(WORD[list])]], [[("Take off " .. WORD[list])]], NU },
+    { "a preset tag drawn in the language", "    return TAG_SAID[tag] or tag", "    return tag", NOTES_CORE },
+    { "the notes' rows, asked as rows", [[local rows = lines and d.rich and NoteFacts(d.key)]], [[local rows = nil]], NU },
+    { "the Notes row, asked whole", [[local rows = { { T["Notes"], T["%s, on %s"]:format(]],
+      [[local rows = { { T["Notes"], ("%s, on %s"):format(]], NU },
+    { "the Karma page's headings, asked", [[{ T["Votes"], COL_RIGHT, "RIGHT", "votes", T["votes"] } },]],
+      [[{ "Votes", COL_RIGHT, "RIGHT", "votes", T["votes"] } },]], NU },
+    { "a tracked guild's title, asked", [[local d = { title = T["TRACKED GUILD"],]], [[local d = { title = "TRACKED GUILD",]], NU },
+    { "the move reply, asked whole", [[Say(r.list and T["%s is on your %s list."]:format(name, WORD[r.list])]],
+      [[Say(r.list and ("%s is on your %s list."):format(name, WORD[r.list])]], NU },
+    { "the book's refusal, a count", [[return nil, GK.Plural(MAX_NOTES, "You have %d note on them already - remove one first.",]],
+      [[return nil, ("You have %d notes on them already - remove one first."):format(MAX_NOTES), (]], NOTES_CORE },
+})
+
+controlled("words: a card's label and value split by letters, in any alphabet; the tooltip line in the language", function()
+    local GK, LIB = bootLedger({ translate = {
+        ["killed you %d"] = "hat dich %d-mal getötet", ["you killed them %d"] = "du hast sie %d-mal getötet",
+        ["assists %d"] = "Hilfen %d", ["kill order"] = "Kopfgeld" } })
+    -- Russian "Всё время" (All time): 9 letters, 17 bytes
+    local allTime = "\208\146\209\129\209\145 \208\178\209\128\208\181\208\188\209\143"
+    local label, value = GK.SplitCardLine(allTime .. ": 3")
+    eq(label, allTime, "a label of 9 letters is short, though it is 17 bytes")
+    eq(value, "3")
+    eq(select(2, GK.SplitCardLine("Fifteen letters: x")), "Fifteen letters: x", "15 letters is long")
+    W.loadFile(SOCIAL, GK)
+    GK.char.foes[GANK] = { k = 2, d = 1, a = 3 }
+    GK.OrderOn = function() return nil end
+    eq(GK.TooltipLine(GANK), "|cffc8281eGrudge|r  hat dich 1-mal getötet  -  du hast sie 2-mal getötet  -  Hilfen 3")
+end, {
+    { "a label counted in letters", [[if label and Letters(label) <= 14 then return label, value end]],
+      [[if label and #label <= 14 then return label, value end]], "UI/Window.lua" },
+    { "the tooltip's kills, asked", [[parts[#parts + 1] = T["you killed them %d"]:format(f.k)]],
+      [[parts[#parts + 1] = ("you killed them %d"):format(f.k)]], SOCIAL },
+    { "the tooltip's assists, asked", [[parts[#parts + 1] = T["assists %d"]:format(f.a)]],
+      [[parts[#parts + 1] = ("assists %d"):format(f.a)]], SOCIAL },
+})
+
+test("words: a line asked both as a count and as a plain line is found", function()
+    local _, _, bad = LC.Keys({ { "a.lua", 'local x = T["Player"]\nlocal y = GK.Plural(n, "Player", "Players")\n' } })
+    eq(#bad, 1, table.concat(bad, "; "))
+    assert(bad[1]:find('"Player" is a count here and a plain line at a.lua:1', 1, true), bad[1])
+    _, _, bad = LC.Keys({ { "b.lua", 'local y = GK.Plural(n, "Player", "Players")\nlocal x = T["Player"]\n' } })
+    eq(#bad, 1, "the other way round too")
+    _, _, bad = LC.Keys({ { "c.lua", 'local y = GK.Plural(n, "Player", "Players")\nlocal z = GK.Plural(m, "Player", "Players")\n' } })
+    eq(#bad, 0, "a count twice is one count")
+end)
 
 say(("\n%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

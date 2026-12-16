@@ -1600,14 +1600,17 @@ local function DetailCard(spec)
     return d
 end
 
---- "All time: 31 kills, 12 deaths." reads as a two-column row: a short label, then the rest.
+--- "All time: 31 kills, 12 deaths." reads as a two-column row: a short label, then the rest. Short in letters, of
+--- any alphabet: a byte that does not go on a letter begun before it starts one.
 local function Split(line)
+    local function Letters(s) return select(2, s:gsub("[^\128-\191]", "")) end
     local head = line:match("^([^:,]+):$")              -- a heading over the lines under it: "Shame:"
-    if head and #head <= 14 then return head, "" end
+    if head and Letters(head) <= 14 then return head, "" end
     local label, value = line:match("^([^:,]+): (.+)$")
-    if label and #label <= 14 then return label, value end
+    if label and Letters(label) <= 14 then return label, value end
     return nil, line
 end
+GK.SplitCardLine = Split            -- for the tests
 
 -- ---------------------------------------------------------------------------
 -- Building the book

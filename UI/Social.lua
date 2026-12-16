@@ -8,6 +8,7 @@
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")      -- names by themselves (Core.lua, GK.Lib)
 local Secret = GK.Secret
+local T = GK.L                          -- the words in the player's language (Locale.lua)
 
 -- ---------------------------------------------------------------------------
 -- The tooltip line
@@ -18,9 +19,9 @@ function GK.TooltipLine(key, guid)
     if not key then return nil end
     local parts = {}
     local f = GK.char.foes[key]
-    if f and (f.d or 0) > 0 then parts[#parts + 1] = ("killed you %d"):format(f.d) end
-    if f and (f.k or 0) > 0 then parts[#parts + 1] = ("you killed them %d"):format(f.k) end
-    if f and (f.a or 0) > 0 then parts[#parts + 1] = ("assists %d"):format(f.a) end
+    if f and (f.d or 0) > 0 then parts[#parts + 1] = T["killed you %d"]:format(f.d) end
+    if f and (f.k or 0) > 0 then parts[#parts + 1] = T["you killed them %d"]:format(f.k) end
+    if f and (f.a or 0) > 0 then parts[#parts + 1] = T["assists %d"]:format(f.a) end
     local w = GK.Store().wanted[key]
     if w then
         local total, others = 0, 0
@@ -28,12 +29,12 @@ function GK.TooltipLine(key, guid)
             total = total + n
             if who ~= LIB.Me() then others = others + n end
         end
-        if others > 0 then parts[#parts + 1] = ("killed guildmates %d"):format(total) end
+        if others > 0 then parts[#parts + 1] = T["killed guildmates %d"]:format(total) end
     end
     local o = GK.OrderOn(key, guid)
     if o then
         local pot = GK.Pot(o)
-        parts[#parts + 1] = pot > 0 and ("kill order %s"):format(GK.MoneyText(pot)) or "kill order"
+        parts[#parts + 1] = pot > 0 and T["kill order %s"]:format(GK.MoneyText(pot)) or T["kill order"]
     end
     if #parts == 0 then return nil end
     return "|cffc8281eGrudge|r  " .. table.concat(parts, "  -  ")

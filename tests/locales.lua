@@ -81,25 +81,47 @@ end
 
 --- The words the code asks the table for, in the order it asks: T["..."] and GK.L["..."], and every count it makes
 --- (GK.Plural(n, "%d kill", "%d kills"), under any local name ending in Plural). Returns the keys in order, a map
---- [key] = { file, line, other (a count's English for more than one) }, and what could not be read.
+--- [key] = { file, line, other (a count's English for more than one) }, and what could not be read. files: paths, or
+--- { name, text } for code that is no file.
 function M.Keys(files)
     local order, keys, bad = {}, {}, {}
     local function Add(key, file, line, other)
         local had = keys[key]
         if not had then
-            keys[key] = { file = file, line = line, other = other }
+            had = { file = file, line = line }
+            keys[key] = had
             order[#order + 1] = key
         elseif other and had.other and had.other ~= other then
             bad[#bad + 1] = ("%s:%d: %q counts two ways (%q, and %q at %s:%d)"):format(file, line, key, other,
                 had.other, had.file, had.line)
-        elseif other and not had.other then
-            had.other = other
+        end
+        -- A line is asked as a count or as a line, never both: a count's translation is a list of its forms, which a
+        -- line asked plain would draw as a table.
+        local at = ("%s:%d"):format(file, line)
+        if other then
+            if had.plain then
+                bad[#bad + 1] = ("%s: %q is a count here and a plain line at %s; a count's translation is a list"):format(
+                    at, key, had.plain)
+            end
+            had.other, had.count = had.other or other, had.count or at
+        else
+            if had.count then
+                bad[#bad + 1] = ("%s: %q is a plain line here and a count at %s; a count's translation is a list"):format(
+                    at, key, had.count)
+            end
+            had.plain = had.plain or at
         end
     end
     for _, file in ipairs(files) do
-        local f = assert(io.open(file, "rb"))
-        local tok = M.Lex(f:read("*a"))
-        f:close()
+        local text
+        if type(file) == "table" then
+            file, text = file[1], file[2]
+        else
+            local f = assert(io.open(file, "rb"))
+            text = f:read("*a")
+            f:close()
+        end
+        local tok = M.Lex(text)
         for i, t in ipairs(tok) do
             local nxt, before = tok[i + 1], tok[i - 1]
             -- the table by its local name T, or as GK.L
