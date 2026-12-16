@@ -139,7 +139,8 @@ M.mapNames = { [1423] = "Eastern Plaguelands", [1424] = "Hillsbrad Foothills", [
 -- opts: me (default "Meyer-Realm"), inGuild (default true), guildGrudge (a GuildGrudgeDB to have), loaded
 -- (is the GuildGrudge addon on; default: whether a GuildGrudgeDB was given), ui (also load NotesUI.lua, with
 -- the stand-ins in tests/ui_mock.lua), db / char (a GrudgekeeperDB / GrudgekeeperCharDB to start with: two
--- characters on one account), faction (default "Alliance").
+-- characters on one account), faction (default "Alliance"), locale (what GetLocale says; default "enUS") and
+-- translate (lines of a language, { [English] = its words }, as a file in Locales/ would set them).
 -- Returns GK and the LibForever stand-in. M.sent collects what the addon sent, M.printed what it printed.
 function M.boot(opts)
     opts = opts or {}
@@ -171,6 +172,7 @@ function M.boot(opts)
         return nil
     end
     env.InCombatLockdown = function() return false end      -- always there in the game
+    env.GetLocale = function() return opts.locale or "enUS" end
     env.print = function(...)
         local parts = {}
         for i = 1, select("#", ...) do parts[i] = tostring((select(i, ...))) end
@@ -255,6 +257,8 @@ function M.boot(opts)
     M.rankFlags = nil
 
     local GK = {}
+    M.loadFile("Core/Locale.lua", GK)
+    for key, words in pairs(opts.translate or {}) do GK.L[key] = words end
     for _, file in ipairs({ "Core/Core.lua", "Core/Alts.lua", "Core/Notes.lua", "Core/Import.lua", "Core/Public.lua",
             "Core/PublicOrders.lua", "Core/PublicScores.lua" }) do
         M.loadFile(file, GK)

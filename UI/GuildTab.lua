@@ -308,13 +308,13 @@ end
 
 local function Colour(fs, c) fs:SetTextColor(c[1], c[2], c[3]) end
 
-local function Plural(n, word) return ("%d %s%s"):format(n, word, n == 1 and "" or "s") end
+local Plural = GK.Plural                -- "1 kill", "5 kills" (Locale.lua)
 
 --- A guildie's count as the leaderboard says it under the mouse: "This week: 13 kills, 12 deaths, 21
 --- assists". The assists only for one whose Grudgekeeper counts them.
 function GK.BoardLine(r, week)
-    local parts = { Plural(r.k or 0, "kill"), Plural(r.d or 0, "death") }
-    if r.a then parts[#parts + 1] = Plural(r.a, "assist") end
+    local parts = { Plural(r.k or 0, "%d kill", "%d kills"), Plural(r.d or 0, "%d death", "%d deaths") }
+    if r.a then parts[#parts + 1] = Plural(r.a, "%d assist", "%d assists") end
     return (week and "This week: " or "All time: ") .. table.concat(parts, ", ")
 end
 

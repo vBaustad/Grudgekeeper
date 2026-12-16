@@ -38,7 +38,7 @@ local NONE = "Nobody to suggest yet. Type their name: first name and surname, as
 
 local function Ink(fs, colour, size) GK.Ink(fs, colour, GK.TEXT_FONT, size) end
 
-local function Times(n) return n == 1 and "once" or (n .. " times") end
+local function Times(n) return GK.Plural(n, "once", "%d times") end
 
 -- ---------------------------------------------------------------------------
 -- Who was in the group: this session only, never saved. A ninja looter has usually left the group by

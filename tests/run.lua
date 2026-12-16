@@ -942,7 +942,7 @@ end)
 local function bootSheets(opts)
     local GK = boot(opts)
     for _, file in ipairs({ "UI/Letters.lua", "UI/Post.lua" }) do
-        assert(loadfile(W.dir .. file))("Grudgekeeper", GK)
+        W.loadFile(file, GK)                     -- through W, so a control can cut a rule out of it
     end
     GK.orders = {}                                     -- stand-ins for Guild.lua: the orders on a player
     function GK.OrdersOn(key) return GK.orders[key] or {} end
@@ -7328,6 +7328,103 @@ test("public: the test panel's mode keeps the board out", function()
     eq(#W.joins, 0)
     GK.testMode = nil
 end)
+
+-- ---------------------------------------------------------------------------
+-- The words in the player's language (Core/Locale.lua; groundwork for #39)
+-- ---------------------------------------------------------------------------
+-- English is the key and the fallback: with no language's file every line is the English it was, and these cases
+-- say that a line set in the table is the one drawn.
+local LOC = "Core/Locale.lua"
+local RU_KILL = { "%d \208\188\208\190\209\128\208\180\208\176", "%d \208\188\208\190\209\128\208\180\209\139",
+    "%d \208\188\208\190\209\128\208\180" }                    -- три формы: "морда", "морды", "морд"
+
+controlled("words: a line nobody translated is the English, and one a language has is its own", function()
+    local GK = boot()
+    eq(GK.L["Show my notifications"], "Show my notifications")
+    eq(GK.L["%d of %d"], "%d of %d", "a format's own words, %d and all")
+    local N = boot({ locale = "deDE", translate = { ["Show my notifications"] = "Meine Meldungen zeigen" } })
+    eq(N.L["Show my notifications"], "Meine Meldungen zeigen")
+    eq(N.L["Warnings"], "Warnings", "what the file left out stays English")
+end, {
+    { "the English for a missing line", "return english end", "return nil end", LOC },
+})
+
+controlled("words: a count takes its language's form - English 1 and more, French 0 and 1, Russian three, Chinese one", function()
+    local GK = boot()
+    for _, c in ipairs({ { 0, "0 kills" }, { 1, "1 kill" }, { 2, "2 kills" }, { 21, "21 kills" } }) do
+        eq(GK.Plural(c[1], "%d kill", "%d kills"), c[2], "English, " .. c[1])
+    end
+    eq(GK.Plural(1, "once", "%d times"), "once", "a form may leave the number out")
+    eq(GK.Plural(3, "once", "%d times"), "3 times")
+    local fr = boot({ locale = "frFR", translate = { ["%d kill"] = { "%d victime", "%d victimes" } } })
+    eq(fr.Plural(0, "%d kill", "%d kills"), "0 victime", "French counts 0 as 1")
+    eq(fr.Plural(1, "%d kill", "%d kills"), "1 victime")
+    eq(fr.Plural(2, "%d kill", "%d kills"), "2 victimes")
+    local ru = boot({ locale = "ruRU", translate = { ["%d kill"] = RU_KILL } })
+    for _, c in ipairs({ { 1, 1 }, { 21, 1 }, { 101, 1 }, { 2, 2 }, { 4, 2 }, { 22, 2 }, { 0, 3 }, { 5, 3 },
+            { 11, 3 }, { 12, 3 }, { 14, 3 }, { 20, 3 }, { 111, 3 }, { 112, 3 } }) do
+        eq(ru.Plural(c[1], "%d kill", "%d kills"), RU_KILL[c[2]]:format(c[1]), "Russian, " .. c[1])
+    end
+    eq(ru.PluralForms("ruRU"), 3)
+    local zh = boot({ locale = "zhCN", translate = { ["%d kill"] = "%d\230\172\161" } })
+    eq(zh.Plural(1, "%d kill", "%d kills"), "1\230\172\161", "one line for every count")
+    eq(zh.Plural(7, "%d kill", "%d kills"), "7\230\172\161")
+end, {
+    { "Russian's 11", "if last == 1 and tens ~= 11 then return 1 end", "if last == 1 then return 1 end", LOC },
+    { "Russian's 12 to 14", "(tens < 12 or tens > 14)", "true", LOC },
+    { "French's 0", "frFR = ZeroIsOne,", "frFR = TwoForms,", LOC },
+    { "the language's form", "form = own[Form(n)] or own[#own]", "form = own[1]", LOC },
+    { "a line for all", "        form = own\n", "        form = n == 1 and one or other\n", LOC },
+})
+
+controlled("words: ordinals and lists - 1st, 11th, 22nd; Kari, Lars and Edvard - and a language's own", function()
+    local GK = boot()
+    for _, c in ipairs({ { 1, "1st" }, { 2, "2nd" }, { 3, "3rd" }, { 4, "4th" }, { 11, "11th" }, { 12, "12th" },
+            { 13, "13th" }, { 21, "21st" }, { 22, "22nd" }, { 101, "101st" }, { 111, "111th" }, { 112, "112th" } }) do
+        eq(GK.Ordinal(c[1]), c[2])
+    end
+    eq(GK.AndList({}), "")
+    eq(GK.AndList({ "Kari" }), "Kari")
+    eq(GK.AndList({ "Kari", "Lars" }), "Kari and Lars")
+    eq(GK.AndList({ "Kari", "Lars", "Edvard" }), "Kari, Lars and Edvard")
+    eq(GK.AndList({ "100%", "Lars" }), "100% and Lars", "a name is never read as a format")
+    local N = boot({ locale = "zhCN", translate = { ["%dth"] = "\231\172\172%d", [", "] = "\227\128\129",
+        ["%s and %s"] = "%s\229\146\140%s" } })
+    eq(N.Ordinal(3), "\231\172\1723")
+    eq(N.AndList({ "Kari", "Lars", "Edvard" }), "Kari\227\128\129Lars\229\146\140Edvard")
+end, {
+    { "11 to 13", "if tens >= 11 and tens <= 13 then", "if false then", LOC },
+    { "the language's ordinal", 'if own ~= "%dth" then return own:format(n) end', "", LOC },
+    { "the language's comma", 'table.concat(items, T[", "], 1, n - 1)', 'table.concat(items, ", ", 1, n - 1)', LOC },
+})
+
+-- The copies of Plural, Times, Count, Counted and Ordinal (Window, Profile, GuildTab, NotesUI, Pick, Letters) and the
+-- lists joined by hand went through Locale.lua's; in English every word is what it was (the cases above and before).
+controlled("words: a letter's ordinal and a record's counts come from the table", function()
+    local GK = bootSheets({ me = ME })
+    local function Says(L, text)
+        for _, line in ipairs(GK.LetterContent(L).lines) do
+            if line:find(text, 1, true) then return true end
+        end
+        return false
+    end
+    local slain = { id = 1, kind = "slain", n = GANK, times = 22 }
+    assert(Says(slain, "That's the 22nd time they've got you."), "English")
+    GK.L["%dth"] = "%d."
+    assert(Says(slain, "That's the 22. time they've got you."), "the language's ordinal")
+    local L = bootLedger()
+    L.char.kills, L.char.deaths, L.char.assists = 3, 1, 0
+    local lines = table.concat(L.RecordCard(ME).lines, "|")
+    assert(lines:find("All time: 3 kills, 0 assists, 1 death.", 1, true), lines)
+    L.L["%d kill"], L.L["%d death"] = "%d K", "%d D"
+    lines = table.concat(L.RecordCard(ME).lines, "|")
+    assert(lines:find("All time: 3 K, 0 assists, 1 D.", 1, true), lines)
+end, {
+    { "Letters' ordinal", 'local Ordinal = GK.Ordinal', 'local Ordinal = function(n) return n .. "nd" end',
+      "UI/Letters.lua" },
+    { "Profile's counts", "local Plural = GK.Plural", 'local Plural = function(n, one, other) return (n == 1 and one or other):format(n) end',
+      "UI/Profile.lua" },
+})
 
 -- ---------------------------------------------------------------------------
 -- The public board's orders (Core/PublicOrders.lua, #20)

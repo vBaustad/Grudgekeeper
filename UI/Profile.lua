@@ -17,7 +17,8 @@ local LABEL = "Grudgekeeper profile"
 local NAMES = 3                  -- names on a line before "and 2 more"
 local QUIET_FOR = 7 * GK.DAY     -- a guildie not heard from in this long: the card says when they were
 
-local function Plural(n, word) return ("%d %s%s"):format(n, word, n == 1 and "" or "s") end
+local T = GK.L                          -- the words in the player's language (Locale.lua)
+local Plural = GK.Plural                -- "1 kill", "5 kills" (Locale.lua)
 
 local function Who(key)
     if LIB.IsMyStoredName(key) then return "you" end
@@ -37,10 +38,10 @@ local function Find(t, key)
 end
 
 --- "once", "twice", "3 times".
-local function Times(n) return n == 1 and "once" or n == 2 and "twice" or (n .. " times") end
+local function Times(n) return n == 2 and T["twice"] or Plural(n, "once", "%d times") end
 
 --- A count beside a name: "once", "twice", "3x" (with the times sign).
-local function Count(n) return n == 1 and "once" or n == 2 and "twice" or (n .. "\195\151") end
+local function Count(n) return (n == 1 or n == 2) and Times(n) or (n .. "\195\151") end
 
 --- "Vebjørn 5, Kari 4 and 3 more" from { [who] = count }, the most first; the sum of the counts (yours
 --- too); and how many names it has. count: how a count is written after the name (Count), else as a
@@ -92,14 +93,10 @@ local function AndList(names)
     local shown = {}
     for i = 1, math.min(NAMES, #names) do shown[i] = names[i] end
     if #names > NAMES then shown[#shown + 1] = ("%d more"):format(#names - NAMES) end
-    if #shown < 2 then return shown[1] or "" end
-    return table.concat(shown, ", ", 1, #shown - 1) .. " and " .. shown[#shown]
+    return GK.AndList(shown)
 end
 
 local function Upper(s) return GK.UpperFirst(s) end      -- a name's first letter in any alphabet (Core.lua)
-
---- What a tile counts, said for one or for more: "1 DEATH", "3 DEATHS".
-local function Counted(n, word) return n == 1 and word or (word .. "s") end
 
 --- Our guild's name, for the line under an enemy's kills and deaths; "us" without one, or while the
 --- client can't say.
@@ -191,7 +188,7 @@ function GK.PotRows(o)
     if shown < #givers then
         local rest = 0
         for i = shown + 1, #givers do rest = rest + givers[i].copper end
-        rows[#rows + 1] = { GK.Coins(rest), Plural(#givers - shown, "other") }
+        rows[#rows + 1] = { GK.Coins(rest), Plural(#givers - shown, "%d other", "%d others") }
     end
     return rows
 end
@@ -248,20 +245,20 @@ function GK.PosterCard(t, inLedger)
     if w and next(w.victims) then
         local names, total = Names(w.victims)
         killedUs = total
-        lines[#lines + 1] = ("Killed us: %s - %s."):format(Plural(total, "time"), names)
+        lines[#lines + 1] = ("Killed us: %s - %s."):format(Plural(total, "%d time", "%d times"), names)
         local others, _, n = Names(w.victims, Count, youSaid)
         if n > 0 then history[#history + 1] = { "They killed", others } end
     end
     if e and next(e.by) then
         local names, total = Names(e.by)
         weKilled = total
-        lines[#lines + 1] = ("We killed them: %s - %s."):format(Plural(total, "time"), names)
+        lines[#lines + 1] = ("We killed them: %s - %s."):format(Plural(total, "%d time", "%d times"), names)
         local others, _, n = Names(e.by, Count, youSaid)
         if n > 0 then history[#history + 1] = { "Killed by", others } end
     end
     if f and (f.k or 0) + (f.d or 0) + (f.a or 0) > 0 then
-        lines[#lines + 1] = ("You: %s, %s%s%s"):format(Plural(f.k or 0, "kill"),
-            Plural(f.a or 0, "assist") .. ", ", Plural(f.d or 0, "death"),
+        lines[#lines + 1] = ("You: %s, %s%s%s"):format(Plural(f.k or 0, "%d kill", "%d kills"),
+            Plural(f.a or 0, "%d assist", "%d assists") .. ", ", Plural(f.d or 0, "%d death", "%d deaths"),
             nemesis and " - your nemesis." or ".")
     end
     -- The rich card's numbers are THEIR score against the guild, read as a scoreboard: "7 KILLS on
@@ -270,9 +267,9 @@ function GK.PosterCard(t, inLedger)
     -- (the owner, 2026-11-06). The guild on a line of its own, so a long name is cut, never the time.
     rich.sub = nemesis and "Your nemesis" or nil
     local guild = OurGuild()
-    local kills = { tostring(killedUs), Counted(killedUs, "Kill"), "on " .. guild }
+    local kills = { tostring(killedUs), Plural(killedUs, "Kill", "Kills"), "on " .. guild }
     if killedUs > 0 and w.last then kills[4] = SinceAgo(w.last) end
-    local deaths = { tostring(weKilled), Counted(weKilled, "Death"), "by " .. guild }
+    local deaths = { tostring(weKilled), Plural(weKilled, "Death", "Deaths"), "by " .. guild }
     if weKilled > 0 and e.last then deaths[4] = SinceAgo(e.last) end
     local spotted = LastSeen(key, o, live)
     local seenTile = spotted and { Since(spotted.t), "Last seen", spotted.z or "" } or { "-", "Last seen", "not lately" }
@@ -287,7 +284,7 @@ function GK.PosterCard(t, inLedger)
     if o then
         local pot, backers = GK.Pot(o)
         local extra = {}
-        if backers > 0 then extra[#extra + 1] = Plural(backers, "backer") end
+        if backers > 0 then extra[#extra + 1] = Plural(backers, "%d backer", "%d backers") end
         local tail = #extra > 0 and (" - " .. table.concat(extra, ", ")) or ""
         -- An order their own killing posted (GK.AutoOrder) says why, in the Grudgekeeper's words, and
         -- was posted by a death rather than by a guildie's hand. One a guildie posted says the why they
@@ -430,7 +427,7 @@ local function Progress(p)
     local now, after = GK.TITLES[at], GK.TITLES[at + 1]
     if not after then return { frac = 1, left = now[2], right = "the highest title" } end
     return { frac = (p - now[1]) / (after[1] - now[1]), left = now[2],
-        right = ("%s to %s"):format(Plural(after[1] - p, "point"), after[2]) }
+        right = ("%s to %s"):format(Plural(after[1] - p, "%d point", "%d points"), after[2]) }
 end
 
 --- The latest the news says about a guildie: one line, or nil.
@@ -514,12 +511,14 @@ function GK.RecordCard(key, unit, public)
     d.info = where
     local lines = d.lines
     -- assists from a client that sends them, 0 included; the released one sends none, and then nothing is said
-    local function Assists(n) return n and (Plural(n, "assist") .. ", ") or "" end
-    lines[#lines + 1] = ("All time: %s, %s%s."):format(Plural(r.k or 0, "kill"), Assists(r.a), Plural(r.d or 0, "death"))
+    local function Assists(n) return n and (Plural(n, "%d assist", "%d assists") .. ", ") or "" end
+    lines[#lines + 1] = ("All time: %s, %s%s."):format(Plural(r.k or 0, "%d kill", "%d kills"), Assists(r.a),
+        Plural(r.d or 0, "%d death", "%d deaths"))
     local thisWeek = r.wid == GK.WeekId()
     if thisWeek and ((r.wk or 0) + (r.wd or 0) + (r.wp or 0) + (r.wa or 0)) > 0 then
-        lines[#lines + 1] = ("This week: %s, %s%s, %s."):format(Plural(r.wk or 0, "kill"), Assists(r.wa),
-            Plural(r.wd or 0, "death"), Plural(r.wp or 0, "point"))
+        lines[#lines + 1] = ("This week: %s, %s%s, %s."):format(Plural(r.wk or 0, "%d kill", "%d kills"),
+            Assists(r.wa),
+            Plural(r.wd or 0, "%d death", "%d deaths"), Plural(r.wp or 0, "%d point", "%d points"))
     else
         lines[#lines + 1] = "Nothing yet this week."
     end
@@ -544,9 +543,9 @@ function GK.RecordCard(key, unit, public)
     local rich = { head = d.title, sub = d.name, info = info, kicker = kicker,
         seal = sealRank and sealRank <= 3 and ("rank_" .. sealRank) or nil,
         tiles = {
-            { tostring(p), Counted(p, "Point"), Week(r.wp) },
-            { tostring(r.k or 0), Counted(r.k or 0, "Kill"), Week(r.wk) },
-            { tostring(r.d or 0), Counted(r.d or 0, "Death"), Week(r.wd) },
+            { tostring(p), Plural(p, "Point", "Points"), Week(r.wp) },
+            { tostring(r.k or 0), Plural(r.k or 0, "Kill", "Kills"), Week(r.wk) },
+            { tostring(r.d or 0), Plural(r.d or 0, "Death", "Deaths"), Week(r.wd) },
             place },
         bar = Progress(p), sections = {} }
     rich.sealNum = rich.seal and tostring(sealRank) or nil
@@ -581,7 +580,7 @@ function GK.RecordCard(key, unit, public)
     end
     if r.nm then
         lines[#lines + 1] = r.nt and ("Nemesis: %s, who has killed %s %s."):format(GK.Show(r.nm), me and "you" or "them",
-            Plural(r.nt, "time")) or ("Nemesis: %s."):format(GK.Show(r.nm))
+            Plural(r.nt, "%d time", "%d times")) or ("Nemesis: %s."):format(GK.Show(r.nm))
     end
     local latest = Latest(key, me)
     if latest then lines[#lines + 1] = latest end
@@ -816,7 +815,8 @@ function GK.StrangerCard(key, look)
     local d = { key = key, c = look.c, rf = look.rf, sx = look.sx, title = GK.Show(key),
         name = title or guild or "", info = info, lines = {}, buttons = {} }
     if h then
-        d.lines[1] = ("All time: %s, %s, %s."):format(Plural(h.k, "kill"), Plural(h.a, "assist"), Plural(h.d, "death"))
+        d.lines[1] = ("All time: %s, %s, %s."):format(Plural(h.k, "%d kill", "%d kills"),
+            Plural(h.a, "%d assist", "%d assists"), Plural(h.d, "%d death", "%d deaths"))
         if h.bs > 0 then d.lines[2] = ("Best kill streak: %d."):format(h.bs) end
     end
     local sub = (title and guild) and (title .. " \194\183 " .. guild) or title or guild or ""
