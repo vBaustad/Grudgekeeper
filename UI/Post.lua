@@ -184,7 +184,7 @@ local function Heading(f, y)
     end
     fs.left, fs.right = Bar(), Bar()
     function fs:Label(words)
-        self:SetText(words:upper())
+        self:SetText(GK.Upper(words))
         for _, bar in ipairs({ self.left, self.right }) do bar:SetColorTexture(INK[1], INK[2], INK[3], 1) end
         local half = math.ceil((self:GetStringWidth() or 60) / 2) + L.barGap
         local mid = -(y + L.heading / 2)
@@ -445,7 +445,7 @@ local function Build(parent)
         end)
         b:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:AddLine(word:sub(1, 1) .. word:sub(2):lower(), 1, 1, 1)
+            GameTooltip:AddLine(GK.UpperFirst(GK.Lower(word)), 1, 1, 1)
             GameTooltip:AddLine(SIDE_SAYS[value], nil, nil, nil, true)
             GameTooltip:Show()
         end)

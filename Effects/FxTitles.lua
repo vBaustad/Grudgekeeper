@@ -125,7 +125,7 @@ local function StartTitle(s, item)
     s.mark:SetTexture(MEDIA .. "title_" .. key .. "_mark")
     if s.head then
         local w = WORD[s.tier]
-        s.head.word:SetText(tostring(item.title or ""):upper())
+        s.head.word:SetText(GK.Upper(tostring(item.title or "")))
         s.head.word:SetTextColor(w[1], w[2], w[3])
         s.head.glowTint, s.head.flashTint = GLOW[s.tier], FLASH[s.tier]
         local es, ey = Size(s.d, s.tier), EY * s.d.k

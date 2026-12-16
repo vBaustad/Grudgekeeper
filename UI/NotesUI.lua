@@ -14,6 +14,7 @@
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")      -- names by themselves (Core.lua, GK.Lib)
 local Secret = GK.Secret
+local T = GK.L                          -- the words in the player's language (Locale.lua)
 
 local MEDIA = "Interface\\AddOns\\Grudgekeeper\\Media\\"
 local COL_RIGHT = 332                    -- Window.lua's right-hand column: the page's width less 36
@@ -33,7 +34,7 @@ local MENU_NOTES = 10                    -- notes a menu lists at once to vote o
 local Plural = GK.Plural                -- "1 kill", "5 kills" (Locale.lua)
 
 local function Who(key)
-    if LIB.IsMyStoredName(key) then return "you" end
+    if LIB.IsMyStoredName(key) then return T["you"] end
     return GK.Show(key)
 end
 
@@ -166,7 +167,7 @@ local function CardLines(notes)
         if not g.seen[n.author] then
             g.seen[n.author] = true
             local who = Who(n.author)
-            if who == "you" then table.insert(g.who, 1, who) else g.who[#g.who + 1] = who end
+            if LIB.IsMyStoredName(n.author) then table.insert(g.who, 1, who) else g.who[#g.who + 1] = who end
         end
         g.score = g.score + n.score
     end
@@ -192,7 +193,7 @@ local function NoteRows(notes, list, room)
         if not g.seen[n.author] then
             g.seen[n.author] = true
             local who = Who(n.author)
-            if who == "you" then table.insert(g.who, 1, who) else g.who[#g.who + 1] = who end
+            if LIB.IsMyStoredName(n.author) then table.insert(g.who, 1, who) else g.who[#g.who + 1] = who end
         end
         g.score = g.score + n.score
     end
@@ -254,7 +255,7 @@ local function RichCard(key, p, s, shown, notes)
     rich.tiles[2] = { ScoreText(score), "Votes",
         #notes == 0 and "no notes yet" or ("on " .. Plural(#notes, "%d note", "%d notes")) }
     if latestBy then
-        rich.tiles[3] = { (GK.Ago(latest):gsub(" ago$", "")), "Latest", "from " .. Who(latestBy) }
+        rich.tiles[3] = { GK.AgoBare(latest), "Latest", "from " .. Who(latestBy) }
     end
     -- the shown list's notes first, then the other list's, then notes on neither; the tags last, so they give way first
     local blocks = {}

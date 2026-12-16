@@ -334,7 +334,7 @@ Fill = function()
             b.face:SetShown(false)
             b.name:SetText("")
             b.why:SetText("")
-            b.head:SetText(r.section:upper())
+            b.head:SetText(GK.Upper(r.section))
         elseif r then
             b:EnableMouse(true)
             b.head:SetText("")

@@ -21,7 +21,7 @@ local T = GK.L                          -- the words in the player's language (L
 local Plural = GK.Plural                -- "1 kill", "5 kills" (Locale.lua)
 
 local function Who(key)
-    if LIB.IsMyStoredName(key) then return "you" end
+    if LIB.IsMyStoredName(key) then return T["you"] end
     return GK.Show(key)
 end
 
@@ -65,19 +65,19 @@ local function Names(map, count, notMe)
     return text, total, #list
 end
 
---- How long ago, short, for a number on the card: "now", "12 min", "5 h", "3 d".
+--- How long ago, short, for a number on the card: "now", "12 min", "5 h", "3 d"; and true when it is now.
 local function Since(t)
     local s = time() - (t or 0)
-    if s < 90 then return "now" end
-    if s < 3600 then return math.floor(s / 60) .. " min" end
-    if s < 2 * GK.DAY then return math.floor(s / 3600) .. " h" end
-    return math.floor(s / GK.DAY) .. " d"
+    if s < 90 then return T["now"], true end
+    if s < 3600 then return T["%d min"]:format(math.floor(s / 60)) end
+    if s < 2 * GK.DAY then return T["%d h"]:format(math.floor(s / 3600)) end
+    return T["%d d"]:format(math.floor(s / GK.DAY))
 end
 
 --- The same, as the line under a number: "just now", "12 min ago", "3 d ago".
 local function SinceAgo(t)
-    local s = Since(t)
-    return s == "now" and "just now" or (s .. " ago")
+    local s, now = Since(t)
+    return now and T["just now"] or T["%s ago"]:format(s)
 end
 
 --- How long until: "in 5 days", "in 3 h", "within the hour".
@@ -291,7 +291,7 @@ function GK.PosterCard(t, inLedger)
         -- wrote, if they wrote one.
         local by = Who(o.by)
         if o.auto then
-            by = (by == "you" and "your" or (by .. "'s")) .. " death"
+            by = LIB.IsMyStoredName(o.by) and T["your death"] or T["%s's death"]:format(by)
             -- A to Z only: %u follows the locale, and under Latin-1 it takes the lead byte of a Cyrillic letter
             local why = o.note and (o.note:gsub("^[A-Z]", string.lower)) or nil
             lines[#lines + 1] = why and ("The guild wants them dead: %s"):format(why) or "The guild wants them dead."
@@ -368,7 +368,7 @@ function GK.PosterCard(t, inLedger)
     end
     if not d.big and killedUs > 0 then d.big, d.caption = tostring(killedUs), "killed us" end
     if o then
-        d.title, d.seal = "WANTED", "mark"
+        d.title, d.seal, d.wanted = T["WANTED"], "mark", true          -- wanted: an open order, asked (Window.lua)
     elseif #history > 0 then
         d.title, d.seal = "A GRUDGE", "seal_black"
     else
@@ -380,7 +380,7 @@ function GK.PosterCard(t, inLedger)
     rich.tiles[#rich.tiles + 1] = kills
     rich.tiles[#rich.tiles + 1] = deaths
     rich.tiles[#rich.tiles + 1] = seenTile
-    rich.sections[#rich.sections + 1] = { head = "History", kind = "facts", rows = history }
+    rich.sections[#rich.sections + 1] = { head = T["History"], id = "history", kind = "facts", rows = history }
     -- one on your Death list: your note first, so no longer card puts it out, and Edit on its heading
     if GK.IsTracked and GK.IsTracked(key) and GK.DeathNote then
         local note = GK.DeathNote(key)

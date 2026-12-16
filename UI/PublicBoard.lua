@@ -7,6 +7,7 @@
 -- from where they stood (rule 7.6).
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")
+local T = GK.L                          -- the words in the player's language (Locale.lua)
 
 local WHY = { c = "Camping", g = "Ganking", k = "Killed me" }
 -- the race as a player reads it, from the client's file token the order carries
@@ -114,9 +115,9 @@ function GK.PublicItems()
             local bits = { by }
             local seen = o.seen
             if type(seen) == "table" and seen.t then
-                local when = (GK.AgoShort or GK.Ago)(seen.t)
+                local when, now = (GK.AgoShort or GK.Ago)(seen.t)       -- now: AgoShort's "now" (Window.lua)
                 bits[#bits + 1] = ("seen in %s, %s"):format(GK.PublicMapName(seen.m) or "the world",
-                    when == "now" and "just now" or when)
+                    now and T["just now"] or when)
             else
                 local place = GK.PublicPlace and GK.PublicPlace(o)
                 if place then bits[#bits + 1] = place end
@@ -124,7 +125,7 @@ function GK.PublicItems()
             end
             sub = table.concat(bits, " - ")
         end
-        local what = GK.Describe(o.l, o.c, o.rf and (RACE[o.rf] or o.rf) or nil):gsub("^Level ", "")
+        local what = GK.Describe(o.l, o.c, o.rf and (RACE[o.rf] or o.rf) or nil, true)
         local poster, id = o.poster, o.id
         local it = { key = "pb:" .. poster .. "#" .. id, name = GK.Show(o.n), class = o.c,
             face = { key = o.n, c = o.c, rf = o.rf, sx = o.sx }, sub = sub, desc = what ~= "" and what or nil,

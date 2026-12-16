@@ -4621,8 +4621,9 @@ local function bootAnnounce()
     end
     LIB.fire("PLAYER_ENTERING_WORLD")
     assert(loadfile("UI/Notice.lua"))("Grudgekeeper", GK)     -- the toasts ask it where the letter icon is
-    for _, file in ipairs(EFFECT_FILES) do assert(loadfile("Effects/" .. file))("Grudgekeeper", GK) end
-    assert(loadfile("Effects/Announce.lua"))("Grudgekeeper", GK)
+    -- through W, so a control can cut a rule out of them
+    for _, file in ipairs(EFFECT_FILES) do W.loadFile("Effects/" .. file, GK) end
+    W.loadFile("Effects/Announce.lua", GK)
     return GK, LIB, A
 end
 local MEDIA = "Interface\\AddOns\\Grudgekeeper\\Media\\"
@@ -7426,6 +7427,156 @@ end, {
       "UI/Profile.lua" },
 })
 
+-- The code reads none of its own words back (groundwork for #39): a short form is asked for, never cut out of the long
+-- one with "Level " or " ago", and a card asks what a thing is, not what its words say ("now", "you", "WANTED",
+-- "History"). In English every word is what it was (the cases before); these give the words a language's own and
+-- fail without the change, where the English was cut or compared.
+local CORE = "Core/Core.lua"
+
+controlled("words: Letters' times, a level and capitals - each asked for, in any language's letters", function()
+    local GK = bootSheets({ me = ME })
+    local now = time()
+    for _, c in ipairs({ { 30, "just now|just now" }, { 300, "5 min ago|5 min" }, { 5 * 3600, "5 h ago|5 h" },
+            { 3 * 86400, "3 days ago|3 days" } }) do
+        eq(GK.Ago(now - c[1]) .. "|" .. GK.AgoBare(now - c[1]), c[2], "English, " .. c[1] .. " s")
+    end
+    GK.L["%d min ago"], GK.L["%d min"] = "vor %d Min.", "%d Min."
+    GK.L["%d day ago"], GK.L["%d day"] = { "vor %d Tag", "vor %d Tagen" }, { "%d Tag", "%d Tage" }
+    eq(GK.Ago(now - 300) .. "|" .. GK.AgoBare(now - 300), "vor 5 Min.|5 Min.", "the language's ago comes first")
+    eq(GK.Ago(now - 3 * 86400) .. "|" .. GK.AgoBare(now - 3 * 86400), "vor 3 Tagen|3 Tage", "and the days its forms")
+    -- a level: the word left out when asked, wherever a language puts it
+    eq(GK.Describe(35, nil, "Orc") .. "|" .. GK.Describe(35, nil, "Orc", true), "Level 35 Orc|35 Orc")
+    eq(GK.Describe(-1, nil, nil, true), "??")
+    GK.L["Level %s"] = "Stufe %s"
+    eq(GK.Describe(35, nil, "Orc") .. "|" .. GK.Describe(35, nil, "Orc", true), "Stufe 35 Orc|35 Orc")
+    -- capitals: a to z, Latin-1 and Cyrillic; what has no capital of its block as it is
+    eq(GK.Upper("kill orders"), "KILL ORDERS")
+    local BAER, OEL, SS, YY, DIV = string.char(98, 195, 164, 114), string.char(195, 184, 108), string.char(195, 159),
+        string.char(195, 191), string.char(195, 183)                                 -- bär, øl, ß, ÿ, ÷
+    eq(GK.Upper(table.concat({ BAER, OEL, SS, YY, DIV }, " ")),
+        table.concat({ string.char(66, 195, 132, 82), string.char(195, 152, 76), SS, YY, DIV }, " "))
+    local PETYA, YOZH = string.char(208, 191, 208, 181, 209, 130, 209, 143), string.char(209, 145, 208, 182)
+    local UPPER = string.char(208, 159, 208, 149, 208, 162, 208, 175) .. " " .. string.char(208, 129, 208, 150)
+    eq(GK.Upper(PETYA .. " " .. YOZH), UPPER, "petya, yozh: Cyrillic, both halves of it")
+    eq(GK.Lower(UPPER), PETYA .. " " .. YOZH, "and back")
+end, {
+    { "Letters' time without its ago, its own", [[    if s < 3600 then return T["%d min"]:format(math.floor(s / 60)) end]],
+      [[    if s < 3600 then return (Ago(t):gsub(" ago$", "")) end]], "UI/Letters.lua" },
+    { "the days in the language's forms", [[return GK.Plural(math.floor(s / GK.DAY), "%d day", "%d days")]],
+      [[return math.floor(s / GK.DAY) .. " days"]], "UI/Letters.lua" },
+    { "a level, asked short", [[parts[#parts + 1] = short and level or T["Level %s"]:format(level)]],
+      [[parts[#parts + 1] = T["Level %s"]:format(level)]], CORE },
+    { "Latin-1 capitals", [[if b ~= "\183" then return "\195" .. string.char(b:byte() - 32) end]],
+      [[if b ~= "\183" then return "\195" .. string.char(b:byte()) end]], CORE },
+    { "Cyrillic a to p", [[    s = s:gsub("\208([\176-\191])", function(b) return "\208" .. string.char(b:byte() - 32) end)]], "", CORE },
+    { "Cyrillic r to ya", [[    s = s:gsub("\209([\128-\143])", function(b) return "\208" .. string.char(b:byte() + 32) end)]], "", CORE },
+    { "Cyrillic yo", [[    s = s:gsub("\209([\144-\159])", function(b) return "\208" .. string.char(b:byte() - 16) end)]], "", CORE },
+})
+
+controlled("words: a card asks what an order is and when it was got, never what its words say", function()
+    local GK = bootLedger()
+    GK.L["Level %s"], GK.L["WANTED"], GK.L["History"] = "Stufe %s", "GESUCHT", "Verlauf"
+    GK.L["Done - %d h ago"], GK.L["%dh"] = "Erledigt vor %d Std.", "%d Std."
+    local o = kariOrders(GK, "Aaa").Aaa
+    local orders = page(GK, "Kill orders")
+    local row
+    for _, it in ipairs(orders.items()) do
+        if it.name == "Aaa" then row = it end
+    end
+    eq(row and row.desc, "35 Orc", "what they are after the name, the level's word left out")
+    -- got two hours ago: the Done card's kicker and its tile, each in the language's own words
+    GK.ReceiveForTest("Grudgekeeper", msg("F", 1, KARI, 101, "Hillsbrad Foothills", ""), "GUILD", EDVARD)
+    o.doneAt = time() - 2 * 3600
+    orders.setView("done")
+    local done = GK.CardForSpec(orders.items()[1].select).rich
+    eq(done.kicker, "Erledigt vor 2 Std.")
+    eq(table.concat(done.tiles[2], "|"), "2 Std.|Got|ago", "the tile's own words, none cut out of the kicker's")
+    -- a newer order on them, open: the card is that one's, and this one goes in as an earlier order before the History
+    GK.ReceiveForTest("Grudgekeeper", msg("C", 1, 102, "Aaa-Realm", "ROGUE", "Orc", 35, "", 2000, time(),
+        time() + 86400, "o", "", ""), "GUILD", KARI)
+    local card = GK.CardForSpec({ kind = "poster", order = o, t = { key = o.n } }).rich
+    eq(card.kicker, "GESUCHT", "the open order's word over the name")
+    local heads = {}
+    for i, sec in ipairs(card.sections) do heads[i] = sec.head end
+    eq(table.concat(heads, "|", #heads - 1), "An earlier order|Verlauf", table.concat(heads, "|"))
+    -- an order a death of yours posted, whatever the language calls you
+    GK.L["you"], GK.L["your death"] = "du", "dein Tod"
+    local newer = GK.Store().orders[KARI .. "#102"]
+    newer.auto, newer.by = true, ME
+    local lines = table.concat(GK.PosterCard({ key = newer.n }).lines, "|")
+    assert(lines:find("Posted by: dein Tod - ", 1, true), lines)
+    -- their last kill on us, under its number: just now, asked
+    GK.L["now"], GK.L["just now"] = "jetzt", "gerade eben"
+    GK.Store().wanted[GANK] = { victims = { [KARI] = 2 }, last = time() - 30 }
+    eq(GK.PosterCard({ key = GANK }).rich.tiles[1][4], "gerade eben")
+end, {
+    { "a row's level, asked short", "    local s = GK.Describe(l, c, r, true)",
+      [[    local s = (GK.Describe(l, c, r):gsub("^Level ", ""))]], "UI/Window.lua" },
+    { "the Done tile's own words", [[rich.kicker, got = T["Done - %d h ago"]:format(n), T["%dh"]:format(n)]],
+      [[rich.kicker, got = T["Done - %d h ago"]:format(n), (T["%dh ago"]:format(n):gsub(" ago$", ""))]], "UI/Window.lua" },
+    { "an open order, asked", "        local open = d.wanted", [[        local open = d.title == "WANTED"]], "UI/Window.lua" },
+    { "the History, asked", [[if sec.id == "history" then]], [[if sec.head == "History" then]], "UI/Window.lua" },
+    { "a death of yours, asked", [[by = LIB.IsMyStoredName(o.by) and T["your death"] or T["%s's death"]:format(by)]],
+      [[by = (by == "you" and "your" or (by .. "'s")) .. " death"]], "UI/Profile.lua" },
+    { "just now, asked", [[return now and T["just now"] or T["%s ago"]:format(s)]],
+      [[return s == "now" and T["just now"] or T["%s ago"]:format(s)]], "UI/Profile.lua" },
+})
+
+local YOU_FIRST = "if LIB.IsMyStoredName(n.author) then table.insert(g.who, 1, who) else g.who[#g.who + 1] = who end"
+    .. NL .. "        end" .. NL .. "        g.score = g.score + n.score" .. NL .. "    end" .. NL
+local YOU_COMPARED = 'if who == "you" then table.insert(g.who, 1, who) else g.who[#g.who + 1] = who end'
+    .. NL .. "        end" .. NL .. "        g.score = g.score + n.score" .. NL .. "    end" .. NL
+
+controlled("words: your own notes first, whatever the language calls you, and the Latest tile's own time", function()
+    local GK = bootUI()
+    GK.L["you"] = "du"
+    GK.AddNote(GANK, "agreed", nil, "watch")
+    W.advance(60)
+    W.receive(GK, KARI, msg("N", 1, GANK, 1, time(), "", "", "", "", "", "agreed"))
+    W.receive(GK, KARI, msg("L", 1, GANK, "watch", time()))
+    GK.Ago = function() return "vor 3 Tagen" end
+    GK.AgoBare = function() return "3 Tage" end
+    local d = GK.NoteCard(GANK, "watch")
+    local lines = table.concat(d.lines, "|")
+    assert(lines:find('"agreed" - du, Kari', 1, true), "the card's lines: " .. lines)
+    local rows = d.rich.sections[1].rows
+    eq(rows[1].under, "du, Kari - vor 3 Tagen", "its rows")
+    eq(d.rich.tiles[3][1], "3 Tage", "the Latest tile: the time without its ago, asked")
+end, {
+    { "you first in the lines, asked", YOU_FIRST .. "    for i, g in ipairs(out) do",
+      YOU_COMPARED .. "    for i, g in ipairs(out) do", "UI/NotesUI.lua" },
+    { "you first in the rows, asked", YOU_FIRST .. "    local rows = {}", YOU_COMPARED .. "    local rows = {}", "UI/NotesUI.lua" },
+    { "the Latest tile's own time", [[rich.tiles[3] = { GK.AgoBare(latest), "Latest"]],
+      [[rich.tiles[3] = { (GK.Ago(latest):gsub(" ago$", "")), "Latest"]], "UI/NotesUI.lua" },
+})
+
+controlled("words: a kill order you got says you in the language's word, in gold; a headline writes any alphabet", function()
+    local GK, LIB, A = bootAnnounce()
+    GK.db.orderMine = "toast"
+    GK.L["you"] = "du"
+    LIB.Fire("GK_ORDER_DONE", ME, {}, GANK, 2000, true)
+    eq(A.raw[#A.raw], "Kill order fulfilled: |cffe84028Gank Master|r, by |cffffd100du|r - |cffffd10020s|r")
+    -- a splash's headline: Morpheus for the Latin letters in a family with a face for the others (GK.SetFont)
+    local made = {}
+    _G.CreateFontFamily = function(_, members)
+        made[#made + 1] = members
+        return {}
+    end
+    local splash = CreateFrame()
+    splash.fxParts = {}
+    GK.FxKit.Headline(splash, "REVANCHE", { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 })
+    _G.CreateFontFamily = nil
+    eq(#made, 1, "a family for the headline")
+    eq(made[1][1].file, [[Fonts\MORPHEUS.ttf]])
+    eq(made[1][2].file, [[Fonts\MORPHEUS_CYR.ttf]], "Morpheus's own Cyrillic")
+end, {
+    { "you, asked", [[byMe and Coloured(T["you"], GOLD) or GuildieName(who),]],
+      [[((byMe and T["you"] or Name(who)) == "you") and Coloured(T["you"], GOLD) or GuildieName(who),]],
+      "Effects/Announce.lua" },
+    { "the headline in a family", [[GK.SetFont(h.word, HEAD_FONT, P.HEAD_SIZE, "THICKOUTLINE")]],
+      [[h.word:SetFont(HEAD_FONT, P.HEAD_SIZE, "THICKOUTLINE")]], "Effects/Effects.lua" },
+})
+
 local LC = require("locales")
 
 test("words: every count in the code gives both its English forms as words the check can read", function()
@@ -8801,7 +8952,8 @@ local function boardSights()
     W.loadFile("UI/MapPins.lua", GK)
     GK.AgoShort = function(t)                                        -- Window.lua's, not loaded here
         local s = time() - t
-        return s < 60 and "now" or ("%dm ago"):format(math.floor(s / 60))
+        if s < 60 then return "now", true end
+        return ("%dm ago"):format(math.floor(s / 60))
     end
     GK.Ago = function(t) return ("%dm"):format(math.floor((time() - t) / 60)) end
     local spot = { 1434, 0.4123, 0.5 }
@@ -8929,6 +9081,26 @@ end, {
       "    if false then" .. NL .. '        Say("Last seen"', "UI/PublicBoard.lua" },
     { "the pin", "                list[#list + 1] = { o = o, m = s.m, x = s.x / 1000, y = s.y / 1000, public = true }",
       "", "UI/MapPins.lua" },
+})
+
+-- The row asks AgoShort whether it is now, and asks for the level short (#39's groundwork): fails without it, where "now"
+-- was compared and "Level " cut off the English.
+controlled("public orders: a row's just now and what they are, asked for, in a language's own words", function()
+    local GK = boardSights()
+    GK.L["just now"], GK.L["Level %s"] = "gerade eben", "Stufe %s"
+    W.hearBoard(KARI, order(GK, { id = 1, name = GANK }))
+    W.advance(3)
+    W.hearBoard(EDVARD, signed(GK, "S", 1, GANK, 1423, 100, 200, 50))
+    local row
+    for _, it in ipairs(GK.PublicItems()) do
+        if it.name == GANK then row = it end
+    end
+    eq(row.sub, "by " .. GK.Show(KARI) .. " - seen in Eastern Plaguelands, gerade eben")
+    eq(row.desc, "40 Orc", "the level's word left out")
+end, {
+    { "now, asked", [[now and T["just now"] or when)]], [[when == "now" and "just now" or when)]], "UI/PublicBoard.lua" },
+    { "the level, asked short", [[or o.rf) or nil, true)]], [[or o.rf) or nil):gsub("^Level ", "")]],
+      "UI/PublicBoard.lua" },
 })
 
 -- At most 20 of ours an hour, under the 50 a client says (rule 8.3), so a camp full of targets never crowds out our own

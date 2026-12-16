@@ -737,15 +737,27 @@ end
 -- What a letter says
 -- ---------------------------------------------------------------------------
 local Ordinal = GK.Ordinal              -- "1st", "23rd" (Locale.lua)
+local T = GK.L                          -- the words in the player's language (Locale.lua)
 
+--- How long ago: "just now", "12 min ago", "5 h ago", "3 days ago".
 local function Ago(t)
     local s = time() - (t or 0)
-    if s < 90 then return "just now" end
-    if s < 3600 then return math.floor(s / 60) .. " min ago" end
-    if s < 2 * GK.DAY then return math.floor(s / 3600) .. " h ago" end
-    return math.floor(s / GK.DAY) .. " days ago"
+    if s < 90 then return T["just now"] end
+    if s < 3600 then return T["%d min ago"]:format(math.floor(s / 60)) end
+    if s < 2 * GK.DAY then return T["%d h ago"]:format(math.floor(s / 3600)) end
+    return GK.Plural(math.floor(s / GK.DAY), "%d day ago", "%d days ago")
 end
-GK.Ago = Ago
+
+--- The same without the "ago", under a heading that says when: "just now", "12 min", "5 h", "3 days". Words of its
+--- own, never Ago's with "ago" cut off the end: a language's word for it may come first, or be part of another.
+local function AgoBare(t)
+    local s = time() - (t or 0)
+    if s < 90 then return T["just now"] end
+    if s < 3600 then return T["%d min"]:format(math.floor(s / 60)) end
+    if s < 2 * GK.DAY then return T["%d h"]:format(math.floor(s / 3600)) end
+    return GK.Plural(math.floor(s / GK.DAY), "%d day", "%d days")
+end
+GK.Ago, GK.AgoBare = Ago, AgoBare
 
 local function Order(L)
     return L.o and GK.Store().orders[L.o] or nil
@@ -1477,7 +1489,7 @@ function GK.SheetSection(f, text, y)
         self.rule:SetPoint("TOPRIGHT", f, "TOPRIGHT", -30, -(at + 5))
     end
     function fs:Label(words)
-        self:SetText(words:upper())
+        self:SetText(GK.Upper(words))
         self:Place(self.y)
     end
     fs.y = y
