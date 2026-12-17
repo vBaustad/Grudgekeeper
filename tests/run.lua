@@ -942,7 +942,7 @@ end)
 local function bootSheets(opts)
     local GK = boot(opts)
     for _, file in ipairs({ "UI/Letters.lua", "UI/Post.lua" }) do
-        assert(loadfile(W.dir .. file))("Grudgekeeper", GK)
+        W.loadFile(file, GK)                     -- through W, so a control can cut a rule out of it
     end
     GK.orders = {}                                     -- stand-ins for Guild.lua: the orders on a player
     function GK.OrdersOn(key) return GK.orders[key] or {} end
@@ -7168,9 +7168,203 @@ controlled("settings: the Public page says BETA by its name and warns first, ove
     eq(public.rows[2].key, "publicBoard", "...and the switch under it")
     eq(public.rows[2].help:find("beta", 1, true), nil, "the switch's help no longer says it: the box does")
 end, {
-    { "the chapter's tag", '        { group = "GENERAL", name = "Public", title = "Public board", tag = "BETA",',
-      '        { group = "GENERAL", name = "Public", title = "Public board",', "UI/Options.lua" },
+    { "the chapter's tag", [[ title = T["Public board"], tag = T["BETA"],]], [[ title = T["Public board"],]],
+      "UI/Options.lua" },
     { "the box", "            BetaBox(),", "", "UI/Options.lua" },
+})
+
+-- ---------------------------------------------------------------------------
+-- The settings in a language's own words (groundwork for #39, step 3): every word drawn is asked of the table, and
+-- what is kept, compared or opened by is an id or a value, never the words. In Russian, for the letters string.lower
+-- never knew. Grudgekeeper's own names (Death Note, Shame, Kudos, the titles) stay English until the owner says.
+-- ---------------------------------------------------------------------------
+local OPT = "UI/Options.lua"
+local RU_SETTINGS = {                  -- the Russian in a comment over each
+    -- Быстрая настройка
+    ["Quick setup"] = "\208\145\209\139\209\129\209\130\209\128\208\176\209\143 \208\189\208\176\209\129\209\130\209\128\208\190\208\185\208\186\208\176",
+    -- Мои
+    ["Mine"] = "\208\156\208\190\208\184",
+    -- Предупреждения
+    ["Warnings"] = "\208\159\209\128\208\181\208\180\209\131\208\191\209\128\208\181\208\182\208\180\208\181\208\189\208\184\209\143",
+    -- УВЕДОМЛЕНИЯ
+    ["NOTIFICATIONS"] = "\208\163\208\146\208\149\208\148\208\158\208\156\208\155\208\149\208\157\208\152\208\175",
+    -- ОБЩЕЕ
+    ["GENERAL"] = "\208\158\208\145\208\169\208\149\208\149",
+    -- ЧТО ВЫ ВИДИТЕ
+    ["WHAT YOU SEE"] = "\208\167\208\162\208\158 \208\146\208\171 \208\146\208\152\208\148\208\152\208\162\208\149",
+    -- Стандарт
+    ["Standard"] = "\208\161\209\130\208\176\208\189\208\180\208\176\209\128\209\130",
+    -- Серия убийств
+    ["Kill spree"] = "\208\161\208\181\209\128\208\184\209\143 \209\131\208\177\208\184\208\185\209\129\209\130\208\178",
+    -- Звук: %s
+    ["%s: sound"] = "\208\151\208\178\209\131\208\186: %s",
+    -- Только %s
+    ["Only %s"] = "\208\162\208\190\208\187\209\140\208\186\208\190 %s",
+    -- новые звания
+    ["new titles"] = "\208\189\208\190\208\178\209\139\208\181 \208\183\208\178\208\176\208\189\208\184\209\143",
+    -- %d из %d
+    ["%d of %d"] = "%d \208\184\208\183 %d",
+    -- Выкл.
+    ["Off"] = "\208\146\209\139\208\186\208\187.",
+    -- Да
+    ["Yes"] = "\208\148\208\176",
+    -- Нет
+    ["No"] = "\208\157\208\181\209\130",
+    -- %s (заставка %s)
+    ["%s (splash %s)"] = "%s (\208\183\208\176\209\129\209\130\208\176\208\178\208\186\208\176 %s)",
+    -- %s и выше
+    ["%s and up"] = "%s \208\184 \208\178\209\139\209\136\208\181",
+    -- %d секунда / %d секунды / %d секунд
+    ["%d second"] = {
+        "%d \209\129\208\181\208\186\209\131\208\189\208\180\208\176",
+        "%d \209\129\208\181\208\186\209\131\208\189\208\180\209\139",
+        "%d \209\129\208\181\208\186\209\131\208\189\208\180",
+    },
+    -- %d убийство и больше / %d убийства и больше / %d убийств и больше
+    ["%d kill and up"] = {
+        "%d \209\131\208\177\208\184\208\185\209\129\209\130\208\178\208\190 \208\184 \208\177\208\190\208\187\209\140\209\136\208\181",
+        "%d \209\131\208\177\208\184\208\185\209\129\209\130\208\178\208\176 \208\184 \208\177\208\190\208\187\209\140\209\136\208\181",
+        "%d \209\131\208\177\208\184\208\185\209\129\209\130\208\178 \208\184 \208\177\208\190\208\187\209\140\209\136\208\181",
+    },
+}
+
+--- Core and Options.lua with the settings' Russian in the table, as Locales/ruRU.lua would set it before them.
+local function bootSettingsRu()
+    local GK = boot({ me = ME, locale = "ruRU", translate = RU_SETTINGS })
+    _G.SOUNDKIT = { RAID_WARNING = 1, PVP_THROUGH_QUEUE = 2 }
+    W.loadFile(OPT, GK)
+    local chapters = GK.SettingsChapters()
+    local function Find(key)
+        for _, ch in ipairs(chapters) do
+            for _, r in ipairs(ch.rows) do
+                if r.key == key then return r, ch end
+                if r.cell and r.cell.key == key then return r.cell, ch end
+                if r.left and r.left.key == key then return r.left, ch end
+                if r.right and r.right.key == key then return r.right, ch end
+                for _, part in ipairs(r.parts or {}) do
+                    if part.cell and part.cell.key == key then return part.cell, ch end
+                    if part.check and part.check.key == key then return part.check, ch end
+                end
+            end
+        end
+        error("no setting " .. key)
+    end
+    local function Fact(label)
+        for _, r in ipairs(chapters[1].rows) do if r.kind == "fact" and r.label == label then return r end end
+        error("no fact " .. label)
+    end
+    return GK, chapters, Find, Fact
+end
+
+controlled("settings: in a language's own words - its pages, counts and a sound's box, and searched in its letters", function()
+    local GK, chapters, Find, Fact = bootSettingsRu()
+    -- a page's name is drawn in the language, and its id is the English GK.OpenOptions is given
+    eq(chapters[1].name, "\208\145\209\139\209\129\209\130\209\128\208\176\209\143 \208\189\208\176\209\129\209\130\209\128\208\190\208\185\208\186\208\176")
+    eq(chapters[1].id, "Quick setup")
+    eq(chapters[2].name .. "/" .. chapters[2].id .. "/" .. chapters[2].group, "\208\156\208\190\208\184/Mine/\208\163\208\146\208\149\208\148\208\158\208\156\208\155\208\149\208\157\208\152\208\175")
+    for _, ch in ipairs(chapters) do
+        if ch.id == "Death Note" then eq(ch.name, "Death Note", "Grudgekeeper's own name, English") end
+    end
+    eq(Find("menuShame").label .. "/" .. Find("menuDeathNote").label .. "/" .. Find("menuKudos").label,
+        "Shame/Death Note/Kudos", "the right-click menu's own names, English")
+    -- a sound's box is named whole, in the language's order
+    eq(Find("spreeSound").name, "\208\151\208\178\209\131\208\186: \208\161\208\181\209\128\208\184\209\143 \209\131\208\177\208\184\208\185\209\129\209\130\208\178")
+    -- counts in the language's forms: 3 and 5 are two forms in Russian
+    local times = Find("announceTime").choices()
+    eq(times[1][2] .. "|" .. times[1][3] .. "|" .. times[2][3], "3 \209\129\208\181\208\186\209\131\208\189\208\180\209\139 (\208\183\208\176\209\129\209\130\208\176\208\178\208\186\208\176 1.5)|3 \209\129\208\181\208\186\209\131\208\189\208\180\209\139|5 \209\129\208\181\208\186\209\131\208\189\208\180")
+    local sprees = Find("spreeGuildFrom").choices()
+    eq(sprees[1][2] .. "|" .. sprees[2][2], "3 \209\131\208\177\208\184\208\185\209\129\209\130\208\178\208\176 \208\184 \208\177\208\190\208\187\209\140\209\136\208\181|5 \209\131\208\177\208\184\208\185\209\129\209\130\208\178 \208\184 \208\177\208\190\208\187\209\140\209\136\208\181")
+    eq(Find("rankGuildFrom").choices()[2][2], "Slayer \208\184 \208\178\209\139\209\136\208\181", "the title by its own name, in the language's and up")
+    local see = Find("see").choices()
+    eq(see[1][1] .. "/" .. see[1][2], "standard/\208\161\209\130\208\176\208\189\208\180\208\176\209\128\209\130", "What you see: the id kept, the name drawn")
+    -- Quick setup's facts: one row by its words, whole, then how many
+    for _, key in ipairs(GK.SEE_GUILD) do GK.db[key] = "off" end
+    GK.db.rankGuild = "toast"
+    eq(Fact("Guildies' toasts").value(), "\208\162\208\190\208\187\209\140\208\186\208\190 \208\189\208\190\208\178\209\139\208\181 \208\183\208\178\208\176\208\189\208\184\209\143")
+    GK.db.spreeGuild = "toast"
+    eq(Fact("Guildies' toasts").value(), "2 \208\184\208\183 6")
+    eq(Fact("Where you are").value(), "\208\148\208\176")
+    -- searched in the language's letters: capitals typed find its small ones, a row by its name first
+    local spree = GK.SearchSettings("\208\161\208\149\208\160\208\152\208\175", chapters)[1]
+    eq(spree and spree.label, "\208\161\208\181\209\128\208\184\209\143 \209\131\208\177\208\184\208\185\209\129\209\130\208\178", "a row found by its name")
+    eq(spree.best, 1, "...as its name, not only its sound's")
+    local page = GK.SearchSettings("\208\191\209\128\208\181\208\180\209\131\208\191\209\128\208\181\208\182\208\180\208\181\208\189\208\184\209\143", chapters)[1]
+    eq(page.page, true, "a page by its own name first")
+    eq(page.path, "\208\163\208\178\208\181\208\180\208\190\208\188\208\187\208\181\208\189\208\184\209\143", "where it lives, as a heading's word")
+    eq(GK.SearchSettings("\209\129\209\130\208\176\208\189\208\180\208\176\209\128\209\130", chapters)[1].label, "\208\167\209\130\208\190 \208\178\209\139 \208\178\208\184\208\180\208\184\209\130\208\181", "a choice, by the heading over it")
+end, {
+    { "a sound's box named whole", '    check.name = T["%s: sound"]:format(label)', '    check.name = label .. ": sound"', OPT },
+    { "one row by its words, whole", 'return T["Only %s"]:format(words[last])', 'return "Only " .. words[last]', OPT },
+    { "how many, asked", '    return T["%d of %d"]:format(shown, #keys)', '    return ("%d of %d"):format(shown, #keys)', OPT },
+    { "yes, asked", 'return on and T["Yes"] or T["No"], not on', 'return on and "Yes" or "No", not on', OPT },
+    { "a time's count", '    local seconds = GK.Plural(n, "%d second", "%d seconds")', '    local seconds = n .. " seconds"', OPT },
+    { "a spree's count", 'return { n, GK.Plural(n, "%d kill and up", "%d kills and up") }', 'return { n, n .. " kills and up" }',
+      OPT },
+    { "a title's and up", '{ 100, T["%s and up"]:format("Slayer") }', '{ 100, "Slayer and up" }', OPT },
+    { "What you see's names", 'name = T["Standard"]', 'name = "Standard"', "Core/Core.lua" },
+    { "a chapter's name drawn", 'name = T["Quick setup"]', 'name = "Quick setup"', OPT },
+    { "the search in any letters", 'for word in GK.Lower(tostring(text or "")):gmatch("%S+")',
+      'for word in tostring(text or ""):lower():gmatch("%S+")', OPT },
+    { "a row's own words in any letters", 'into[#into + 1] = GK.Lower(s)', 'into[#into + 1] = s:lower()', OPT },
+    { "a row's name in any letters", '        local named = has({ GK.Lower(label) })',
+      '        local named = has({ label:lower() })', OPT },
+    { "a page's name in any letters", 'best = has({ GK.Lower(ch.name) }) and 0 or 3', 'best = has({ ch.name:lower() }) and 0 or 3',
+      OPT },
+    { "the group in any letters", 'return ch.group and GK.UpperFirst(GK.Lower(ch.group))',
+      'return ch.group and (ch.group:sub(1, 1) .. ch.group:sub(2):lower())', OPT },
+    { "the heading over a choice", 'head = GK.UpperFirst(GK.Lower(r.label))', 'head = r.label:sub(1, 1) .. r.label:sub(2):lower()',
+      OPT },
+})
+
+--- The settings' window on stand-ins that keep what they are told: a frame's words, its scripts, and what a dropdown
+--- is set to say. Enough to open a page and read it (Options.lua, Build). Returns the window and a way to put the
+--- globals back.
+local function settingsWindow(GK)
+    local object = {}
+    object.__index = function(_, method)
+        if method == "SetText" then return function(self, t) rawset(self, "_text", t) end end
+        if method == "GetText" then return function(self) return rawget(self, "_text") or "" end end
+        if method == "OverrideText" then return function(self, t) rawset(self, "_said", t) end end
+        if method == "SetScript" or method == "HookScript" then return function() end end
+        if method:find("^Create") then return function() return setmetatable({}, object) end end
+        if method:find("^Get") then return function() return 0 end end
+        return function() end
+    end
+    local had = { CreateFrame = _G.CreateFrame, GameTooltip = _G.GameTooltip }
+    _G.CreateFrame = function() return setmetatable({}, object) end
+    _G.GameTooltip = setmetatable({}, object)
+    local win = setmetatable({}, object)
+    GK.LedgerSettingsPage = function() return win end
+    GK.ShowLedgerSettings = function() end
+    return win, function()
+        _G.CreateFrame, _G.GameTooltip = had.CreateFrame, had.GameTooltip
+    end
+end
+
+controlled("settings: the window in a language's own words - a page opened by its id, and Off grey by its value", function()
+    local GK = bootSettingsRu()
+    local win, restore = settingsWindow(GK)
+    local ok, err = pcall(function()
+        GK.db.spreeMine = "off"
+        GK.OpenOptions("Warnings")
+        eq(win.title._text, "\208\159\209\128\208\181\208\180\209\131\208\191\209\128\208\181\208\182\208\180\208\181\208\189\208\184\209\143", "Warnings, turned to by its id")
+        GK.OpenOptions("Mine")
+        local spree
+        for _, row in ipairs(win.pages[2].rows) do                -- a stand-in answers any name: ask its own fields
+            for _, part in ipairs(rawget(row, "parts") or {}) do
+                local cell = rawget(part, "cell")
+                if cell and cell.key == "spreeMine" then spree = part end
+            end
+        end
+        eq(spree and spree._said, "|cff8d8d8d\208\146\209\139\208\186\208\187.|r", "Off in the language's words, grey for its value")
+    end)
+    restore()
+    if not ok then error(err, 0) end
+end, {
+    { "a page by its id", '        if ch.id == chapter then turnTo = i end', '        if ch.name == chapter then turnTo = i end',
+      OPT },
+    { "grey by its value", 'if not live or cell.get() == "off" then', 'if not live or words == "Off" or words == "None" then',
+      OPT },
 })
 
 -- Its target near (rule 7.5): on the Public page, off to begin with, locked while the board is off.
@@ -7327,6 +7521,189 @@ test("public: the test panel's mode keeps the board out", function()
     GK.SetPublicBoard(true)
     eq(#W.joins, 0)
     GK.testMode = nil
+end)
+
+-- ---------------------------------------------------------------------------
+-- The words in the player's language (Core/Locale.lua, tests/locales.lua; groundwork for #39)
+-- ---------------------------------------------------------------------------
+-- English is the key and the fallback: with no language's file every line is the English it was, and these cases
+-- say that a line set in the table is the one drawn, and that a language's file is checked before it ships.
+local LOC = "Core/Locale.lua"
+local RU_KILL = { "%d \208\188\208\190\209\128\208\180\208\176", "%d \208\188\208\190\209\128\208\180\209\139",
+    "%d \208\188\208\190\209\128\208\180" }                    -- три формы: "морда", "морды", "морд"
+
+controlled("words: a line nobody translated is the English, and one a language has is its own", function()
+    local GK = boot()
+    eq(GK.L["Show my notifications"], "Show my notifications")
+    eq(GK.L["%d of %d"], "%d of %d", "a format's own words, %d and all")
+    local N = boot({ locale = "deDE", translate = { ["Show my notifications"] = "Meine Meldungen zeigen" } })
+    eq(N.L["Show my notifications"], "Meine Meldungen zeigen")
+    eq(N.L["Warnings"], "Warnings", "what the file left out stays English")
+end, {
+    { "the English for a missing line", "return english end", "return nil end", LOC },
+})
+
+controlled("words: a count takes its language's form - English 1 and more, French 0 and 1, Russian three, Chinese one", function()
+    local GK = boot()
+    for _, c in ipairs({ { 0, "0 kills" }, { 1, "1 kill" }, { 2, "2 kills" }, { 21, "21 kills" } }) do
+        eq(GK.Plural(c[1], "%d kill", "%d kills"), c[2], "English, " .. c[1])
+    end
+    eq(GK.Plural(1, "once", "%d times"), "once", "a form may leave the number out")
+    eq(GK.Plural(3, "once", "%d times"), "3 times")
+    local fr = boot({ locale = "frFR", translate = { ["%d kill"] = { "%d victime", "%d victimes" } } })
+    eq(fr.Plural(0, "%d kill", "%d kills"), "0 victime", "French counts 0 as 1")
+    eq(fr.Plural(1, "%d kill", "%d kills"), "1 victime")
+    eq(fr.Plural(2, "%d kill", "%d kills"), "2 victimes")
+    local ru = boot({ locale = "ruRU", translate = { ["%d kill"] = RU_KILL } })
+    for _, c in ipairs({ { 1, 1 }, { 21, 1 }, { 101, 1 }, { 2, 2 }, { 4, 2 }, { 22, 2 }, { 0, 3 }, { 5, 3 },
+            { 11, 3 }, { 12, 3 }, { 14, 3 }, { 20, 3 }, { 111, 3 }, { 112, 3 } }) do
+        eq(ru.Plural(c[1], "%d kill", "%d kills"), RU_KILL[c[2]]:format(c[1]), "Russian, " .. c[1])
+    end
+    eq(ru.PluralForms("ruRU"), 3)
+    local zh = boot({ locale = "zhCN", translate = { ["%d kill"] = "%d\230\172\161" } })
+    eq(zh.Plural(1, "%d kill", "%d kills"), "1\230\172\161", "one line for every count")
+    eq(zh.Plural(7, "%d kill", "%d kills"), "7\230\172\161")
+end, {
+    { "Russian's 11", "if last == 1 and tens ~= 11 then return 1 end", "if last == 1 then return 1 end", LOC },
+    { "Russian's 12 to 14", "(tens < 12 or tens > 14)", "true", LOC },
+    { "French's 0", "frFR = ZeroIsOne,", "frFR = TwoForms,", LOC },
+    { "the language's form", "form = own[Form(n)] or own[#own]", "form = own[1]", LOC },
+    { "a line for all", "        form = own\n", "        form = n == 1 and one or other\n", LOC },
+})
+
+controlled("words: ordinals and lists - 1st, 11th, 22nd; Kari, Lars and Edvard - and a language's own", function()
+    local GK = boot()
+    for _, c in ipairs({ { 1, "1st" }, { 2, "2nd" }, { 3, "3rd" }, { 4, "4th" }, { 11, "11th" }, { 12, "12th" },
+            { 13, "13th" }, { 21, "21st" }, { 22, "22nd" }, { 101, "101st" }, { 111, "111th" }, { 112, "112th" } }) do
+        eq(GK.Ordinal(c[1]), c[2])
+    end
+    eq(GK.AndList({}), "")
+    eq(GK.AndList({ "Kari" }), "Kari")
+    eq(GK.AndList({ "Kari", "Lars" }), "Kari and Lars")
+    eq(GK.AndList({ "Kari", "Lars", "Edvard" }), "Kari, Lars and Edvard")
+    eq(GK.AndList({ "100%", "Lars" }), "100% and Lars", "a name is never read as a format")
+    local N = boot({ locale = "zhCN", translate = { ["%dth"] = "\231\172\172%d", [", "] = "\227\128\129",
+        ["%s and %s"] = "%s\229\146\140%s" } })
+    eq(N.Ordinal(3), "\231\172\1723")
+    eq(N.AndList({ "Kari", "Lars", "Edvard" }), "Kari\227\128\129Lars\229\146\140Edvard")
+end, {
+    { "11 to 13", "if tens >= 11 and tens <= 13 then", "if false then", LOC },
+    { "the language's ordinal", 'if own ~= "%dth" then return own:format(n) end', "", LOC },
+    { "the language's comma", 'table.concat(items, T[", "], 1, n - 1)', 'table.concat(items, ", ", 1, n - 1)', LOC },
+})
+
+-- The copies of Plural, Times, Count, Counted and Ordinal (Window, Profile, GuildTab, NotesUI, Pick, Letters) and the
+-- lists joined by hand went through Locale.lua's; in English every word is what it was (the cases above and before).
+controlled("words: a letter's ordinal and a record's counts come from the table", function()
+    local GK = bootSheets({ me = ME })
+    local function Says(L, text)
+        for _, line in ipairs(GK.LetterContent(L).lines) do
+            if line:find(text, 1, true) then return true end
+        end
+        return false
+    end
+    local slain = { id = 1, kind = "slain", n = GANK, times = 22 }
+    assert(Says(slain, "That's the 22nd time they've got you."), "English")
+    GK.L["%dth"] = "%d."
+    assert(Says(slain, "That's the 22. time they've got you."), "the language's ordinal")
+    local L = bootLedger()
+    L.char.kills, L.char.deaths, L.char.assists = 3, 1, 0
+    local lines = table.concat(L.RecordCard(ME).lines, "|")
+    assert(lines:find("All time: 3 kills, 0 assists, 1 death.", 1, true), lines)
+    L.L["%d kill"], L.L["%d death"] = "%d K", "%d D"
+    lines = table.concat(L.RecordCard(ME).lines, "|")
+    assert(lines:find("All time: 3 K, 0 assists, 1 D.", 1, true), lines)
+end, {
+    { "Letters' ordinal", 'local Ordinal = GK.Ordinal', 'local Ordinal = function(n) return n .. "nd" end',
+      "UI/Letters.lua" },
+    { "Profile's counts", "local Plural = GK.Plural", 'local Plural = function(n, one, other) return (n == 1 and one or other):format(n) end',
+      "UI/Profile.lua" },
+})
+
+local LC = require("locales")
+
+test("words: every count in the code gives both its English forms as words the check can read", function()
+    local code = LC.FromToc()
+    local order, keys, bad = LC.Keys(code)
+    eq(#bad, 0, table.concat(bad, "; "))
+    eq(keys["%d kill"].other, "%d kills")
+    eq(keys["once"].other, "%d times")
+    eq(keys["twice"].other, nil, "a line, not a count")
+    assert(#order >= 19, "the keys: " .. #order)
+end)
+
+-- A language's file is one PR (CONTRIBUTING.md). What is in the TOC is checked here, and the check itself on files
+-- that are wrong in each way it knows.
+test("words: every language's file in the TOC holds only its lines, keeps each %s and %d, and nothing stale", function()
+    local code, langs = LC.FromToc()
+    local _, keys = LC.Keys(code)
+    local GK = boot()
+    for _, lang in ipairs(langs) do
+        local f = assert(io.open(lang.path, "rb"))
+        local problems = LC.Check(f:read("*a"), lang.path, lang.locale, keys, GK.PluralForms(lang.locale))
+        f:close()
+        eq(#problems, 0, table.concat(problems, "\n      "))
+    end
+end)
+
+test("words: the check finds a file that is wrong, in each way, and passes one that is right", function()
+    local GK = boot()
+    local _, keys = LC.Keys(LC.FromToc())
+    local HEAD = 'if GetLocale() ~= "ruRU" then return end\nlocal _, GK = ...\nlocal T = GK.L\n'
+    local function Problems(body, locale)
+        return LC.Check(HEAD:gsub("ruRU", locale or "ruRU") .. body, "Locales/test.lua", locale or "ruRU", keys,
+            GK.PluralForms(locale or "ruRU"))
+    end
+    local function Finds(body, what, locale)
+        local p = Problems(body, locale)
+        assert(table.concat(p, "\n"):find(what, 1, true), "wanted " .. what .. ", got: " .. table.concat(p, "; "))
+    end
+    local good = 'T["%dth"] = "%d-\208\185"\nT["twice"] = "\208\180\208\178\208\176\208\182\208\180\209\139"\n'
+        .. 'T["%d kill"] = { "%d a", "%d b", "%d c" }\nT["once"] = { "%d x", "%d y", "%d z" }\n'
+    eq(table.concat(Problems(good), "; "), "")
+    eq(table.concat(Problems('T["%s and %s"] = "%2$s \208\184 %1$s"\n'), "; "), "", "%2$s puts the second value first")
+    eq(table.concat(Problems('T["%d kill"] = "%d\230\172\161"\n', "zhCN"), "; "), "", "one form: a line will do")
+    Finds('T["Kills of the old days"] = "x"\n', "the code no longer says this")
+    Finds('T["%dth"] = "%s-\208\185"\n', "value 1 is %s, the English %d")
+    Finds('T["%s and %s"] = "%s"\n', "has 1 values to fill, the English 2")
+    Finds('T["%s and %s"] = "%2$d %1$s"\n', "%2$ is %d, the English %s")
+    Finds('T["%s and %s"] = "%1$s %s"\n', "mixes %1$s with plain %s")
+    Finds('T["%s and %s"] = "%1$s"\n', "leaves out value 2")
+    Finds('T["%d kill"] = { "%d a", "%d b" }\n', "3 forms in this language, the line has 2")
+    Finds('T["%d kill"] = "%d a"\n', "is a count: give its 3 forms as a list")
+    Finds('T["once"] = { "%s a", "%d b", "%d c" }\n', "form 1 value 1 is %s, the English %d")
+    Finds('T["twice"] = ""\n', "the translation is not words")
+    Finds('T["twice"] = "a"\nT["twice"] = "b"\n', 'translates "twice" twice')
+    Finds('T["twice"] = "a"\nprint("hi")\n', "uses print")
+    Finds('T["twice"] = "a"\nGK.Plural = nil\n', "sets GK.Plural")
+    Finds('T["twice"] = T["once"]\n', 'reads T["once"]')
+    Finds('Twice = "a"\n', "sets the global Twice")
+    eq(table.concat(Problems("T[\"twice\"] = (\n"), "; "):find("does not load", 1, true) ~= nil, true, "a broken file")
+    local open = LC.Check('local _, GK = ...\nGK.L["twice"] = "a"\n', "Locales/ruRU.lua", "ruRU", keys, 3)
+    assert(table.concat(open, "; "):find('must begin with if GetLocale() ~= "ruRU" then return end', 1, true),
+        "a file with no line of its language sets words for everyone: " .. table.concat(open, "; "))
+    Finds("", "is none of the game's languages", "enUS")
+end)
+
+test("words: a translator's file, started from nothing and brought up to date, checks clean and keeps their lines", function()
+    local GK = boot()
+    local order, keys = LC.Keys(LC.FromToc())
+    local blank = LC.Template("ruRU", order, keys, nil, 3)
+    assert(blank:find('\n--T["%d kill"] = { "%d kill", "%d kills", "%d kills" }\n', 1, true), "a count's three forms")
+    assert(blank:find('\n--T["twice"] = "twice"\n', 1, true), "a line, waiting")
+    assert(blank:find('\n-- UI/Profile.lua\n', 1, true), "grouped by the file that asks")
+    eq(table.concat(LC.Check(blank, "Locales/ruRU.lua", "ruRU", keys, 3), "; "), "", "nothing translated: clean")
+    local have = { ["twice"] = "\208\180\208\178\208\176\208\182\208\180\209\139", ["%d kill"] = RU_KILL,
+        ['say "hi"\\'] = "x" }
+    local done = LC.Template("ruRU", order, keys, have, 3)
+    assert(done:find('\nT["twice"] = "\208\180\208\178\208\176\208\182\208\180\209\139"\n', 1, true), done)
+    assert(not done:find('say "hi"', 1, true), "a line the code no longer says is left out")
+    eq(table.concat(LC.Check(done, "Locales/ruRU.lua", "ruRU", keys, 3), "; "), "")
+    local back = LC.Run(done, "Locales/ruRU.lua", "ruRU")
+    eq(back["twice"], have["twice"])
+    eq(back["%d kill"][3], RU_KILL[3])
+    eq(LC.Quote('a "b"\\c\n'), '"a \\"b\\"\\\\c\\n"', "quotes, a backslash and a line break, on one line")
+    eq(GK.PluralForms("zhTW"), 1)
 end)
 
 -- ---------------------------------------------------------------------------

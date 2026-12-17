@@ -25,6 +25,9 @@ Libs\LibForever-1.0\LibForever-1.0.lua
 Libs\LibForever-1.0\Maps.lua
 Libs\LibForever-1.0\Windows.lua
 
+# the words in the player's language: the table first, then a line for each language in Locales (CONTRIBUTING.md)
+Core\Locale.lua
+
 Core\Core.lua
 Core\Alts.lua
 Core\Sightings.lua

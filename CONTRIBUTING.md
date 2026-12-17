@@ -85,6 +85,35 @@ and the claim that you did not walk). The third line is never "nothing".
   "unfinished string". Keep each file's line endings as they are.
 - Art and sound must be ours to ship. Textures are 32-bit TGA in `Media/`.
 
+## Translations
+
+Grudgekeeper draws its words through one table, `GK.L` (`local T = GK.L` in a file). The English is the key, and a
+line nobody has translated shows in English.
+
+- **A language is one file and one line.** `Locales/<locale>.lua`, and in the TOC its line under `Core\Locale.lua`
+  (`Locales\ruRU.lua`). The game's languages: deDE, esES, esMX, frFR, itIT, koKR, ptBR, ruRU, zhCN, zhTW.
+- **Start a file, or bring one up to date:** `lua5.1 tests/locales.lua ruRU > Locales/ruRU.lua.new`. It prints every
+  line the code says: those you translated as they are, the rest commented out with their English. Take away the `--`
+  and write your words. A line you leave out shows in English.
+- The file holds nothing but its lines: `if GetLocale() ~= "ruRU" then return end`, `local _, GK = ...`,
+  `local T = GK.L`, then `T["English"] = "your words"`.
+- **Keep every `%s` and `%d`, in their order.** To put them in another order, number them: `"%2$s und %1$s"`.
+  Blizzard's own interface does; Grudgekeeper has not tried it in game yet.
+- **A count is a list of your language's forms:** `T["%d kill"] = { "%d убийство", "%d убийства", "%d убийств" }`.
+  Russian has three (1 and 21, 2 to 4 and 22, 5 to 20), French and Portuguese count 0 as 1, Korean and Chinese write
+  one line. Write the number in every form, even where English says "once": in Russian 21 takes the first form.
+- `lua5.1 tests/run.lua` checks every file the TOC loads: only lines, each `%s` and `%d` kept, nothing the code no
+  longer says.
+- **What stays English:** what other players read (the guild chat line, mail, a kill order's own note), what is kept or
+  sent (a Shame tag, a title, a page's name: each is looked up where it is drawn), and the patch notes. Grudgekeeper's
+  own names (Death Note, Shame, Kudos, the titles, the sprees) stay English for now.
+
+When you write text a player reads: the whole sentence in one `T["..."]` with `%s` for what changes, never glued
+from pieces, as a translation may need another order. Counts through `GK.Plural(n, "%d kill", "%d kills")` (both
+forms as written strings), `GK.Ordinal(n)`, `GK.AndList(names)`. `string.upper` and `string.lower` know a to z only:
+use `GK.UpperFirst` and `GK.Lower`. Never compare, store or send the drawn words; keep the English, or a value, and
+translate where it is drawn.
+
 ## Tests
 
 - `lua5.1 tests/run.lua` from the repository root. Add a test with every change, and say in the pull request how it
