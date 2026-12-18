@@ -14,26 +14,28 @@
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")      -- names by themselves (Core.lua, GK.Lib)
 local Secret = GK.Secret
+local T = GK.L                          -- the words in the player's language (Locale.lua)
 
 local MEDIA = "Interface\\AddOns\\Grudgekeeper\\Media\\"
 local COL_RIGHT = 332                    -- Window.lua's right-hand column: the page's width less 36
 
 local ORDER = { "watch", "kudos" }
+-- the lists' names are Grudgekeeper's own and stay English in every language for now (CONTRIBUTING.md)
 local WORD = { watch = "Shame", kudos = "Kudos" }
 local CARD_TITLE = { watch = "SHAME", kudos = "KUDOS" }
 local COLOUR = { watch = "ffcc00", kudos = "4dff66" }
 local BLOCK_COLOUR = { watch = "b98ce6", kudos = "4dff66" }   -- a list's block on the card: purple, green
 local CARD_SEAL = { watch = "seal_red", kudos = "rank_1" }      -- on the card as on the note sheet (SEAL, below)
-local PUT_ON = { watch = "Put on Shame %s", kudos = "Given kudos %s" }
+local PUT_ON = { watch = T["Put on Shame %s"], kudos = T["Given kudos %s"] }      -- %s: how long ago (GK.Ago)
 local NEAR_GAP = 90                      -- the same player warns you at most this often
 local MAX_CARD_LINES = 9                 -- what the ledger's card has room for
 local CARD_NOTES = 5                     -- note lines on a card before "and 3 more"
 local MENU_NOTES = 10                    -- notes a menu lists at once to vote on or delete; more go in submenus of this many
 
-local function Plural(n, word) return ("%d %s%s"):format(n, word, n == 1 and "" or "s") end
+local Plural = GK.Plural                -- "1 kill", "5 kills" (Locale.lua)
 
 local function Who(key)
-    if LIB.IsMyStoredName(key) then return "you" end
+    if LIB.IsMyStoredName(key) then return T["you"] end
     return GK.Show(key)
 end
 
@@ -51,7 +53,7 @@ local function NameList(keys, shown)
     local parts = {}
     for i = 1, math.min(shown or 3, #keys) do parts[i] = Who(keys[i]) end
     local text = table.concat(parts, ", ")
-    if #keys > #parts then text = text .. (" and %d more"):format(#keys - #parts) end
+    if #keys > #parts then text = T["%s and %d more"]:format(text, #keys - #parts) end
     return text
 end
 
@@ -166,7 +168,7 @@ local function CardLines(notes)
         if not g.seen[n.author] then
             g.seen[n.author] = true
             local who = Who(n.author)
-            if who == "you" then table.insert(g.who, 1, who) else g.who[#g.who + 1] = who end
+            if LIB.IsMyStoredName(n.author) then table.insert(g.who, 1, who) else g.who[#g.who + 1] = who end
         end
         g.score = g.score + n.score
     end
@@ -192,7 +194,7 @@ local function NoteRows(notes, list, room)
         if not g.seen[n.author] then
             g.seen[n.author] = true
             local who = Who(n.author)
-            if who == "you" then table.insert(g.who, 1, who) else g.who[#g.who + 1] = who end
+            if LIB.IsMyStoredName(n.author) then table.insert(g.who, 1, who) else g.who[#g.who + 1] = who end
         end
         g.score = g.score + n.score
     end
@@ -203,7 +205,7 @@ local function NoteRows(notes, list, room)
         local n = g.n
         local icon = n.tag and GK.TagIcon(n.tag)
         rows[i] = {
-            text = n.text and ('"' .. n.text .. '"') or n.tag or "?",
+            text = n.text and ('"' .. n.text .. '"') or (n.tag and GK.TagWords(n.tag)) or "?",
             under = table.concat(g.who, ", ") .. " - " .. GK.Ago(n.ts),
             right = g.score ~= 0 and ScoreText(g.score) or nil,
             icon = icon or (list and (MEDIA .. CARD_SEAL[list])) or nil,
@@ -212,7 +214,7 @@ local function NoteRows(notes, list, room)
     end
     -- more: what the line counts, for the page to add to when it has room for fewer rows (Window.lua)
     if #groups > shown then
-        rows[#rows + 1] = { plain = true, text = ("and %d more."):format(#groups - shown), more = #groups - shown }
+        rows[#rows + 1] = { plain = true, text = Plural(#groups - shown, "and %d more.", "and %d more."), more = #groups - shown }
     end
     return rows
 end
@@ -224,10 +226,10 @@ end
 local function RichCard(key, p, s, shown, notes)
     local rich = { head = GK.Show(key), sub = GK.Describe(p.l, p.c, p.r), info = "", tiles = {}, sections = {} }
     if not s then
-        rich.kicker = "Notes"
+        rich.kicker = T["Notes"]
         rich.sections[1] = #notes == 0
-            and { head = "Notes", kind = "facts", rows = { { nil, "Nothing is written down about them." } } }
-            or { head = "What they say", kind = "notes", rows = NoteRows(notes, nil, CARD_NOTES) }
+            and { head = T["Notes"], kind = "facts", rows = { { nil, T["Nothing is written down about them."] } } }
+            or { head = T["What they say"], kind = "notes", rows = NoteRows(notes, nil, CARD_NOTES) }
         return rich
     end
     local green = GK.GREEN or GK.BLOOD
@@ -250,10 +252,11 @@ local function RichCard(key, p, s, shown, notes)
         if n.list == shown and n.ts > latest then latest, latestBy = n.ts, n.author end
     end
     if first then rich.info = PUT_ON[shown]:format(GK.Ago(first)) end
-    rich.tiles[1] = { tostring(#authors), #authors == 1 and "Player" or "Players", NameList(authors, 2) }
-    rich.tiles[2] = { ScoreText(score), "Votes", #notes == 0 and "no notes yet" or ("on " .. Plural(#notes, "note")) }
+    rich.tiles[1] = { tostring(#authors), Plural(#authors, "Player", "Players"), NameList(authors, 2) }
+    rich.tiles[2] = { ScoreText(score), T["Votes"],
+        #notes == 0 and T["no notes yet"] or Plural(#notes, "on %d note", "on %d notes") }
     if latestBy then
-        rich.tiles[3] = { (GK.Ago(latest):gsub(" ago$", "")), "Latest", "from " .. Who(latestBy) }
+        rich.tiles[3] = { GK.AgoBare(latest), T["Latest"], T["from %s"]:format(Who(latestBy)) }
     end
     -- the shown list's notes first, then the other list's, then notes on neither; the tags last, so they give way first
     local blocks = {}
@@ -269,10 +272,10 @@ local function RichCard(key, p, s, shown, notes)
         end
         local rows = NoteRows(mine, list, #blocks == 1 and CARD_NOTES or 3)
         if #rows == 0 then
-            rows[1] = { plain = true, text = b == 1 and "No notes yet."
-                or (list == "kudos" and "%s gave them kudos." or "%s put them on Shame."):format(NameList(s.lists[list], 2)) }
+            rows[1] = { plain = true, text = b == 1 and T["No notes yet."]
+                or (list == "kudos" and T["%s gave them kudos."] or T["%s put them on Shame."]):format(NameList(s.lists[list], 2)) }
         end
-        rich.sections[#rich.sections + 1] = { head = b == 1 and "What they say" or ("Also has " .. WORD[list]),
+        rich.sections[#rich.sections + 1] = { head = b == 1 and T["What they say"] or T["Also has %s"]:format(WORD[list]),
             kind = "notes", rows = rows, ink = list == "kudos" and green or nil }
     end
     local rest = {}
@@ -280,7 +283,7 @@ local function RichCard(key, p, s, shown, notes)
         if not onList[n.list] then rest[#rest + 1] = n end
     end
     if #rest > 0 then
-        rich.sections[#rich.sections + 1] = { head = "Other notes", kind = "notes", rows = NoteRows(rest, nil, 3) }
+        rich.sections[#rich.sections + 1] = { head = T["Other notes"], kind = "notes", rows = NoteRows(rest, nil, 3) }
     end
     -- the tags, when they say more than the rows: two or more, or one given by more than one player
     local tags, counts = s.taglist[shown] or {}, s.tagcount[shown] or {}
@@ -289,7 +292,7 @@ local function RichCard(key, p, s, shown, notes)
     if worth then
         local parts = {}
         for i, tag in ipairs(tags) do parts[i] = GK.TagText(tag, 12) .. " \195\151" .. (counts[tag] or 1) end
-        rich.sections[#rich.sections + 1] = { head = "Tags", kind = "facts", rows = { { nil, table.concat(parts, "   ") } },
+        rich.sections[#rich.sections + 1] = { head = T["Tags"], kind = "facts", rows = { { nil, table.concat(parts, "   ") } },
             ink = shown == "kudos" and green or nil }
     end
     return rich
@@ -307,7 +310,7 @@ function GK.NoteCard(key, page)
     local mark = GK.MyMark(key)
     local shown = s and ((page and OnList(s, page) and page) or (mark and OnList(s, mark) and mark) or s.primary)
     local t = { key = key, c = p.c, r = p.r, rf = p.rf, sx = p.sx, l = p.l }
-    local d = { key = key, c = p.c, rf = p.rf, sx = p.sx, title = shown and CARD_TITLE[shown] or "NOTES",
+    local d = { key = key, c = p.c, rf = p.rf, sx = p.sx, title = shown and CARD_TITLE[shown] or T["NOTES"],
         name = GK.Show(key), info = GK.Describe(p.l, p.c, p.r), lines = {}, buttons = {} }
     local lines = d.lines
     -- the notes, also on someone on no list: a note alone put them on Marked until 2026-11-22, and on none since
@@ -325,7 +328,7 @@ function GK.NoteCard(key, page)
         for b, list in ipairs(blocks) do
             local col = "|cff" .. BLOCK_COLOUR[list]
             if b > 1 then lines[#lines + 1] = "-" end
-            lines[#lines + 1] = (b == 1 and WORD[list] or ("Also has " .. WORD[list])) .. ":"
+            lines[#lines + 1] = b == 1 and (WORD[list] .. ":") or T["Also has %s:"]:format(WORD[list])
             local mine = {}
             for _, n in ipairs(notes) do
                 if n.list == list then mine[#mine + 1] = n end
@@ -337,7 +340,7 @@ function GK.NoteCard(key, page)
             for i = 1, shownLines do lines[#lines + 1] = col .. said[i] .. "|r" end
             if #said > shownLines then
                 local more = #said - shownLines
-                lines[#lines + 1] = col .. ("and %d more."):format(more) .. "|r"
+                lines[#lines + 1] = col .. Plural(more, "and %d more.", "and %d more.") .. "|r"
             end
         end
         -- notes on no list (or on a list they are not on) come last, while there is room
@@ -352,19 +355,19 @@ function GK.NoteCard(key, page)
     else
         local said = CardLines(notes)
         for i = 1, math.min(CARD_NOTES, #said) do lines[#lines + 1] = said[i] end
-        if #said > CARD_NOTES then lines[#lines + 1] = ("and %d more."):format(#said - CARD_NOTES) end
+        if #said > CARD_NOTES then lines[#lines + 1] = Plural(#said - CARD_NOTES, "and %d more.", "and %d more.") end
     end
     if s or #notes > 0 then
         local score = 0
         for _, n in ipairs(notes) do score = score + n.score end
-        d.big, d.caption = ScoreText(score), "votes"
+        d.big, d.caption = ScoreText(score), T["votes"]
     else
-        lines[1] = "Nothing is written down about them."
+        lines[1] = T["Nothing is written down about them."]
     end
     -- the lines above for a page without the rich form; the ledger and the profile window draw this
     d.rich = RichCard(key, p, s, shown, notes)
-    d.buttons[1] = { "Add a note", function() GK.OpenNoteSheet(t, shown or GK.MyMark(key)) end }
-    d.buttons[2] = { "More...", function() OpenMenu(function(root) GK.NoteMenu(root, key) end) end }
+    d.buttons[1] = { T["Add a note"], function() GK.OpenNoteSheet(t, shown or GK.MyMark(key)) end }
+    d.buttons[2] = { T["More..."], function() OpenMenu(function(root) GK.NoteMenu(root, key) end) end }
     return d
 end
 
@@ -382,9 +385,9 @@ function GK.NoteMenu(root, key)
     if not p then return end
     for _, list in ipairs(ORDER) do
         if GK.MyMarkHas(key, list) then
-            root:CreateButton("Take off " .. WORD[list], function() GK.PutOn(key, list, false) end)
+            root:CreateButton(T["Take off %s"]:format(WORD[list]), function() GK.PutOn(key, list, false) end)
         else
-            root:CreateButton(list == "kudos" and "Give kudos" or "Put on Shame", function() GK.PutOn(key, list, true) end)
+            root:CreateButton(list == "kudos" and T["Give kudos"] or T["Put on Shame"], function() GK.PutOn(key, list, true) end)
         end
     end
     local theirs, mine = {}, {}
@@ -401,25 +404,25 @@ function GK.NoteMenu(root, key)
         end
         for first = 1, #notes, MENU_NOTES do
             local last = math.min(first + MENU_NOTES - 1, #notes)
-            local page = parent:CreateButton(("Notes %d-%d"):format(first, last))
+            local page = parent:CreateButton(T["Notes %d-%d"]:format(first, last))
             for i = first, last do add(page, notes[i]) end
         end
     end
     if #theirs > 0 then
-        local vote = root:CreateButton("Vote on a note")
+        local vote = root:CreateButton(T["Vote on a note"])
         EachNote(vote, theirs, function(parent, n)
             local sub = parent:CreateButton(Who(n.author) .. ": " .. Label(n))
-            if n.myVote ~= 1 then sub:CreateButton("Up", function() GK.VoteNote(key, n.author, n.id, 1) end) end
-            if n.myVote ~= -1 then sub:CreateButton("Down", function() GK.VoteNote(key, n.author, n.id, -1) end) end
-            if n.myVote ~= 0 then sub:CreateButton("Take back", function() GK.VoteNote(key, n.author, n.id, 0) end) end
+            if n.myVote ~= 1 then sub:CreateButton(T["Up"], function() GK.VoteNote(key, n.author, n.id, 1) end) end
+            if n.myVote ~= -1 then sub:CreateButton(T["Down"], function() GK.VoteNote(key, n.author, n.id, -1) end) end
+            if n.myVote ~= 0 then sub:CreateButton(T["Take back"], function() GK.VoteNote(key, n.author, n.id, 0) end) end
         end)
     end
     if #mine > 0 then
-        local del = root:CreateButton("Delete my note")
+        local del = root:CreateButton(T["Delete my note"])
         EachNote(del, mine, function(parent, n) parent:CreateButton(Label(n), function() GK.DeleteNote(key, n.id) end) end)
     end
     if IsEnemy(key, p) then
-        root:CreateButton("Open their poster", function() GK.ShowPoster({ key = key, c = p.c, r = p.r, l = p.l }) end)
+        root:CreateButton(T["Open their poster"], function() GK.ShowPoster({ key = key, c = p.c, r = p.r, l = p.l }) end)
     end
 end
 
@@ -431,14 +434,14 @@ end
 -- shame er blacklist og kudos er ros til spillere vi møter", the owner, 2026-11-16).
 local PAGE_WORD = { watch = "Shame", kudos = "Kudos" }
 local EMPTY = {
-    -- the first sentence on the empty page's first line, the rest in small type under it (Window.lua, EmptyLedger)
-    watch = "Nobody is on your Shame list. It is for players to be careful with: a ninja looter, a scammer. "
-        .. "Put someone on it with the button at the top.",
-    kudos = "Nobody has kudos yet. Give someone kudos with the button at the top, or right-click a good player.",
+    -- the first sentence on the empty page's first line, the rest in small type under it (Window.lua, EmptyLedger);
+    -- one written string, as a translation is looked up by it (CONTRIBUTING.md)
+    watch = T["Nobody is on your Shame list. It is for players to be careful with: a ninja looter, a scammer. Put someone on it with the button at the top."],
+    kudos = T["Nobody has kudos yet. Give someone kudos with the button at the top, or right-click a good player."],
 }
 
 -- each list page's own action, at the top of the page: it opens the who-picker (Pick.lua)
-local ADD = { watch = "Put someone on Shame", kudos = "Give someone kudos" }
+local ADD = { watch = T["Put someone on Shame"], kudos = T["Give someone kudos"] }
 
 --- Did I vote, one way or the other, on a note of this player's? Mine only keeps such a row (D9).
 local function VotedOn(p)
@@ -487,24 +490,24 @@ function GK.GuildCard(guild)
     local name, by, ts = GK.WatchedGuild()
     if not GK.SameGuild(name, guild) then return nil end
     guild = name                    -- as it is spelled now: a name typed in gets the game's spelling later
-    local d = { title = "TRACKED GUILD", name = "<" .. guild .. ">", info = "Anyone of theirs near warns you.",
+    local d = { title = T["TRACKED GUILD"], name = "<" .. guild .. ">", info = T["Anyone of theirs near warns you."],
         lines = {}, buttons = {}, seal = "mark" }
-    d.lines[1] = ("Tracked by %s, %s."):format(by and Who(by) or "an officer", GK.Ago(ts))
+    d.lines[1] = T["Tracked by %s, %s."]:format(by and Who(by) or T["an officer"], GK.Ago(ts))
     -- the score against them (Guild.lua, 2026-11-22), as Grudges' view of them has it
     if GK.GuildScore then
         local us, them = GK.GuildScore(guild)
-        d.lines[2] = ("Score: we killed them %d, they killed us %d."):format(us, them)
+        d.lines[2] = T["Score: we killed them %d, they killed us %d."]:format(us, them)
     end
     local seenNow = GK.GuildSeen and GK.GuildSeen(guild, 5) or {}
     if #seenNow == 0 then
-        d.lines[#d.lines + 1] = "Nobody of theirs seen in the last 15 minutes."
+        d.lines[#d.lines + 1] = T["Nobody of theirs seen in the last 15 minutes."]
     else
         for _, s in ipairs(seenNow) do
-            d.lines[#d.lines + 1] = ("Seen: %s%s"):format(GK.Show(s.key), s.z and (", " .. s.z) or "")
+            d.lines[#d.lines + 1] = s.z and T["Seen: %s, %s"]:format(GK.Show(s.key), s.z) or T["Seen: %s"]:format(GK.Show(s.key))
         end
     end
     if GK.CanWatchGuild() then
-        d.buttons[1] = { "Stop tracking", function() GK.WatchGuild(guild, false) end }
+        d.buttons[1] = { T["Stop tracking"], function() GK.WatchGuild(guild, false) end }
     end
     return d
 end
@@ -514,7 +517,7 @@ end
 local karmaView = "watch"
 
 GK.AddLedgerPage({
-    name = "Karma", sortable = true, side = "right",
+    name = "Karma", title = T["Karma"], back = T["Back to karma"], sortable = true, side = "right",
     views = { "watch", "kudos" },                    -- a card opened from outside finds its row in either
     setView = function(view) if PAGE_WORD[view] then karmaView = view end end,
     getView = function() return karmaView end,
@@ -528,13 +531,16 @@ GK.AddLedgerPage({
     -- its tab folded, down the frame's side (Window.lua): a seal of judgement, over both lists
     icon = "Interface\\Icons\\" .. "Spell_Holy_SealOfWisdom",
     items = function() return GK.NotesItems(karmaView) end,
-    headings = { { "Player", 48, nil, "name", "name, A to Z" }, { "Votes", COL_RIGHT, "RIGHT", "votes", "votes" } },
+    -- "Player" over the names is the word for one player, the Players tile's count's own (a count's translation is a list of
+    -- its forms, so the same English asked plain would draw the list)
+    headings = { { Plural(1, "Player", "Players"), 48, nil, "name", T["name, A to Z"] },
+        { T["Votes"], COL_RIGHT, "RIGHT", "votes", T["votes"] } },
     -- how many are on the view's list, at the right end of the views' row (a page with views has no line under its
     -- title, Window.lua), and that the page lists the latest of them when not all
     linksTail = function()
         local all = #GK.PeopleOn(karmaView)
-        if GK.LIST_MAX and all > GK.LIST_MAX then return ("the latest %d of %d"):format(GK.LIST_MAX, all) end
-        return Plural(all, "player")
+        if GK.LIST_MAX and all > GK.LIST_MAX then return T["the latest %d of %d"]:format(GK.LIST_MAX, all) end
+        return Plural(all, "%d player", "%d players")
     end,
 })
 
@@ -552,23 +558,31 @@ end
 -- ---------------------------------------------------------------------------
 -- Notes on the poster and the record
 -- ---------------------------------------------------------------------------
---- Up to two lines for a card: how many notes and on which list, and the newest. nil for nobody noted.
---- Notes on nobody's list - an enemy noted while a note alone meant Marked, before 2026-11-22 - still show,
+--- Up to two rows for a card, { label, value }: how many notes and on which list, and the newest. nil for nobody
+--- noted. Notes on nobody's list - an enemy noted while a note alone meant Marked, before 2026-11-22 - still show,
 --- with no list: what the guild wrote about them stays on their poster and Grudge file.
-function GK.NoteLines(key)
+local function NoteFacts(key)
     local s = key and Summary(key)
     if not s then
         local notes = key and GK.IsNoted(key) and GK.NotesOf(key) or {}
         if #notes == 0 then return nil end
-        return { ("Notes: %d"):format(#notes), "Newest: " .. NoteLine(notes[1]) }
+        return { { T["Notes"], tostring(#notes) }, { T["Newest"], NoteLine(notes[1]) } }
     end
     local where = {}
     for _, list in ipairs(s.on) do
         where[#where + 1] = WORD[list] .. ((list == s.primary and s.tags[list]) and (" (" .. GK.TagText(s.tags[list], 12) .. ")") or "")
     end
-    local lines = { ("Notes: %s, on %s"):format(s.count == 0 and "none" or tostring(s.count),
-        table.concat(where, " and ")) }
-    if s.count > 0 then lines[2] = "Newest: " .. NoteLine(s.notes[1]) end
+    local rows = { { T["Notes"], T["%s, on %s"]:format(s.count == 0 and T["none"] or tostring(s.count), GK.AndList(where)) } }
+    if s.count > 0 then rows[2] = { T["Newest"], NoteLine(s.notes[1]) } end
+    return rows
+end
+
+--- The same as lines, "Notes: 2, on Shame", for a card without the rich form (the Inspect tab).
+function GK.NoteLines(key)
+    local rows = NoteFacts(key)
+    if not rows then return nil end
+    local lines = {}
+    for i, row in ipairs(rows) do lines[i] = T["%s: %s"]:format(row[1], row[2]) end
     return lines
 end
 
@@ -578,18 +592,15 @@ local function WrapCard(name)
         local d = original(...)
         local lines = d and GK.NoteLines(d.key)
         for i = 1, lines and math.min(#lines, MAX_CARD_LINES - #d.lines) or 0 do d.lines[#d.lines + 1] = lines[i] end
-        -- the ledger's card: a Notes section of its own, before the news (which gives way when room runs out)
-        if lines and d.rich then
-            local rows = {}
-            for i, line in ipairs(lines) do
-                local label, value = line:match("^(%a+): (.+)$")
-                rows[i] = { label, value or line }
-            end
+        -- the ledger's card: a Notes section of its own, before the news (which gives way when room runs out); its
+        -- rows asked for as rows, as a label read back off a line is the English one only
+        local rows = lines and d.rich and NoteFacts(d.key)
+        if rows then
             local at = #d.rich.sections + 1
             for i, sec in ipairs(d.rich.sections) do
                 if sec.kind == "events" then at = i break end
             end
-            table.insert(d.rich.sections, at, { head = "Notes", kind = "facts", rows = rows })
+            table.insert(d.rich.sections, at, { head = T["Notes"], kind = "facts", rows = rows })
         end
         return d
     end
@@ -606,14 +617,14 @@ WrapCard("RecordCard")
 function GK.WriteNote(t, list, text, tag)
     local key = t and t.key
     key = GK.PlayerKey(key)                        -- a name by itself (GK.Lib); it had to carry a realm until 2026-11-20
-    if type(key) ~= "string" or not key:find("%S") then return nil, "That player has no name we can keep." end
+    if type(key) ~= "string" or not key:find("%S") then return nil, T["That player has no name we can keep."] end
     text, tag = strtrim(text or ""), strtrim(tag or "")
     local info = { c = t.c, r = t.r, rf = t.rf, sx = t.sx, l = t.l }
     if text == "" and tag == "" then
-        if not list then return nil, "Write something, pick a tag or pick a list." end
+        if not list then return nil, T["Write something, pick a tag or pick a list."] end
         -- the record first, so the mark goes out with what we know of them
         if GK.Person(key, true) then GK.LearnPerson(key, info) end
-        if not GK.PutOn(key, list, true) then return nil, "That didn't fit." end
+        if not GK.PutOn(key, list, true) then return nil, T["That didn't fit."] end
         return true
     end
     local note, why = GK.AddNote(key, text, tag, list, info)
@@ -633,7 +644,7 @@ local MAX_TAGS = 10                      -- two columns of five
 -- Each list's seal beside its name: the red skull for Shame, and for Kudos the gold laurel the leaderboard's
 -- first place wears.
 local SEAL = { watch = "seal_red", kudos = "rank_1" }
-local HINT = "Up to 200 letters. A tag or a list is enough on its own."
+local HINT = T["Up to 200 letters. A tag or a list is enough on its own."]
 -- in the skin's colours (Core.lua), as the sheet is in the game's frame: parchment ink, or classic white
 -- and gold - and drawn again when the skin is switched
 local INK, FADED, BLOOD = GK.INK, GK.FADED, GK.BLOOD
@@ -671,7 +682,7 @@ local function LayoutSheet()
         b:SetShown(tag ~= nil)
         if tag then
             b.icon:SetTexture(GK.TagIcon(tag))
-            b:Set(tag, draft.tag == tag)
+            b:Set(GK.TagWords(tag), draft.tag == tag)        -- the tag kept is the English one (b.tag)
             b:ClearAllPoints()
             b:SetPoint("TOPLEFT", sheet, "TOPLEFT", 30 + ((i - 1) % 2) * TAG_COL,
                 -(TAGS_Y + math.floor((i - 1) / 2) * TAG_GAP))
@@ -695,12 +706,12 @@ local function SayOnSheet(why)
 end
 
 local function BuildSheet()
-    local f = GK.MakeFrameSheet("GrudgekeeperNoteSheet", SHEET_W, 360, "Grudgekeeper notes")
+    local f = GK.MakeFrameSheet("GrudgekeeperNoteSheet", SHEET_W, 360, T["Grudgekeeper notes"])
     sheet = f
     f.head = GK.FrameHead(f, SHEET_W)
     f.name, f.info = f.head.name, f.head.info
 
-    GK.SheetSection(f, "List", LIST_Y)
+    GK.SheetSection(f, T["List"], LIST_Y)
     f.lists = {}
     for i, list in ipairs(ORDER) do
         local b = Choice(f, 20, 13, function()
@@ -712,7 +723,7 @@ local function BuildSheet()
         f.lists[i] = b
     end
 
-    GK.SheetSection(f, "Tag", TAG_Y)
+    GK.SheetSection(f, T["Tag"], TAG_Y)
     f.tags = {}
     for i = 1, MAX_TAGS do
         local b = Choice(f, 14, 12, function(self)
@@ -726,8 +737,8 @@ local function BuildSheet()
     f.noTags = f:CreateFontString(nil, "ARTWORK")
     Ink(f.noTags, FADED, 11)
     f.noTags:SetPoint("TOPLEFT", 30, -(TAGS_Y + 3))
-    f.noTags:SetText("No ready tags for this list: write your own.")
-    f.custom = GK.FrameBox(f, 200, GK.MAX_TAG, "or write your own tag")
+    f.noTags:SetText(T["No ready tags for this list: write your own."])
+    f.custom = GK.FrameBox(f, 200, GK.MAX_TAG, T["or write your own tag"])
     f.custom:HookScript("OnTextChanged", function(_, byHand)
         if byHand then
             draft.tag = nil
@@ -735,23 +746,23 @@ local function BuildSheet()
         end
     end)
 
-    f.noteLabel = GK.SheetSection(f, "Note", 0)
-    f.note = GK.FrameBox(f, SHEET_W - 68, 200, "a few words on what happened")
+    f.noteLabel = GK.SheetSection(f, T["Note"], 0)
+    f.note = GK.FrameBox(f, SHEET_W - 68, 200, T["a few words on what happened"])
     f.hint = f:CreateFontString(nil, "ARTWORK")
     f.hint:SetPoint("TOPLEFT", f.note, "BOTTOMLEFT", -6, -8)
     f.hint:SetWidth(SHEET_W - 60)
     f.hint:SetJustifyH("LEFT")
     SayOnSheet()
 
-    f.save = GK.FrameButton(f, "Save", 96, function()
+    f.save = GK.FrameButton(f, T["Save"], 96, function()
         local tag = strtrim(f.custom:GetText() or "")
         local ok, why = GK.WriteNote(draft.t, draft.list, f.note:GetText(), tag ~= "" and tag or draft.tag)
-        if not ok then return SayOnSheet(why or "The note couldn't be written.") end
+        if not ok then return SayOnSheet(why or T["The note couldn't be written."]) end
         GK.Sound("IG_QUEST_LIST_OPEN")
         f:Hide()
     end)
     f.save:SetPoint("BOTTOMRIGHT", -20, 16)
-    local cancel = GK.FrameButton(f, CANCEL or "Cancel", 96, function() f:Hide() end)
+    local cancel = GK.FrameButton(f, CANCEL or T["Cancel"], 96, function() f:Hide() end)
     cancel:SetPoint("RIGHT", f.save, "LEFT", -6, 0)
 end
 
@@ -837,7 +848,7 @@ end
 -- menu ("jeg tenker bare en KoS for deg selv(tracker) og Hitlist for guilden? og friendly har shame og kudos i
 -- guess?", the owner, 2026-11-20); Marked went altogether on 2026-11-22. A note in words is written in the
 -- ledger: each list page's action at its top, or Add a note on their notes' card.
-local MENU_LIST = { watch = "Put on Shame", kudos = "Give kudos" }
+local MENU_LIST = { watch = T["Put on Shame"], kudos = T["Give kudos"] }
 
 --- The race a GUID's player is of, as the game says it: true for the other side, false for ours, nil when it can't
 --- say - or when the GUID's name isn't the one on the menu (a chat line can name another player than who wrote it).
@@ -889,9 +900,9 @@ local function OnFriendlyNotesMenu(_, root, ctx)
         for _, tag in ipairs(GK.TAGS[list]) do
             lists:CreateButton(GK.TagText(tag), function() GK.WriteNote(t, list, "", tag) end)
         end
-        lists:CreateButton("No tag", function() GK.WriteNote(t, list, "", "") end)
+        lists:CreateButton(T["No tag"], function() GK.WriteNote(t, list, "", "") end)
     end
-    if notes then root:CreateButton("Their notes", function() ShowNotes(key) end) end
+    if notes then root:CreateButton(T["Their notes"], function() ShowNotes(key) end) end
 end
 
 --- An enemy's menu: learned for the who-picker, and no line of ours here (Profile.lua has them).
@@ -906,7 +917,7 @@ end
 local function NoteBits(key)
     local s = Summary(key)
     if not s then return nil end
-    return WORD[s.primary] .. (s.count > 0 and (", " .. Plural(s.count, "note")) or "")
+    return WORD[s.primary] .. (s.count > 0 and (", " .. Plural(s.count, "%d note", "%d notes")) or "")
 end
 
 --- The line for one list: `Shame  Toxic, Ninja looter - 2 notes`, the list in its colour, every tag the
@@ -923,7 +934,7 @@ function GK.NoteTipLine(key, list)
         if n.list == list then count = count + 1 end
     end
     if #tags > 0 then bits[#bits + 1] = table.concat(tags, ", ") end
-    if count > 0 then bits[#bits + 1] = Plural(count, "note") end
+    if count > 0 then bits[#bits + 1] = Plural(count, "%d note", "%d notes") end
     local head = ("|cff%s%s|r"):format(COLOUR[list], WORD[list])
     return #bits > 0 and (head .. "  " .. table.concat(bits, " - ")) or head
 end
@@ -1089,8 +1100,6 @@ local function Mark(unit, s, quiet)
     marked[unit] = plate
 end
 
-local function TagSuffix(tag) return tag and (" [" .. GK.TagText(tag) .. "]") or "" end
-
 local function PruneNear(now)
     for key, at in pairs(nearAt) do
         if now - at > NEAR_GAP then nearAt[key] = nil end
@@ -1106,7 +1115,9 @@ local function Nearby(key, s)
     if nearAt[key] and now - nearAt[key] < NEAR_GAP then return end
     PruneNear(now)
     nearAt[key] = now
-    GK.WarnAs("watchNearby", ("%s from your Shame list is near%s"):format(GK.Show(key), TagSuffix(s.tags.watch)), false)
+    local tag = s.tags.watch
+    GK.WarnAs("watchNearby", tag and T["%s from your Shame list is near [%s]"]:format(GK.Show(key), GK.TagText(tag))
+        or T["%s from your Shame list is near"]:format(GK.Show(key)), false)
 end
 
 --- Look at a unit (a nameplate, the target, the mouse): learn a noted player's face, mark their plate,
@@ -1164,12 +1175,15 @@ function GK.CheckNotesGroup()
         if not s then return end
         GK.LearnPerson(key, ReadPlayer(unit))
         local name = GK.Show(key)
-        if #s.lists.watch > 0
-            and GK.WarnAs("watchGroup", ("Shame list: %s joined your group%s"):format(name, TagSuffix(s.tags.watch)), true, true) then
+        local shame, kudos = s.tags.watch, s.tags.kudos
+        if #s.lists.watch > 0 and GK.WarnAs("watchGroup", shame
+            and T["Shame list: %s joined your group [%s]"]:format(name, GK.TagText(shame))
+            or T["Shame list: %s joined your group"]:format(name), true, true) then
             shamed = true
         end
         if #s.lists.kudos > 0 then
-            GK.WarnAs("kudosGroup", ("|cff4dff66Kudos:|r %s joined your group%s"):format(name, TagSuffix(s.tags.kudos)), false)
+            GK.WarnAs("kudosGroup", "|cff4dff66Kudos:|r " .. (kudos and T["%s joined your group [%s]"]:format(name,
+                GK.TagText(kudos)) or T["%s joined your group"]:format(name)), false)
         end
     end
     if IsInRaid() then
@@ -1205,11 +1219,12 @@ end
 -- ---------------------------------------------------------------------------
 -- Slash commands
 -- ---------------------------------------------------------------------------
+-- the commands and their words (shame, kudos, none) are typed as they are in every language; the rest is asked
 local USAGE = {
-    note = "Usage: /grudge note [first surname] <text> - with no name, a note on your target.",
-    watch = "Usage: /grudge shame <first> <surname> [text] - or just a note, for your target.",
-    kudos = "Usage: /grudge kudos <first> <surname> [text] - or just a note, for your target.",
-    move = "Usage: /grudge move <first> <surname> shame|kudos|none - or without a name, your target.",
+    note = T["Usage: /grudge note [first surname] <text> - with no name, a note on your target."],
+    watch = T["Usage: /grudge shame <first> <surname> [text] - or just a note, for your target."],
+    kudos = T["Usage: /grudge kudos <first> <surname> [text] - or just a note, for your target."],
+    move = T["Usage: /grudge move <first> <surname> shame|kudos|none - or without a name, your target."],
 }
 local MOVES = { watch = "watch", shame = "watch", kudos = "kudos", none = false, off = false, remove = false }
 
@@ -1277,9 +1292,9 @@ function GK.RunNotesCommand(cmd, rest)
     elseif cmd == "import" then
         local counts, why = GK.ImportGuildGrudge(strtrim(rest or ""):lower() == "force")
         if not counts then
-            Say(why == "done" and "Guild Grudge's notes are taken over already - /grudge import force does it again."
-                or why == "nothing to import" and "Guild Grudge has nothing saved here - is it enabled?"
-                or "Not ready yet - try again in a moment.")
+            Say(why == "done" and T["Guild Grudge's notes are taken over already - /grudge import force does it again."]
+                or why == "nothing to import" and T["Guild Grudge has nothing saved here - is it enabled?"]
+                or T["Not ready yet - try again in a moment."])
         end
         return true
     end
@@ -1293,13 +1308,13 @@ function GK.RunNotesCommand(cmd, rest)
     local name = GK.Show(r.key)
     if cmd == "move" then
         if GK.SetMark(r.key, r.list) then
-            Say(r.list and ("%s is on your %s list."):format(name, WORD[r.list]) or (name .. " is off your lists."))
+            Say(r.list and T["%s is on your %s list."]:format(name, WORD[r.list]) or T["%s is off your lists."]:format(name))
         else
-            Say("That didn't work.")
+            Say(T["That didn't work."])
         end
     else
         local ok, why = GK.WriteNote(info, r.list, r.text, nil)
-        Say(ok and ("Written down on %s."):format(name) or why)
+        Say(ok and T["Written down on %s."]:format(name) or why)
     end
     return true
 end
