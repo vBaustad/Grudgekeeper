@@ -29,6 +29,7 @@
 -- (rule 2.9), both checked by every receiver.
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")
+local T = GK.L                          -- the words in the player's language (Locale.lua): only what is drawn
 
 local PROTO = 1
 local MAX_REWARD = 50 * 10000           -- gold from the poster (rule 2.4, choice 4)
@@ -255,12 +256,12 @@ end
 --- order every client holds against us.
 local function DebtWhy(d, o)
     if d and d.paid then
-        return ("You marked your bounty to %s as paid, but this character never sent them gold: mail or trade it.")
+        return T["You marked your bounty to %s as paid, but this character never sent them gold: mail or trade it."]
             :format(GK.Show(d.to))
     elseif d then
-        return ("You owe %s a public bounty from 3 days ago: pay it, or answer it on its card."):format(GK.Show(d.to))
+        return T["You owe %s a public bounty from 3 days ago: pay it, or answer it on its card."]:format(GK.Show(d.to))
     end
-    return ("You never sent %s the bounty for %s: mail or trade it."):format(GK.Show(o.hunter), GK.Show(o.n))
+    return T["You never sent %s the bounty for %s: mail or trade it."]:format(GK.Show(o.hunter), GK.Show(o.n))
 end
 
 --- Killed you, or one of your guild, in the last 7 days, as your own client saw it (rule 2.2, choice 2).
@@ -470,16 +471,17 @@ local function SayAll()
     again = false
 end
 
--- NotForTheBoard's answer as the Post window says it, in the game's words (player-text: a guildmate, your faction)
-local NOT_FOR = { you = "That's you.", ["the poster"] = "That's you.", ["a guildie"] = "They are a guildmate.",
-    ["a friend"] = "They are on your friends list.", ["our side"] = "They are on your faction." }
+-- NotForTheBoard's answer as the Post window says it, in the game's words (player-text: a guildmate, your faction);
+-- its own answers are what is compared, and stay as they are
+local NOT_FOR = { you = T["That's you."], ["the poster"] = T["That's you."], ["a guildie"] = T["They are a guildmate."],
+    ["a friend"] = T["They are on your friends list."], ["our side"] = T["They are on your faction."] }
 
 --- Can we post a public order on this player (t: { key, c, rf, sx, l })? true, or false and why in a player's words.
 function GK.PublicCanPost(t)
     local s = Store()
-    if not (s and GK.PublicActive and GK.PublicActive()) then return false, "The public board is off." end
+    if not (s and GK.PublicActive and GK.PublicActive()) then return false, T["The public board is off."] end
     local key = type(t) == "table" and t.key
-    if not LooksLikeName(key) then return false, "Not a player's name." end
+    if not LooksLikeName(key) then return false, T["Not a player's name."] end
     local now, me = time(), Me()
     -- a public share owed 3 days with no answer (rule 4.4): pay it, or say on its card that you won't; and a bounty of
     -- ours every client holds unsent, so our own client never posts what every other drops
@@ -489,23 +491,23 @@ function GK.PublicCanPost(t)
     -- refused too much of what we owed this past week (rule 4.8): no new orders from us, on any client
     local locked, refused, owed = Refuser(me)
     if locked then
-        return false, ("You refused to pay %d of %d public bounties this past week: no new ones for now."):format(refused, owed)
+        return false, T["You refused to pay %d of %d public bounties this past week: no new ones for now."]:format(refused, owed)
     end
     local no = NotForTheBoard(key, me, t.rf)
-    if no then return false, NOT_FOR[no] or "They can't be on the public board." end
+    if no then return false, NOT_FOR[no] or T["They can't be on the public board."] end
     if not KilledUsLately(key, now) then
-        return false, "They haven't killed you or a guildmate in the last 7 days."
+        return false, T["They haven't killed you or a guildmate in the last 7 days."]
     end
-    if Paused(s, key, now) then return false, "A public order on them was claimed in the last 24 hours." end
+    if Paused(s, key, now) then return false, T["A public order on them was claimed in the last 24 hours."] end
     if TooFarBelow(UnitLevel and UnitLevel("player"), t.l) then
-        return false, "They are more than 10 levels below you."
+        return false, T["They are more than 10 levels below you."]
     end
     for _, o in pairs(s.orders) do
-        if o.poster == me and o.n == key and o.state == "o" then return false, "You have one on them already." end
+        if o.poster == me and o.n == key and o.state == "o" then return false, T["You have one on them already."] end
     end
-    if OpenOn(s, key, me) then return false, "Someone has one on them: add your gold to it." end
-    if OpenOf(s, me) >= MAX_OPEN_PER_POSTER then return false, "You have 3 public orders up." end
-    if Tally(s.posted, me, now).dn >= MAX_NEW_PER_DAY then return false, "You posted 5 public orders today." end
+    if OpenOn(s, key, me) then return false, T["Someone has one on them: add your gold to it."] end
+    if OpenOf(s, me) >= MAX_OPEN_PER_POSTER then return false, T["You have 3 public orders up."] end
+    if Tally(s.posted, me, now).dn >= MAX_NEW_PER_DAY then return false, T["You posted 5 public orders today."] end
     return true
 end
 
@@ -514,8 +516,8 @@ function GK.PublicPost(t, reward, why)
     local ok, whyNot = GK.PublicCanPost(t)
     if not ok then return nil, whyNot end
     reward = Int(reward, 0, MAX_REWARD)
-    if not reward then return nil, "Up to 50 gold." end
-    if not WHYS[why] then return nil, "Pick why: camping, ganking or killed me." end
+    if not reward then return nil, T["Up to 50 gold."] end
+    if not WHYS[why] then return nil, T["Pick why: camping, ganking or killed me."] end
     local s, now, me = Store(), time(), Me()
     -- The next id is kept per character, our orders on the account. With this character's file lost, or a different one
     -- read (not seen: whether Forever's shifting realms move it), counting from 1 again overwrote our own order here, its
@@ -551,14 +553,14 @@ end
 --- Put gold on someone else's open order, or take it back with 0. true, or false and why.
 function GK.PublicPledge(poster, id, copper)
     local s = Store()
-    if not (s and GK.PublicActive and GK.PublicActive()) then return false, "The public board is off." end
+    if not (s and GK.PublicActive and GK.PublicActive()) then return false, T["The public board is off."] end
     local o = s.orders[Key(poster, id)]
     local me, now = Me(), time()
-    if not o or o.state ~= "o" then return false, "That order is not open." end
-    if o.poster == me then return false, "It is your own order." end
+    if not o or o.state ~= "o" then return false, T["That order is not open."] end
+    if o.poster == me then return false, T["It is your own order."] end
     copper = Int(copper, 0, MAX_PLEDGE)
-    if not copper then return false, "Up to 10 gold from each player." end
-    if not o.pot[me] and copper > 0 and Count(o.pot) >= MAX_BACKERS then return false, "It already has 10 backers." end
+    if not copper then return false, T["Up to 10 gold from each player."] end
+    if not o.pot[me] and copper > 0 and Count(o.pot) >= MAX_BACKERS then return false, T["It already has 10 backers."] end
     -- a debt left unanswered or a bounty never sent (rule 4.4, since 1.17.2): no new gold, as no new orders
     if copper > 0 then
         local debt = OwnDebt(s, now)
@@ -568,9 +570,9 @@ function GK.PublicPledge(poster, id, copper)
     -- refused too much this past week (rule 4.8): no new gold, but a pledge can always be taken back
     local locked, refused, owed = Refuser(me)
     if locked and copper > 0 then
-        return false, ("You refused to pay %d of %d public bounties this past week: no new gold for now."):format(refused, owed)
+        return false, T["You refused to pay %d of %d public bounties this past week: no new gold for now."]:format(refused, owed)
     end
-    if o.pledgedAt and now - o.pledgedAt < PLEDGE_GAP then return false, "Wait a few minutes to change it." end
+    if o.pledgedAt and now - o.pledgedAt < PLEDGE_GAP then return false, T["Wait a few minutes to change it."] end
     o.pot[me] = copper > 0 and { c = copper, t = now } or nil
     o.pledgedAt = now
     SayPledge(o, copper)
@@ -864,7 +866,7 @@ local function SeenWarning(target, m, now)
     end
     if not ours then return end
     warnedAt[target] = now
-    GK.WarnAs("alertPublicSeen", ("Public kill order: %s seen in %s"):format(GK.Show(target), MapName(m) or "the world"),
+    GK.WarnAs("alertPublicSeen", T["Public kill order: %s seen in %s"]:format(GK.Show(target), MapName(m) or T["the world"]),
         false)
 end
 

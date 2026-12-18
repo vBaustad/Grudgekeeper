@@ -94,6 +94,7 @@ end })
 
 GK.Lib = Lib
 local LIB = Lib
+local T = GK.L                          -- the words in the player's language (Locale.lua)
 
 -- The release, from the TOC. Its own name: GK.version is the count of changes (GK.Changed), and was
 -- this until 1.4.0 - the settings page and the help said "v" and that count.
@@ -1081,10 +1082,14 @@ function GK.UnitKey(unit)
     return key and GK.PlayerKey(key) or nil
 end
 
---- "Level 35 Orc Rogue", from whatever we know.
-function GK.Describe(l, c, r)
+--- "Level 35 Orc Rogue", from whatever we know; short leaves the word out, "35 Orc Rogue" after a row's name.
+--- Asked for, never cut off what this drew: a language's word for it need not come first.
+function GK.Describe(l, c, r, short)
     local parts = {}
-    if l then parts[#parts + 1] = l == -1 and "Level ??" or ("Level " .. l) end
+    if l then
+        local level = l == -1 and "??" or tostring(l)
+        parts[#parts + 1] = short and level or T["Level %s"]:format(level)
+    end
     if r then parts[#parts + 1] = r end
     local cn = c and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c]
     if cn then parts[#parts + 1] = cn end
@@ -2009,6 +2014,18 @@ function GK.UpperFirst(w)
     if a == 209 and b and b >= 128 and b <= 143 then return string.char(208, b + 32) .. w:sub(3) end
     if a == 209 and b and b >= 144 and b <= 159 then return string.char(208, b - 16) .. w:sub(3) end
     return w
+end
+
+--- Capitals, for a heading drawn in them: the letters GK.Lower knows, a to z, Latin-1 (ø to Ø) and Cyrillic (ж to
+--- Ж). string.upper knows a to z only, so a heading in German or Russian, or a name in it, came out half small. By
+--- their bytes, as GK.Lower, never by the locale; ß and ÿ stay as they are, their capitals being no Latin-1 letter.
+function GK.Upper(s)
+    s = s:gsub("[a-z]", function(c) return string.char(c:byte() - 32) end)
+    s = s:gsub("\195([\160-\190])", function(b) if b ~= "\183" then return "\195" .. string.char(b:byte() - 32) end end)
+    s = s:gsub("\208([\176-\191])", function(b) return "\208" .. string.char(b:byte() - 32) end)
+    s = s:gsub("\209([\128-\143])", function(b) return "\208" .. string.char(b:byte() + 32) end)
+    s = s:gsub("\209([\144-\159])", function(b) return "\208" .. string.char(b:byte() - 16) end)
+    return s
 end
 
 -- What GK.Ink and GK.Paint drew, to draw again in the other skin (weak: a thing let go is forgotten).

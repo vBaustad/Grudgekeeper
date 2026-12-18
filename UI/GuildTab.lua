@@ -308,13 +308,13 @@ end
 
 local function Colour(fs, c) fs:SetTextColor(c[1], c[2], c[3]) end
 
-local function Plural(n, word) return ("%d %s%s"):format(n, word, n == 1 and "" or "s") end
+local Plural = GK.Plural                -- "1 kill", "5 kills" (Locale.lua)
 
 --- A guildie's count as the leaderboard says it under the mouse: "This week: 13 kills, 12 deaths, 21
 --- assists". The assists only for one whose Grudgekeeper counts them.
 function GK.BoardLine(r, week)
-    local parts = { Plural(r.k or 0, "kill"), Plural(r.d or 0, "death") }
-    if r.a then parts[#parts + 1] = Plural(r.a, "assist") end
+    local parts = { Plural(r.k or 0, "%d kill", "%d kills"), Plural(r.d or 0, "%d death", "%d deaths") }
+    if r.a then parts[#parts + 1] = Plural(r.a, "%d assist", "%d assists") end
     return (week and "This week: " or "All time: ") .. table.concat(parts, ", ")
 end
 
@@ -802,7 +802,7 @@ Fill = function()
         local it = news[i]
         row:SetShown(it ~= nil)
         if it then
-            row.when:SetText((GK.Ago(it.ts):gsub(" ago$", "")))
+            row.when:SetText(GK.AgoBare(it.ts))
             -- each name in its class's colour in the Classic skin (NewsItems' painted words)
             local painted = GK.Classic() and it.painted or nil
             row.name:SetText(painted and painted.short or it.short or it.name)
@@ -844,7 +844,7 @@ Fill = function()
             Colour(row.name, GK.ClassInk(o.c) or GK.INK)          -- their class's colour in the Classic skin
             if o == got then
                 -- no time where we only came to hear of it afterwards and nobody said when (o.late, o.killedAt, Guild.lua)
-                row.pot:SetText((o.late and not o.killedAt) and "" or (GK.Ago(GK.KilledAt(o)):gsub(" ago$", "")))
+                row.pot:SetText((o.late and not o.killedAt) and "" or GK.AgoBare(GK.KilledAt(o)))
                 Colour(row.pot, GK.FADED)
                 -- whole names if the row has the room for them, else first names
                 row.what:SetText("got by " .. GK.GotBy(o))
@@ -855,7 +855,7 @@ Fill = function()
                 end
                 Colour(row.what, GK.BLOOD)
             else
-                row.what:SetText((GK.Describe(o.l, o.c, o.r):gsub("^Level ", "")))
+                row.what:SetText(GK.Describe(o.l, o.c, o.r, true))
                 Colour(row.what, GK.FADED)
                 row.pot:SetText(pot > 0 and GK.MoneyText(pot) or "")     -- gold, or nothing: no word for none
                 Colour(row.pot, GK.BLOOD)
