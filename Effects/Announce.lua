@@ -20,6 +20,7 @@
 -- hunter and pot (copper).
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")      -- names by themselves (Core.lua, GK.Lib)
+local T = GK.L                          -- the words in the player's language (Locale.lua)
 
 local MEDIA = "Interface\\AddOns\\Grudgekeeper\\Media\\"
 local SPLASH_FADE, SPLASH_POP = 0.6, 0.25
@@ -826,9 +827,9 @@ end)
 LIB.Listen("GK_ORDER_DONE", function(who, helpers, targetKey, pot, mine, class, zone, concerns)
     local more = type(helpers) == "table" and #helpers or 0
     -- in colours: the target in their class's (red when unknown), you in gold or the guildie in theirs, the gold in gold
-    local hunter = LIB.IsMyStoredName(who) and "you" or Name(who)
+    local byMe = LIB.IsMyStoredName(who)
     local told = ("%s, by %s%s%s"):format(EnemyName(Name(targetKey), class),
-        hunter == "you" and Coloured(hunter, GOLD) or GuildieName(who), more > 0 and (" and %d more"):format(more) or "",
+        byMe and Coloured(T["you"], GOLD) or GuildieName(who), more > 0 and (" and %d more"):format(more) or "",
         (tonumber(pot) or 0) > 0 and (" - " .. Coloured(GK.MoneyText(pot), GOLD)) or "")
     local effect = FirstFx(GK.FX, "order_fulfilled")
     mine = mine and true or false

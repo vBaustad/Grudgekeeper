@@ -257,7 +257,7 @@ function P.Headline(splash, text, colour, glow, flash, y)
     local h = { glow = P.Tex(splash, "spree_glow", "BACKGROUND", 4, true), flash = P.Tex(splash, "spree_glow", "OVERLAY", 2, true),
         glowTint = glow, flashTint = flash, y = y or P.HEAD_Y }
     h.word = splash:CreateFontString(nil, "OVERLAY")
-    h.word:SetFont(HEAD_FONT, P.HEAD_SIZE, "THICKOUTLINE")
+    GK.SetFont(h.word, HEAD_FONT, P.HEAD_SIZE, "THICKOUTLINE")   -- with Cyrillic, Korean and Chinese
     h.word:SetTextColor(colour[1], colour[2], colour[3])
     h.word:SetText(text)
     h.word:Hide()
