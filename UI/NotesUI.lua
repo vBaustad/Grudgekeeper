@@ -14,6 +14,7 @@
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")      -- names by themselves (Core.lua, GK.Lib)
 local Secret = GK.Secret
+local T = GK.L                          -- the words in the player's language (Locale.lua)
 
 local MEDIA = "Interface\\AddOns\\Grudgekeeper\\Media\\"
 local COL_RIGHT = 332                    -- Window.lua's right-hand column: the page's width less 36
@@ -30,10 +31,10 @@ local MAX_CARD_LINES = 9                 -- what the ledger's card has room for
 local CARD_NOTES = 5                     -- note lines on a card before "and 3 more"
 local MENU_NOTES = 10                    -- notes a menu lists at once to vote on or delete; more go in submenus of this many
 
-local function Plural(n, word) return ("%d %s%s"):format(n, word, n == 1 and "" or "s") end
+local Plural = GK.Plural                -- "1 kill", "5 kills" (Locale.lua)
 
 local function Who(key)
-    if LIB.IsMyStoredName(key) then return "you" end
+    if LIB.IsMyStoredName(key) then return T["you"] end
     return GK.Show(key)
 end
 
@@ -166,7 +167,7 @@ local function CardLines(notes)
         if not g.seen[n.author] then
             g.seen[n.author] = true
             local who = Who(n.author)
-            if who == "you" then table.insert(g.who, 1, who) else g.who[#g.who + 1] = who end
+            if LIB.IsMyStoredName(n.author) then table.insert(g.who, 1, who) else g.who[#g.who + 1] = who end
         end
         g.score = g.score + n.score
     end
@@ -192,7 +193,7 @@ local function NoteRows(notes, list, room)
         if not g.seen[n.author] then
             g.seen[n.author] = true
             local who = Who(n.author)
-            if who == "you" then table.insert(g.who, 1, who) else g.who[#g.who + 1] = who end
+            if LIB.IsMyStoredName(n.author) then table.insert(g.who, 1, who) else g.who[#g.who + 1] = who end
         end
         g.score = g.score + n.score
     end
@@ -251,9 +252,10 @@ local function RichCard(key, p, s, shown, notes)
     end
     if first then rich.info = PUT_ON[shown]:format(GK.Ago(first)) end
     rich.tiles[1] = { tostring(#authors), #authors == 1 and "Player" or "Players", NameList(authors, 2) }
-    rich.tiles[2] = { ScoreText(score), "Votes", #notes == 0 and "no notes yet" or ("on " .. Plural(#notes, "note")) }
+    rich.tiles[2] = { ScoreText(score), "Votes",
+        #notes == 0 and "no notes yet" or ("on " .. Plural(#notes, "%d note", "%d notes")) }
     if latestBy then
-        rich.tiles[3] = { (GK.Ago(latest):gsub(" ago$", "")), "Latest", "from " .. Who(latestBy) }
+        rich.tiles[3] = { GK.AgoBare(latest), "Latest", "from " .. Who(latestBy) }
     end
     -- the shown list's notes first, then the other list's, then notes on neither; the tags last, so they give way first
     local blocks = {}
@@ -534,7 +536,7 @@ GK.AddLedgerPage({
     linksTail = function()
         local all = #GK.PeopleOn(karmaView)
         if GK.LIST_MAX and all > GK.LIST_MAX then return ("the latest %d of %d"):format(GK.LIST_MAX, all) end
-        return Plural(all, "player")
+        return Plural(all, "%d player", "%d players")
     end,
 })
 
@@ -906,7 +908,7 @@ end
 local function NoteBits(key)
     local s = Summary(key)
     if not s then return nil end
-    return WORD[s.primary] .. (s.count > 0 and (", " .. Plural(s.count, "note")) or "")
+    return WORD[s.primary] .. (s.count > 0 and (", " .. Plural(s.count, "%d note", "%d notes")) or "")
 end
 
 --- The line for one list: `Shame  Toxic, Ninja looter - 2 notes`, the list in its colour, every tag the
@@ -923,7 +925,7 @@ function GK.NoteTipLine(key, list)
         if n.list == list then count = count + 1 end
     end
     if #tags > 0 then bits[#bits + 1] = table.concat(tags, ", ") end
-    if count > 0 then bits[#bits + 1] = Plural(count, "note") end
+    if count > 0 then bits[#bits + 1] = Plural(count, "%d note", "%d notes") end
     local head = ("|cff%s%s|r"):format(COLOUR[list], WORD[list])
     return #bits > 0 and (head .. "  " .. table.concat(bits, " - ")) or head
 end

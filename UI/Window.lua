@@ -15,6 +15,7 @@
 -- portrait_ring.
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")      -- names by themselves (Core.lua, GK.Lib)
+local T = GK.L                          -- the words in the player's language (Locale.lua)
 
 local MEDIA = "Interface\\AddOns\\Grudgekeeper\\Media\\"
 local TITLE_FONT = "Fonts\\MORPHEUS.ttf"
@@ -243,7 +244,7 @@ local function Tone(tex, r, g, b)
     tex:SetVertexColor((r or 1) * TONE_M, (g or 1) * TONE_M, (b or 1) * TONE_M)
 end
 
-local function Plural(n, word) return ("%d %s%s"):format(n, word, n == 1 and "" or "s") end
+local Plural = GK.Plural                -- "1 kill", "5 kills" (Locale.lua)
 
 --- A text's own width, not cut to its box: GetStringWidth on a one-line string with a width set can
 --- answer the box, which would always "fit".
@@ -281,7 +282,7 @@ end
 
 --- What they are, short, for after a row's name: "35 Orc Rogue". nil when we know nothing.
 local function Short(l, c, r)
-    local s = GK.Describe(l, c, r):gsub("^Level ", "")
+    local s = GK.Describe(l, c, r, true)
     return s ~= "" and s or nil
 end
 
@@ -345,7 +346,7 @@ local function OrderRow(o, me)
         local byMe = o.by == me
         local bits = { o.auto and (byMe and "by your death" or ("by %s's death"):format(GK.Show(o.by)))
             or ("by " .. (byMe and "you" or GK.Show(o.by))) }
-        if backers > 0 then bits[#bits + 1] = Plural(backers, "backer") end
+        if backers > 0 then bits[#bits + 1] = Plural(backers, "%d backer", "%d backers") end
         -- where a guildie saw them last: what a hunter needs, and every guildie is one
         if o.seen then
             bits[#bits + 1] = o.seen.z and ("seen in %s, %s"):format(o.seen.z, GK.Ago(o.seen.t))
@@ -360,13 +361,23 @@ local function OrderRow(o, me)
     return it
 end
 
---- How long ago, as short as a column takes it: "now", "12m ago", "5h ago", "4d ago".
-local function AgoShort(t)
+--- How long ago t was: "m", "h" or "d" and how many, nil under a minute. The words are each caller's own, whole, so
+--- none is cut out of another's: a language's "ago" may come first, or be part of the word.
+local function Elapsed(t)
     local s = math.max(0, time() - (t or time()))
-    if s < 60 then return "now" end
-    if s < 3600 then return ("%dm ago"):format(math.floor(s / 60)) end
-    if s < 86400 then return ("%dh ago"):format(math.floor(s / 3600)) end
-    return ("%dd ago"):format(math.floor(s / 86400))
+    if s < 60 then return nil, 0 end
+    if s < 3600 then return "m", math.floor(s / 60) end
+    if s < 86400 then return "h", math.floor(s / 3600) end
+    return "d", math.floor(s / 86400)
+end
+
+--- How long ago, as short as a column takes it: "now", "12m ago", "5h ago", "4d ago"; and true when it is now.
+local function AgoShort(t)
+    local unit, n = Elapsed(t)
+    if not unit then return T["now"], true end
+    if unit == "m" then return T["%dm ago"]:format(n) end
+    if unit == "h" then return T["%dh ago"]:format(n) end
+    return T["%dd ago"]:format(n)
 end
 GK.AgoShort = AgoShort        -- the Public view's rows say it as these do (PublicBoard.lua)
 
@@ -769,7 +780,7 @@ local function KilledMeItems(who)
             sub = "last met " .. GK.Ago(e.f.last)
         end
         -- the score is kills against deaths; assists go first under the name, where they aren't cut
-        if (e.f.a or 0) > 0 then sub = Plural(e.f.a, "assist") .. " \194\183 " .. sub end
+        if (e.f.a or 0) > 0 then sub = Plural(e.f.a, "%d assist", "%d assists") .. " \194\183 " .. sub end
         -- the faint line over the first who does not lead over you, where anything stands above it
         local rule = nil
         if not lined and e.owed <= 0 then
@@ -802,7 +813,7 @@ local function YouItems()
     local p = c.points or 0
     local items = { { key = "me", name = GK.Show(me), class = class, sub = GK.Title(p),
         face = { key = me, c = class, rf = raceFile, sx = UnitSex("player") },
-        desc = Short(UnitLevel("player"), class, race), right = Plural(p, "point"),
+        desc = Short(UnitLevel("player"), class, race), right = Plural(p, "%d point", "%d points"),
         select = { kind = "record", key = me }, own = true } }
     -- a heading even with nothing under it: the page says what will be there, as the others' empty text
     -- does (that text shows only on a page with no row at all, and you are always on this one)
@@ -939,8 +950,7 @@ local function NewsItems(limit)
                 for _, k in ipairs(others or {}) do
                     names[#names + 1] = Named(LIB.IsMyStoredName(k) and "you" or show(k), k, tint)
                 end
-                if #names == 1 then return names[1] end
-                return table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
+                return GK.AndList(names)
             end
             -- the short form, for a line too long for its row (FillRow): first names only
             line = said:format(Who2(GK.Show), GK.Show(e.n))
@@ -1069,7 +1079,7 @@ local function ResetText()
     local ok, secs = false, nil
     if get then ok, secs = pcall(get) end
     local days = ok and type(secs) == "number" and not GK.Secret(secs) and math.ceil(secs / 86400) or nil
-    return days and ("-  resets in " .. Plural(days, "day")) or ""
+    return days and ("-  resets in " .. Plural(days, "%d day", "%d days")) or ""
 end
 
 --- The Leaderboard's view: Public only while the public board is on (rule 7.3); turned off on it, back to This week.
@@ -1464,7 +1474,7 @@ local function DetailCard(spec)
     local o = spec.order
     if o and o.state ~= "o" then
         local word = STATE_WORD[o.state] or "CLOSED"
-        local rows = { { "Closed", ("%s%s, %s"):format(word:sub(1, 1) .. word:sub(2):lower(),
+        local rows = { { "Closed", ("%s%s, %s"):format(GK.UpperFirst(GK.Lower(word)),
             o.doneBy and (" by " .. GK.WhoGotThem(o.doneBy, o.helpers)) or "", GK.Ago(o.paidAt or GK.KilledAt(o))) } }
         -- where they were got, the bounty it carried, who posted it and why: what a guildie who was not
         -- there asks, from the news line of it ("når man trykker på den linjen i news så burde det være mer
@@ -1474,7 +1484,8 @@ local function DetailCard(spec)
         end
         local pot, backers = GK.Pot(o)
         local givers = backers + ((o.reward or 0) > 0 and 1 or 0)
-        rows[#rows + 1] = { "Bounty", pot > 0 and ("%s from %s"):format(GK.Coins(pot), Plural(givers, "guildie"))
+        rows[#rows + 1] = { "Bounty", pot > 0
+            and ("%s from %s"):format(GK.Coins(pot), Plural(givers, "%d guildie", "%d guildies"))
             or "None" }
         local byMe = LIB.IsMyStoredName(o.by)
         local poster = byMe and "You" or GK.Show(o.by)
@@ -1502,8 +1513,13 @@ local function DetailCard(spec)
         -- score and History are a click away on any other page of theirs.
         if spec.done and (o.state == "d" or o.state == "p") and o.doneBy then
             local rich = d.rich
-            local ago = AgoShort(GK.KilledAt(o))
-            rich.kicker = "Done - " .. ago:gsub("^(%d+)(%a)", "%1 %2")              -- "DONE - 2 H AGO"
+            -- "DONE - 2 H AGO" over the name and 2h on the tile over "ago", each in words of its own (Elapsed)
+            local unit, n = Elapsed(GK.KilledAt(o))
+            local got
+            if not unit then rich.kicker, got = T["Done - now"], T["now"]
+            elseif unit == "m" then rich.kicker, got = T["Done - %d m ago"]:format(n), T["%dm"]:format(n)
+            elseif unit == "h" then rich.kicker, got = T["Done - %d h ago"]:format(n), T["%dh"]:format(n)
+            else rich.kicker, got = T["Done - %d d ago"]:format(n), T["%dd"]:format(n) end
             rich.sub = "Got by " .. (LIB.IsMyStoredName(o.doneBy) and "you" or GK.Show(o.doneBy))
             if o.doneZone and o.doneZone ~= "" then
                 rich.info = (rich.info and rich.info ~= "" and (rich.info .. " - ") or "") .. o.doneZone
@@ -1511,8 +1527,8 @@ local function DetailCard(spec)
             local helped = #GK.Hunters(o) - 1
             rich.tiles = {
                 { pot > 0 and GK.Coins(pot) or "None", "Bounty",
-                    givers > 0 and ("from %s"):format(Plural(givers, "guildie")) or "no gold on it" },
-                { ago == "now" and "now" or (ago:gsub(" ago$", "")), "Got", ago == "now" and "just now" or "ago" },
+                    givers > 0 and ("from %s"):format(Plural(givers, "%d guildie", "%d guildies")) or "no gold on it" },
+                { got, "Got", unit and "ago" or "just now" },
                 { tostring(helped), "Helped", "in the group" },
             }
             local order = {}
@@ -1526,13 +1542,13 @@ local function DetailCard(spec)
         end
         -- the order's own section first, and the kicker says it is over ("ORDER FULFILLED") - unless a
         -- newer order on them is open, which keeps its own WANTED and its own section
-        local open = d.title == "WANTED"
+        local open = d.wanted
         -- with a newer order open, this one after that one's order and pot, before the History
         local at = 1
         if open then
             at = #d.rich.sections + 1
             for i, sec in ipairs(d.rich.sections) do
-                if sec.head == "History" then
+                if sec.id == "history" then
                     at = i
                     break
                 end
@@ -1544,7 +1560,7 @@ local function DetailCard(spec)
         -- newer order's pot and the History keep their room
         local pot = not open and GK.PotRows(o)
         if pot then table.insert(d.rich.sections, at + 1, { head = "The pot", kind = "facts", rows = pot }) end
-        if not open then d.rich.kicker = "Order " .. word:lower() end
+        if not open then d.rich.kicker = "Order " .. GK.Lower(word) end
     end
     return d
 end
@@ -1806,7 +1822,7 @@ do
         Fit(banner.name, name, GK.TITLE_FONT, 21, 126)
         Fit(banner.score, tostring(score), GK.TITLE_FONT, 56, 112)
         Fit(banner.who, top and GK.Show(top.key) or "-", GK.TEXT_FONT, 14, 112)
-        banner.count:SetText(top and Plural(top.n, "kill") or "")
+        banner.count:SetText(top and Plural(top.n, "%d kill", "%d kills") or "")
     end
 
     --- One fight's row: who killed whom, each name in its side's colour, the zone and how long ago under it.
@@ -2281,7 +2297,7 @@ local function BuildList(page)
         b.mark:SetPoint("BOTTOMLEFT", 0, -3)
         b.mark:SetPoint("BOTTOMRIGHT", 0, -3)
         function b:Set(text, on)
-            self.text:SetText(text:upper())
+            self.text:SetText(GK.Upper(text))
             self.on = on and true or false
             Ink(self.text, self.on and BLOOD or FADED, TEXT_FONT, 11)
             self.mark:SetShown(self.on)
@@ -2561,7 +2577,7 @@ local function BuildList(page)
             if self.on then
                 GameTooltip:AddLine("Click again for the page's own order", 1, 1, 1)
             elseif self.key then
-                GameTooltip:AddLine("Sort by " .. (self.tip or self.text:GetText():lower()), 1, 1, 1)
+                GameTooltip:AddLine("Sort by " .. (self.tip or GK.Lower(self.text:GetText())), 1, 1, 1)
             end
             GameTooltip:Show()
         end)
@@ -2706,7 +2722,7 @@ local function Highlights(page, rows, pad, inner, y, limit)
             n:SetPoint("TOP", page, "TOPLEFT", x, -y)
             local name = Text(page, FADED, 9, cell - 4, 1)
             name:SetJustifyH("CENTER")
-            name:SetText(row[1]:upper())
+            name:SetText(GK.Upper(row[1]))
             name:SetPoint("TOP", page, "TOPLEFT", x, -(y + 19))
             local under = Text(page, FADED, 9, cell - 4, 1)
             under:SetJustifyH("CENTER")
@@ -2742,7 +2758,7 @@ local function Highlights(page, rows, pad, inner, y, limit)
             room = room - math.ceil(math.max(TextWidth(n), TextWidth(under))) - 10
         end
         local head = Text(page, BLOOD, 9)
-        head:SetText(nemesis[1]:upper())
+        head:SetText(GK.Upper(nemesis[1]))
         head:SetPoint("TOPLEFT", page, "TOPLEFT", pad + 40, -(y + 4))
         local name = Text(page, INK, 13, room, 1)
         name:SetText(nemesis[2])
@@ -2770,7 +2786,7 @@ local function FillRich(page, d, L)
             v:SetText(tile[1])
             v:SetPoint("TOP", page, "TOPLEFT", pad + (i - 0.5) * tw, -y)
             local k = Text(page, FADED, 9)
-            k:SetText(tile[2]:upper())
+            k:SetText(GK.Upper(tile[2]))
             k:SetPoint("TOP", v, "BOTTOM", 0, -2)
             -- a zone's name may take two lines; a line under it (when the last was) has its own, so a
             -- long guild name is cut rather than pushing the time off the tile
@@ -2823,7 +2839,7 @@ local function FillRich(page, d, L)
         -- the section's name in red capitals, its rows' labels in plain grey words: in the same small grey
         -- capitals, every label read as one more heading (the owner, 2026-11-06)
         local head = Text(page, sec.ink or BLOOD, 10)        -- sec.ink: Kudos's green on the note card
-        head:SetText(sec.head:upper())
+        head:SetText(GK.Upper(sec.head))
         head:SetPoint("TOPLEFT", page, "TOPLEFT", pad, -y)
         local after = pad + math.ceil(TextWidth(head)) + 6
         local line = Flat(page, "rule")
@@ -3207,7 +3223,7 @@ local function BuildQuiet(page)
         local w = q:CreateFontString(nil, "ARTWORK")
         Ink(w, FADED, TEXT_FONT, 10)
         w:SetPoint("TOP", n, "BOTTOM", 0, -4)
-        w:SetText(word:upper())
+        w:SetText(GK.Upper(word))
         q.nums[i], q.words[i] = n, w
     end
     q.foot = q:CreateFontString(nil, "ARTWORK")
@@ -3295,7 +3311,7 @@ local function FillDetail(page, d, anyRows, quiet)
     local y
     if rich then
         Ink(page.kicker, rich.kickerInk or BLOOD, TEXT_FONT, 10)      -- Kudos's green on the note card
-        page.kicker:SetText((rich.kicker or ""):upper())
+        page.kicker:SetText(GK.Upper(rich.kicker or ""))
         page.sealNum:SetText(rich.sealNum or "")
         for i = 1, #page.labels do page.labels[i]:SetText("") page.values[i]:SetText("") end
         y = FillRich(page, d, L)
@@ -3332,7 +3348,7 @@ local function FillDetail(page, d, anyRows, quiet)
                 l:SetPoint("TOPLEFT", L.padX, -(y + 2))
                 -- a heading with nothing beside it has the line to itself
                 l:SetWidth(value == "" and (L.w - 2 * L.padX) or (L.valueX - L.padX - 4))
-                l:SetText(label:upper())
+                l:SetText(GK.Upper(label))
                 v:SetPoint("TOPLEFT", L.valueX, -y)
                 v:SetWidth(L.w - L.valueX - L.padX)
             else
@@ -4209,7 +4225,7 @@ Refresh = function()
     if tail ~= "" and (findShown or tagAtRow or TextWidth(list.reset) > PAGE_W - tailRight - linksEnd - 8) then
         local footed = #items > 0 and def.foot and def.foot() ~= nil
         -- a line of its own, so a capital: "Resets in 1 day", "The latest 25 of 55"
-        list.reset:SetText((pick or footed) and "" or (tail:gsub("^%-%s+", ""):gsub("^%l", string.upper)))
+        list.reset:SetText((pick or footed) and "" or GK.UpperFirst((tail:gsub("^%-%s+", ""))))
         list.reset:SetPoint("LEFT", list, "BOTTOMLEFT", 12, 22)
     else
         list.reset:SetPoint("TOPRIGHT", list, "TOPRIGHT", -tailRight, -(TAB_INK_Y + 3))
@@ -4248,7 +4264,7 @@ Refresh = function()
             b.key, b.tip, b.help = sortable and h[4] or nil, h[5], h[6]
             b.on = b.key ~= nil and b.key == sortKey
             b:EnableMouse(b.key ~= nil or b.help ~= nil)
-            b.text:SetText(h[1]:upper())
+            b.text:SetText(GK.Upper(h[1]))
             Ink(b.text, b.on and BLOOD or FADED, TEXT_FONT, 10)
             b.line:SetShown(b.on)
             b:SetWidth(math.ceil(TextWidth(b.text)) + 2)
@@ -4324,7 +4340,7 @@ Refresh = function()
     if win.versus then win.versus:SetShown(showDetail and versus ~= nil) end
     if showDetail and versus then Versus.Fill(win.versus, versus ~= "" and versus or nil, folded) end
     detail.back:SetShown(folded)
-    detail.back.text:SetText("\194\171 Back to " .. def.name:lower())
+    detail.back.text:SetText("\194\171 Back to " .. GK.Lower(def.name))
     if showDetail and not versus then FillDetail(detail, card or DetailCard(chosen and chosen.select), #items > 0, def.name) end
 end
 
