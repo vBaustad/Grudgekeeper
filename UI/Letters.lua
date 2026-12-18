@@ -765,12 +765,7 @@ end
 -- ---------------------------------------------------------------------------
 -- What a letter says
 -- ---------------------------------------------------------------------------
-local function Ordinal(n)
-    local tens = n % 100
-    if tens >= 11 and tens <= 13 then return n .. "th" end
-    local last = n % 10
-    return n .. ((last == 1 and "st") or (last == 2 and "nd") or (last == 3 and "rd") or "th")
-end
+local Ordinal = GK.Ordinal              -- "1st", "23rd" (Locale.lua)
 
 local function Ago(t)
     local s = time() - (t or 0)
@@ -893,7 +888,7 @@ local function ScrollContent(L)
     local function YouAnd(keys)
         local names = { "you" }
         for _, k in ipairs(keys) do names[#names + 1] = show(k) end
-        return table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
+        return GK.AndList(names)
     end
     -- what we have coming: our part of everyone else's gold, the bounty shared among all who got them
     -- (GK.Part, Guild.lua); the letter's own pot when the order is gone
@@ -925,8 +920,8 @@ local function ScrollContent(L)
         local all = { L.doneBy }
         for _, k in ipairs(others) do all[#all + 1] = k end
         local together = YouAnd(all)
-        body[#body + 1] = ("%s got them%s. %s had the killing blow."):format(together:sub(1, 1):upper()
-            .. together:sub(2), where, doneBy)
+        body[#body + 1] = ("%s got them%s. %s had the killing blow."):format(GK.UpperFirst(together),
+            where, doneBy)
         if L.by ~= me then Coming(due or 0) end
     end
     -- One line in guild chat for the guildies without Grudgekeeper - only ever from this click, or the
@@ -947,8 +942,7 @@ local function ScrollContent(L)
     end
     if #debts > 0 then
         body[#body + 1] = " "
-        body[#body + 1] = ("You owe %s - mail or trade it, and it is marked paid by itself."):format(#debts == 1
-            and debts[1] or (table.concat(debts, ", ", 1, #debts - 1) .. " and " .. debts[#debts]))
+        body[#body + 1] = ("You owe %s - mail or trade it, and it is marked paid by itself."):format(GK.AndList(debts))
         buttons[#buttons + 1] = { "Mark as paid", function() GK.PayShare(o) end }
     elseif not o and L.doneBy ~= me and not helped and owe > 0 then
         body[#body + 1] = " "

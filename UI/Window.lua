@@ -243,7 +243,7 @@ local function Tone(tex, r, g, b)
     tex:SetVertexColor((r or 1) * TONE_M, (g or 1) * TONE_M, (b or 1) * TONE_M)
 end
 
-local function Plural(n, word) return ("%d %s%s"):format(n, word, n == 1 and "" or "s") end
+local Plural = GK.Plural                -- "1 kill", "5 kills" (Locale.lua)
 
 --- A text's own width, not cut to its box: GetStringWidth on a one-line string with a width set can
 --- answer the box, which would always "fit".
@@ -345,7 +345,7 @@ local function OrderRow(o, me)
         local byMe = o.by == me
         local bits = { o.auto and (byMe and "by your death" or ("by %s's death"):format(GK.Show(o.by)))
             or ("by " .. (byMe and "you" or GK.Show(o.by))) }
-        if backers > 0 then bits[#bits + 1] = Plural(backers, "backer") end
+        if backers > 0 then bits[#bits + 1] = Plural(backers, "%d backer", "%d backers") end
         -- where a guildie saw them last: what a hunter needs, and every guildie is one
         if o.seen then
             bits[#bits + 1] = o.seen.z and ("seen in %s, %s"):format(o.seen.z, GK.Ago(o.seen.t))
@@ -769,7 +769,7 @@ local function KilledMeItems(who)
             sub = "last met " .. GK.Ago(e.f.last)
         end
         -- the score is kills against deaths; assists go first under the name, where they aren't cut
-        if (e.f.a or 0) > 0 then sub = Plural(e.f.a, "assist") .. " \194\183 " .. sub end
+        if (e.f.a or 0) > 0 then sub = Plural(e.f.a, "%d assist", "%d assists") .. " \194\183 " .. sub end
         -- the faint line over the first who does not lead over you, where anything stands above it
         local rule = nil
         if not lined and e.owed <= 0 then
@@ -802,7 +802,7 @@ local function YouItems()
     local p = c.points or 0
     local items = { { key = "me", name = GK.Show(me), class = class, sub = GK.Title(p),
         face = { key = me, c = class, rf = raceFile, sx = UnitSex("player") },
-        desc = Short(UnitLevel("player"), class, race), right = Plural(p, "point"),
+        desc = Short(UnitLevel("player"), class, race), right = Plural(p, "%d point", "%d points"),
         select = { kind = "record", key = me }, own = true } }
     -- a heading even with nothing under it: the page says what will be there, as the others' empty text
     -- does (that text shows only on a page with no row at all, and you are always on this one)
@@ -939,8 +939,7 @@ local function NewsItems(limit)
                 for _, k in ipairs(others or {}) do
                     names[#names + 1] = Named(LIB.IsMyStoredName(k) and "you" or show(k), k, tint)
                 end
-                if #names == 1 then return names[1] end
-                return table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
+                return GK.AndList(names)
             end
             -- the short form, for a line too long for its row (FillRow): first names only
             line = said:format(Who2(GK.Show), GK.Show(e.n))
@@ -1069,7 +1068,7 @@ local function ResetText()
     local ok, secs = false, nil
     if get then ok, secs = pcall(get) end
     local days = ok and type(secs) == "number" and not GK.Secret(secs) and math.ceil(secs / 86400) or nil
-    return days and ("-  resets in " .. Plural(days, "day")) or ""
+    return days and ("-  resets in " .. Plural(days, "%d day", "%d days")) or ""
 end
 
 --- The Leaderboard's view: Public only while the public board is on (rule 7.3); turned off on it, back to This week.
@@ -1474,7 +1473,8 @@ local function DetailCard(spec)
         end
         local pot, backers = GK.Pot(o)
         local givers = backers + ((o.reward or 0) > 0 and 1 or 0)
-        rows[#rows + 1] = { "Bounty", pot > 0 and ("%s from %s"):format(GK.Coins(pot), Plural(givers, "guildie"))
+        rows[#rows + 1] = { "Bounty", pot > 0
+            and ("%s from %s"):format(GK.Coins(pot), Plural(givers, "%d guildie", "%d guildies"))
             or "None" }
         local byMe = LIB.IsMyStoredName(o.by)
         local poster = byMe and "You" or GK.Show(o.by)
@@ -1511,7 +1511,7 @@ local function DetailCard(spec)
             local helped = #GK.Hunters(o) - 1
             rich.tiles = {
                 { pot > 0 and GK.Coins(pot) or "None", "Bounty",
-                    givers > 0 and ("from %s"):format(Plural(givers, "guildie")) or "no gold on it" },
+                    givers > 0 and ("from %s"):format(Plural(givers, "%d guildie", "%d guildies")) or "no gold on it" },
                 { ago == "now" and "now" or (ago:gsub(" ago$", "")), "Got", ago == "now" and "just now" or "ago" },
                 { tostring(helped), "Helped", "in the group" },
             }
@@ -1806,7 +1806,7 @@ do
         Fit(banner.name, name, GK.TITLE_FONT, 21, 126)
         Fit(banner.score, tostring(score), GK.TITLE_FONT, 56, 112)
         Fit(banner.who, top and GK.Show(top.key) or "-", GK.TEXT_FONT, 14, 112)
-        banner.count:SetText(top and Plural(top.n, "kill") or "")
+        banner.count:SetText(top and Plural(top.n, "%d kill", "%d kills") or "")
     end
 
     --- One fight's row: who killed whom, each name in its side's colour, the zone and how long ago under it.
