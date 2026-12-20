@@ -71,6 +71,8 @@ local SPREES_FROM = { KillsUp(3), KillsUp(5), KillsUp(7), KillsUp(10), KillsUp(1
 local TITLES_FROM = { { 0, T["Every title"] }, { 100, T["%s and up"]:format("Slayer") },
     { 450, T["%s and up"]:format("Avenger") }, { 900, T["%s and up"]:format("Nemesis") } }
 local SKINS = { { "parchment", T["Parchment"] }, { "classic", T["Classic"] } }
+local WINDOW_SIZES = {}                              -- 80% to 150%, as Core.lua's GK.WINDOW_SIZES
+for i, pct in ipairs(GK.WINDOW_SIZES) do WINDOW_SIZES[i] = { pct, pct .. "%" } end
 local PLAY_ICON = "common-dropdown-icon-play"
 
 -- ---------------------------------------------------------------------------
@@ -632,7 +634,7 @@ function GK.SettingsChapters()
               set = function(on) GK.SetMinimapShown(on) end },
           } },
         { group = GENERAL, id = "Appearance", name = T["Appearance"], title = T["Appearance"],
-          intro = T["Theme, portraits, sounds and screenshots."],
+          intro = T["Theme, window size, portraits, sounds and screenshots."],
           rows = {
             -- the skin dresses the ledger and the notes (GK.SetLook), never these pages; the letters and the
             -- kill order's poster are the Grudgekeeper's paper in both
@@ -640,6 +642,13 @@ function GK.SettingsChapters()
             { kind = "line", label = T["Theme"], height = 48, parts = {
                 Drop(212, 180, Cell("look", SKINS, function() return GK.db.look or "parchment" end,
                     function(value) GK.SetLook(value) end)) } },
+            -- every window of ours as a whole, its words with it (GK.SetWindowScale; #106): a dropdown, not a
+            -- slider, as this page is in the ledger and would grow under the mouse while it was dragged
+            { kind = "line", label = T["Window size"], height = 54,
+              help = T["Makes Grudgekeeper's windows, letters and their text bigger or smaller."], parts = {
+                Drop(212, 180, Cell("windowScale", WINDOW_SIZES,
+                    function() return math.floor(GK.WindowScale() * 100 + 0.5) end,
+                    function(value) GK.SetWindowScale(value) end)) } },
             -- the faces go with neither skin ("classic portraits no matter what ... en egen settings
             -- uavhengig av classic/parchment settings", the owner, 2026-11-11)
             Check("oldPortraits", T["Old race portraits"],
