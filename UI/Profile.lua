@@ -13,14 +13,15 @@
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")      -- names by themselves (Core.lua, GK.Lib)
 
-local LABEL = "Grudgekeeper profile"
+local T = GK.L                          -- the words in the player's language (Locale.lua)
+local LABEL = T["Grudgekeeper profile"]
 local NAMES = 3                  -- names on a line before "and 2 more"
 local QUIET_FOR = 7 * GK.DAY     -- a guildie not heard from in this long: the card says when they were
 
-local function Plural(n, word) return ("%d %s%s"):format(n, word, n == 1 and "" or "s") end
+local Plural = GK.Plural                -- "1 kill", "5 kills" (Locale.lua)
 
 local function Who(key)
-    if LIB.IsMyStoredName(key) then return "you" end
+    if LIB.IsMyStoredName(key) then return T["you"] end
     return GK.Show(key)
 end
 
@@ -37,10 +38,10 @@ local function Find(t, key)
 end
 
 --- "once", "twice", "3 times".
-local function Times(n) return n == 1 and "once" or n == 2 and "twice" or (n .. " times") end
+local function Times(n) return n == 2 and T["twice"] or Plural(n, "once", "%d times") end
 
 --- A count beside a name: "once", "twice", "3x" (with the times sign).
-local function Count(n) return n == 1 and "once" or n == 2 and "twice" or (n .. "\195\151") end
+local function Count(n) return (n == 1 or n == 2) and Times(n) or (n .. "\195\151") end
 
 --- "Vebjørn 5, Kari 4 and 3 more" from { [who] = count }, the most first; the sum of the counts (yours
 --- too); and how many names it has. count: how a count is written after the name (Count), else as a
@@ -60,54 +61,50 @@ local function Names(map, count, notMe)
         parts[i] = ("%s %s"):format(Who(list[i].who), count and count(list[i].n) or tostring(list[i].n))
     end
     local text = table.concat(parts, ", ")
-    if #list > NAMES then text = text .. (" and %d more"):format(#list - NAMES) end
+    if #list > NAMES then text = T["%s and %d more"]:format(text, #list - NAMES) end
     return text, total, #list
 end
 
---- How long ago, short, for a number on the card: "now", "12 min", "5 h", "3 d".
+--- How long ago, short, for a number on the card: "now", "12 min", "5 h", "3 d"; and true when it is now.
 local function Since(t)
     local s = time() - (t or 0)
-    if s < 90 then return "now" end
-    if s < 3600 then return math.floor(s / 60) .. " min" end
-    if s < 2 * GK.DAY then return math.floor(s / 3600) .. " h" end
-    return math.floor(s / GK.DAY) .. " d"
+    if s < 90 then return T["now"], true end
+    if s < 3600 then return T["%d min"]:format(math.floor(s / 60)) end
+    if s < 2 * GK.DAY then return T["%d h"]:format(math.floor(s / 3600)) end
+    return T["%d d"]:format(math.floor(s / GK.DAY))
 end
 
 --- The same, as the line under a number: "just now", "12 min ago", "3 d ago".
 local function SinceAgo(t)
-    local s = Since(t)
-    return s == "now" and "just now" or (s .. " ago")
+    local s, now = Since(t)
+    return now and T["just now"] or T["%s ago"]:format(s)
 end
 
 --- How long until: "in 5 days", "in 3 h", "within the hour".
 local function Until(t)
     local s = (t or 0) - time()
-    if s < 3600 then return "within the hour" end
-    if s < 2 * GK.DAY then return ("in %d h"):format(math.floor(s / 3600)) end
-    return ("in %d days"):format(math.floor(s / GK.DAY))
+    if s < 3600 then return T["within the hour"] end
+    if s < 2 * GK.DAY then return T["in %d h"]:format(math.floor(s / 3600)) end
+    return Plural(math.floor(s / GK.DAY), "in %d day", "in %d days")
 end
 
 --- "Kari, Lars and you": a list of names, the last joined with "and", at most NAMES and "2 more".
 local function AndList(names)
     local shown = {}
     for i = 1, math.min(NAMES, #names) do shown[i] = names[i] end
-    if #names > NAMES then shown[#shown + 1] = ("%d more"):format(#names - NAMES) end
-    if #shown < 2 then return shown[1] or "" end
-    return table.concat(shown, ", ", 1, #shown - 1) .. " and " .. shown[#shown]
+    if #names > NAMES then shown[#shown + 1] = T["%d more"]:format(#names - NAMES) end
+    return GK.AndList(shown)
 end
 
 local function Upper(s) return GK.UpperFirst(s) end      -- a name's first letter in any alphabet (Core.lua)
 
---- What a tile counts, said for one or for more: "1 DEATH", "3 DEATHS".
-local function Counted(n, word) return n == 1 and word or (word .. "s") end
-
---- Our guild's name, for the line under an enemy's kills and deaths; "us" without one, or while the
---- client can't say.
+--- Our guild's name, for the line under an enemy's kills and deaths; nil without one, or while the client
+--- can't say (the tiles say "us" then).
 local function OurGuild()
     if GK.shotGuild then return GK.shotGuild end        -- the screenshot mode's made-up guild (Shots.lua)
     local name = GetGuildInfo and GetGuildInfo("player")
     if type(name) == "string" and name ~= "" and not GK.Secret(name) then return name end
-    return "us"
+    return nil
 end
 
 --- Where and when an enemy was last seen, from the best we have: a guildie's sighting of an order's
@@ -168,7 +165,7 @@ function GK.PotRows(o)
     local shown = #givers <= MAX_POT_ROWS and #givers or MAX_POT_ROWS - 1
     for i = 1, shown do
         local g = givers[i]
-        local note = g.poster and "posted it" or nil
+        local note = g.poster and T["posted it"] or nil
         if owed then
             -- each giver pays each hunter a part (GK.Part): paid, part of it, or none yet
             local due, paid = 0, 0
@@ -179,11 +176,11 @@ function GK.PotRows(o)
                 end
             end
             if due == 0 then
-                note = g.poster and "posted it" or nil
+                note = g.poster and T["posted it"] or nil
             elseif paid >= due then
-                note = "paid"
+                note = T["paid"]
             else
-                note = paid > 0 and ("paid %d of %d"):format(paid, due) or "not paid yet"
+                note = paid > 0 and T["paid %d of %d"]:format(paid, due) or T["not paid yet"]
             end
         end
         rows[#rows + 1] = { GK.Coins(g.copper), Upper(Who(g.who)), note }
@@ -191,7 +188,7 @@ function GK.PotRows(o)
     if shown < #givers then
         local rest = 0
         for i = shown + 1, #givers do rest = rest + givers[i].copper end
-        rows[#rows + 1] = { GK.Coins(rest), Plural(#givers - shown, "other") }
+        rows[#rows + 1] = { GK.Coins(rest), Plural(#givers - shown, "%d other", "%d others") }
     end
     return rows
 end
@@ -236,11 +233,20 @@ function GK.PosterCard(t, inLedger)
     local history = {}             -- the rich card's History: you, then whom they killed, then who got them
     local nemesis = f ~= nil and fkey ~= nil and GK.Nemesis() == fkey
     if f and (f.k or 0) + (f.d or 0) + (f.a or 0) > 0 then
+        -- each a phrase of its own with its count, "twice" one of its own too (Times), as a language may put the
+        -- count where it likes
         local said = {}
-        if (f.k or 0) > 0 then said[#said + 1] = "killed them " .. Times(f.k) end
-        if (f.a or 0) > 0 then said[#said + 1] = "helped kill them " .. Times(f.a) end
-        if (f.d or 0) > 0 then said[#said + 1] = "died to them " .. Times(f.d) end
-        history[1] = { "You", table.concat(said, ", ") }
+        if (f.k or 0) > 0 then
+            said[#said + 1] = f.k == 2 and T["killed them twice"] or Plural(f.k, "killed them once", "killed them %d times")
+        end
+        if (f.a or 0) > 0 then
+            said[#said + 1] = f.a == 2 and T["helped kill them twice"]
+                or Plural(f.a, "helped kill them once", "helped kill them %d times")
+        end
+        if (f.d or 0) > 0 then
+            said[#said + 1] = f.d == 2 and T["died to them twice"] or Plural(f.d, "died to them once", "died to them %d times")
+        end
+        history[1] = { T["You"], table.concat(said, ", ") }
     end
     -- With a You row, the guild's lists name only the others: "You: killed them once" over "Killed by:
     -- you once" said the same thing twice (the owner, 2026-11-06). A list left empty goes.
@@ -248,65 +254,67 @@ function GK.PosterCard(t, inLedger)
     if w and next(w.victims) then
         local names, total = Names(w.victims)
         killedUs = total
-        lines[#lines + 1] = ("Killed us: %s - %s."):format(Plural(total, "time"), names)
+        lines[#lines + 1] = T["Killed us: %s - %s."]:format(Plural(total, "%d time", "%d times"), names)
         local others, _, n = Names(w.victims, Count, youSaid)
-        if n > 0 then history[#history + 1] = { "They killed", others } end
+        if n > 0 then history[#history + 1] = { T["They killed"], others } end
     end
     if e and next(e.by) then
         local names, total = Names(e.by)
         weKilled = total
-        lines[#lines + 1] = ("We killed them: %s - %s."):format(Plural(total, "time"), names)
+        lines[#lines + 1] = T["We killed them: %s - %s."]:format(Plural(total, "%d time", "%d times"), names)
         local others, _, n = Names(e.by, Count, youSaid)
-        if n > 0 then history[#history + 1] = { "Killed by", others } end
+        if n > 0 then history[#history + 1] = { T["Killed by"], others } end
     end
     if f and (f.k or 0) + (f.d or 0) + (f.a or 0) > 0 then
-        lines[#lines + 1] = ("You: %s, %s%s%s"):format(Plural(f.k or 0, "kill"),
-            Plural(f.a or 0, "assist") .. ", ", Plural(f.d or 0, "death"),
-            nemesis and " - your nemesis." or ".")
+        lines[#lines + 1] = (nemesis and T["You: %s, %s, %s - your nemesis."] or T["You: %s, %s, %s."]):format(
+            Plural(f.k or 0, "%d kill", "%d kills"), Plural(f.a or 0, "%d assist", "%d assists"),
+            Plural(f.d or 0, "%d death", "%d deaths"))
     end
     -- The rich card's numbers are THEIR score against the guild, read as a scoreboard: "7 KILLS on
     -- YippYapp", "3 DEATHS by YippYapp", and under it when the last was. Named from our side - "7 KILLED
     -- US", "3 WE KILLED" - the number read as the start of a sentence; "to us" became the guild's name
     -- (the owner, 2026-11-06). The guild on a line of its own, so a long name is cut, never the time.
-    rich.sub = nemesis and "Your nemesis" or nil
+    rich.sub = nemesis and T["Your nemesis"] or nil
     local guild = OurGuild()
-    local kills = { tostring(killedUs), Counted(killedUs, "Kill"), "on " .. guild }
+    local kills = { tostring(killedUs), Plural(killedUs, "Kill", "Kills"), guild and T["on %s"]:format(guild) or T["on us"] }
     if killedUs > 0 and w.last then kills[4] = SinceAgo(w.last) end
-    local deaths = { tostring(weKilled), Counted(weKilled, "Death"), "by " .. guild }
+    local deaths = { tostring(weKilled), Plural(weKilled, "Death", "Deaths"),
+        guild and T["by %s"]:format(guild) or T["by us"] }
     if weKilled > 0 and e.last then deaths[4] = SinceAgo(e.last) end
     local spotted = LastSeen(key, o, live)
-    local seenTile = spotted and { Since(spotted.t), "Last seen", spotted.z or "" } or { "-", "Last seen", "not lately" }
+    local seenTile = spotted and { Since(spotted.t), T["Last seen"], spotted.z or "" }
+        or { "-", T["Last seen"], T["not lately"] }
     -- Last seen: anyone in the guild, through the order; else our own look in the last 15 minutes.
     local seen = o and o.seen
     if seen and seen.t then
-        lines[#lines + 1] = ("Last seen: %s, %s, by %s."):format(seen.z or "the world", GK.Ago(seen.t), Who(seen.by))
+        lines[#lines + 1] = T["Last seen: %s, %s, by %s."]:format(seen.z or T["the world"], GK.Ago(seen.t), Who(seen.by))
     elseif live then
-        lines[#lines + 1] = ("Last seen: by you, lately, in %s."):format(live.z or "the world")
+        lines[#lines + 1] = T["Last seen: by you, lately, in %s."]:format(live.z or T["the world"])
     end
     local me = LIB.Me()
     if o then
         local pot, backers = GK.Pot(o)
-        local extra = {}
-        if backers > 0 then extra[#extra + 1] = Plural(backers, "backer") end
-        local tail = #extra > 0 and (" - " .. table.concat(extra, ", ")) or ""
+        local tail = backers > 0 and Plural(backers, "%d backer", "%d backers") or nil
         -- An order their own killing posted (GK.AutoOrder) says why, in the Grudgekeeper's words, and
         -- was posted by a death rather than by a guildie's hand. One a guildie posted says the why they
         -- wrote, if they wrote one.
         local by = Who(o.by)
         if o.auto then
-            by = (by == "you" and "your" or (by .. "'s")) .. " death"
+            by = LIB.IsMyStoredName(o.by) and T["your death"] or T["%s's death"]:format(by)
             -- A to Z only: %u follows the locale, and under Latin-1 it takes the lead byte of a Cyrillic letter
             local why = o.note and (o.note:gsub("^[A-Z]", string.lower)) or nil
-            lines[#lines + 1] = why and ("The guild wants them dead: %s"):format(why) or "The guild wants them dead."
+            lines[#lines + 1] = why and T["The guild wants them dead: %s"]:format(why) or T["The guild wants them dead."]
         elseif o.note and o.note ~= "" then
-            lines[#lines + 1] = ("Why: %s"):format(o.note)
+            lines[#lines + 1] = T["Why: %s"]:format(o.note)
         end
         if pot > 0 then
-            lines[#lines + 1] = ("Posted by: %s - a bounty of %s%s."):format(by, GK.MoneyText(pot), tail)
+            lines[#lines + 1] = tail and T["Posted by: %s - a bounty of %s - %s."]:format(by, GK.MoneyText(pot), tail)
+                or T["Posted by: %s - a bounty of %s."]:format(by, GK.MoneyText(pot))
             d.big = pot >= 10000 and (math.floor(pot / 10000) .. "g") or GK.MoneyText(pot)
-            d.caption = "bounty"
+            d.caption = T["bounty"]
         else
-            lines[#lines + 1] = ("Posted by: %s - for the guild's honour%s."):format(by, tail)
+            lines[#lines + 1] = tail and T["Posted by: %s - for the guild's honour - %s."]:format(by, tail)
+                or T["Posted by: %s - for the guild's honour."]:format(by)
         end
         -- The rich card: the bounty and how many put gold in it, then the order itself - who posted it and
         -- when, why, when it runs out. Nobody takes an order, so nobody is listed as hunting them: any
@@ -315,12 +323,12 @@ function GK.PosterCard(t, inLedger)
         local givers = backers + ((o.reward or 0) > 0 and 1 or 0)
         -- "None" over BOUNTY for an order with no gold: it said "honour", a word the owner did not want for
         -- it (2026-11-14), and "No bounty" is wider than the tile, a quarter of the card
-        rich.tiles[1] = { pot > 0 and GK.Coins(pot) or "None", "Bounty",
-            givers > 0 and ("from %d guildie%s"):format(givers, givers == 1 and "" or "s") or "no gold on it" }
-        local order = { { "Posted by", ("%s, %s"):format(Upper(by), GK.Ago(o.t)) } }
+        rich.tiles[1] = { pot > 0 and GK.Coins(pot) or T["None"], T["Bounty"],
+            givers > 0 and Plural(givers, "from %d guildie", "from %d guildies") or T["no gold on it"] }
+        local order = { { T["Posted by"], ("%s, %s"):format(Upper(by), GK.Ago(o.t)) } }
         -- they have levelled since: what the order said when posted, where we knew it (GK.OrderLevel)
         if o.was and o.l and o.l > o.was then
-            order[#order + 1] = { "Level", ("%d when posted, seen at %d since"):format(o.was, o.l) }
+            order[#order + 1] = { T["Level"], T["%d when posted, seen at %d since"]:format(o.was, o.l) }
         end
         if o.note and o.note ~= "" then order[#order + 1] = { "Why", o.note } end
         -- with gold on it, it stays up until they die (Guild.lua ORDER_DAYS, 2026-12-15)
@@ -328,18 +336,18 @@ function GK.PosterCard(t, inLedger)
         elseif o.exp then order[#order + 1] = { "Runs out", Until(o.exp) } end
         rich.sections[1] = { head = "The order", kind = "facts", rows = order }
         local potRows = GK.PotRows(o)
-        if potRows then rich.sections[2] = { head = "The pot", kind = "facts", rows = potRows } end
+        if potRows then rich.sections[2] = { head = T["The pot"], kind = "facts", rows = potRows } end
         if o.by ~= me then
-            d.buttons[1] = { (o.pot and me and o.pot[me]) and "Your share" or "Add to the pot", function()
+            d.buttons[1] = { (o.pot and me and o.pot[me]) and T["Your share"] or T["Add to the pot"], function()
                 GK.OpenPost({ key = o.n, guid = o.guid, c = o.c, r = o.r, l = o.l })
             end }
         elseif inLedger then
-            d.buttons[1] = { "Withdraw", function() GK.Withdraw(o) end }
+            d.buttons[1] = { T["Withdraw"], function() GK.Withdraw(o) end }
         else
-            d.buttons[1] = { "Kill orders", function() GK.OpenWindow(1) end }   -- named as the tab it opens
+            d.buttons[1] = { T["Kill orders"], function() GK.OpenWindow(1) end }   -- named as the tab it opens
         end
     else
-        d.buttons[1] = { "Post a kill order", function()
+        d.buttons[1] = { T["Post a kill order"], function()
             GK.OpenPost({ key = key, guid = guid, c = c, r = r, l = l })
         end }
     end
@@ -349,13 +357,13 @@ function GK.PosterCard(t, inLedger)
     -- A grudge of yours can be forgotten (GK.ForgetGrudge, Guild.lua): a wrong one stayed for good before.
     -- It asks twice - the first click readies it for a few seconds and the button says so.
     if GK.IsTracked and GK.IsTracked(key) then
-        d.buttons[#d.buttons + 1] = { "Remove from list", function() GK.Untrack(key) end }
+        d.buttons[#d.buttons + 1] = { T["Remove from list"], function() GK.Untrack(key) end }
     elseif GK.TrackSaying then
-        d.buttons[#d.buttons + 1] = { "Add to Death Note", function() GK.OpenDeathNote({ key = key, c = c, r = r, l = l }) end }
+        d.buttons[#d.buttons + 1] = { T["Add to Death Note"], function() GK.OpenDeathNote({ key = key, c = c, r = r, l = l }) end }
     end
     if f and fkey and (f.k or 0) + (f.d or 0) + (f.a or 0) > 0 then
         local armed = forgetArmed == fkey and GetTime() < forgetUntil
-        d.buttons[#d.buttons + 1] = { armed and "Really forget?" or "Forget grudge", function()
+        d.buttons[#d.buttons + 1] = { armed and T["Really forget?"] or T["Forget grudge"], function()
             if forgetArmed == fkey and GetTime() < forgetUntil then
                 forgetArmed = nil
                 if t.alts and GK.RemoveAltGrudge then
@@ -371,35 +379,35 @@ function GK.PosterCard(t, inLedger)
             GK.Changed()
         end }
     end
-    if not d.big and killedUs > 0 then d.big, d.caption = tostring(killedUs), "killed us" end
+    if not d.big and killedUs > 0 then d.big, d.caption = tostring(killedUs), T["killed us"] end
     if o then
-        d.title, d.seal = "WANTED", "mark"
+        d.title, d.seal, d.wanted = T["WANTED"], "mark", true          -- wanted: an open order, asked (Window.lua)
     elseif #history > 0 then
-        d.title, d.seal = "A GRUDGE", "seal_black"
+        d.title, d.seal = T["A GRUDGE"], "seal_black"
     else
-        d.title = "NO RECORD"
-        lines[#lines + 1] = "Nobody in the guild has killed them or died to them - not that the Grudgekeeper heard of."
+        d.title = T["NO RECORD"]
+        lines[#lines + 1] = T["Nobody in the guild has killed them or died to them - not that the Grudgekeeper heard of."]
         history[1] = { nil, lines[#lines] }
     end
     rich.kicker, rich.seal = d.title, d.seal
     rich.tiles[#rich.tiles + 1] = kills
     rich.tiles[#rich.tiles + 1] = deaths
     rich.tiles[#rich.tiles + 1] = seenTile
-    rich.sections[#rich.sections + 1] = { head = "History", kind = "facts", rows = history }
+    rich.sections[#rich.sections + 1] = { head = T["History"], id = "history", kind = "facts", rows = history }
     -- one on your Death list: your note first, so no longer card puts it out, and Edit on its heading
     if GK.IsTracked and GK.IsTracked(key) and GK.DeathNote then
         local note = GK.DeathNote(key)
-        table.insert(rich.sections, 1, { head = "Your note", kind = "facts",
-            edit = { note and "Edit" or "Write one", function() GK.OpenDeathNote({ key = key, c = c, r = r, l = l }) end },
-            rows = { { nil, note or "None yet." } } })
+        table.insert(rich.sections, 1, { head = T["Your note"], kind = "facts",
+            edit = { note and T["Edit"] or T["Write one"], function() GK.OpenDeathNote({ key = key, c = c, r = r, l = l }) end },
+            rows = { { nil, note or T["None yet."] } } })
     end
     d.blood = f ~= nil and (f.d or 0) > 0       -- they have killed you
     return d
 end
 
 -- What a guildie did, as the rich card's Lately says it; the right-hand column is what it was worth.
-local DID = { K = "Killed %s", H = "Helped kill %s", D = "Fell to %s", F = "Fulfilled the kill order on %s", C = "Put a price on %s",
-    T = "Added to the pot on %s" }
+local DID = { K = T["Killed %s"], H = T["Helped kill %s"], D = T["Fell to %s"], F = T["Fulfilled the kill order on %s"],
+    C = T["Put a price on %s"], T = T["Added to the pot on %s"] }
 
 --- The last few things the news says a guildie did, newest first: { c, text, under, right }.
 local function Lately(key, me, most)
@@ -430,9 +438,9 @@ local function Progress(p)
         if p >= row[1] then at = i end
     end
     local now, after = GK.TITLES[at], GK.TITLES[at + 1]
-    if not after then return { frac = 1, left = now[2], right = "the highest title" } end
+    if not after then return { frac = 1, left = now[2], right = T["the highest title"] } end
     return { frac = (p - now[1]) / (after[1] - now[1]), left = now[2],
-        right = ("%s to %s"):format(Plural(after[1] - p, "point"), after[2]) }
+        right = T["%s to %s"]:format(Plural(after[1] - p, "%d point", "%d points"), after[2]) }
 end
 
 --- The latest the news says about a guildie: one line, or nil.
@@ -441,16 +449,19 @@ local function Latest(key, me)
         if (e.who == key or (me and LIB.IsMyStoredName(e.who))) and not (e.kind == "F" and e.own) then
             local target = GK.Show(e.n)
             local when = GK.Ago(e.t)
+            local p = (e.p or 0) > 0 and e.p or nil
             if e.kind == "K" then
-                return ("Lately: killed %s%s, %s."):format(target, (e.p or 0) > 0 and (" (+%d)"):format(e.p) or "", when)
+                return p and T["Lately: killed %s (+%d), %s."]:format(target, p, when)
+                    or T["Lately: killed %s, %s."]:format(target, when)
             elseif e.kind == "H" then
-                return ("Lately: helped kill %s%s, %s."):format(target, (e.p or 0) > 0 and (" (+%d)"):format(e.p) or "", when)
+                return p and T["Lately: helped kill %s (+%d), %s."]:format(target, p, when)
+                    or T["Lately: helped kill %s, %s."]:format(target, when)
             elseif e.kind == "D" then
-                return ("Lately: fell to %s, %s."):format(target, when)
+                return T["Lately: fell to %s, %s."]:format(target, when)
             elseif e.kind == "F" then
-                return ("Lately: fulfilled the kill order on %s, %s."):format(target, when)
+                return T["Lately: fulfilled the kill order on %s, %s."]:format(target, when)
             elseif e.kind == "C" then
-                return ("Lately: put a price on %s, %s."):format(target, when)
+                return T["Lately: put a price on %s, %s."]:format(target, when)
             end
         end
     end
@@ -479,7 +490,7 @@ function GK.RecordCard(key, unit, public)
     local p = r.p or 0
     local d = { key = key, unit = unit, c = r.c, rf = r.rf, sx = r.sx, title = GK.Show(key),
         name = GK.Title(p), lines = {}, buttons = {},   -- the points are the big number, not said twice
-        big = tostring(p), caption = p == 1 and "point" or "points" }
+        big = tostring(p), caption = Plural(p, "point", "points") }
     -- place on the board: all time, and this week if they are on this week's
     local function Place(weekly)
         local list = GK.Board(weekly)
@@ -508,47 +519,52 @@ function GK.RecordCard(key, unit, public)
     end
     local where = GK.Describe(r.l, r.c)
     if public then
-        if pubRank then where = ("#%d of %d on Public this week"):format(pubRank, pubOf) end
+        if pubRank then where = T["#%d of %d on Public this week"]:format(pubRank, pubOf) end
     elseif rank and of > 1 then
-        where = ("#%d of %d all time%s"):format(rank, of,
-            weekRank and (", #%d of %d this week"):format(weekRank, weekOf) or "")
+        where = weekRank and T["#%d of %d all time, #%d of %d this week"]:format(rank, of, weekRank, weekOf)
+            or T["#%d of %d all time"]:format(rank, of)
     end
     d.info = where
     local lines = d.lines
-    -- assists from a client that sends them, 0 included; the released one sends none, and then nothing is said
-    local function Assists(n) return n and (Plural(n, "assist") .. ", ") or "" end
-    lines[#lines + 1] = ("All time: %s, %s%s."):format(Plural(r.k or 0, "kill"), Assists(r.a), Plural(r.d or 0, "death"))
+    -- assists from a client that sends them, 0 included; the released one sends none, and then nothing is said:
+    -- a line with them and one without, each whole
+    local function Assists(n) return Plural(n, "%d assist", "%d assists") end
+    local kills, deaths = Plural(r.k or 0, "%d kill", "%d kills"), Plural(r.d or 0, "%d death", "%d deaths")
+    lines[#lines + 1] = r.a and T["All time: %s, %s, %s."]:format(kills, Assists(r.a), deaths)
+        or T["All time: %s, %s."]:format(kills, deaths)
     local thisWeek = r.wid == GK.WeekId()
     if thisWeek and ((r.wk or 0) + (r.wd or 0) + (r.wp or 0) + (r.wa or 0)) > 0 then
-        lines[#lines + 1] = ("This week: %s, %s%s, %s."):format(Plural(r.wk or 0, "kill"), Assists(r.wa),
-            Plural(r.wd or 0, "death"), Plural(r.wp or 0, "point"))
+        local wk, wd = Plural(r.wk or 0, "%d kill", "%d kills"), Plural(r.wd or 0, "%d death", "%d deaths")
+        local wp = Plural(r.wp or 0, "%d point", "%d points")
+        lines[#lines + 1] = r.wa and T["This week: %s, %s, %s, %s."]:format(wk, Assists(r.wa), wd, wp)
+            or T["This week: %s, %s, %s."]:format(wk, wd, wp)
     else
-        lines[#lines + 1] = "Nothing yet this week."
+        lines[#lines + 1] = T["Nothing yet this week."]
     end
     -- The rich card (the ledger): the all-time numbers in tiles, this week's under each; the place on
     -- the board with what it counts; the way to the next title; the highlights; and the news of them.
     -- The kicker is this week's place, the list the leaderboard opens on.
-    local function Week(n) return thisWeek and (n or 0) > 0 and ("%d this week"):format(n) or "none this week" end
+    local function Week(n) return thisWeek and (n or 0) > 0 and T["%d this week"]:format(n) or T["none this week"] end
     local wp = thisWeek and (r.wp or 0) or 0
     local info = GK.Describe(r.l, r.c)
-    if not me and r.t and time() - r.t > QUIET_FOR then info = info .. " \194\183 last heard " .. GK.Ago(r.t) end
+    if not me and r.t and time() - r.t > QUIET_FOR then info = info .. " \194\183 " .. T["last heard %s"]:format(GK.Ago(r.t)) end
     local streak, best = r.st or 0, math.max(r.bs or 0, r.st or 0)
     local kicker, sealRank, place
     if public then
-        kicker = pubRank and ("#%d this week - public"):format(pubRank) or "Public"
+        kicker = pubRank and T["#%d this week - public"]:format(pubRank) or T["Public"]
         sealRank = pubRank and (pubP or 0) > 0 and pubRank or nil
-        place = { pubRank and ("#" .. pubRank) or "-", "Place", pubRank and ("of %d on Public"):format(pubOf) or "" }
+        place = { pubRank and ("#" .. pubRank) or "-", T["Place"], pubRank and T["of %d on Public"]:format(pubOf) or "" }
     else
-        kicker = (weekRank and ("#%d this week"):format(weekRank)) or (rank and ("#%d all time"):format(rank)) or nil
+        kicker = (weekRank and T["#%d this week"]:format(weekRank)) or (rank and T["#%d all time"]:format(rank)) or nil
         sealRank = weekRank and wp > 0 and weekRank or nil
-        place = { rank and ("#" .. rank) or "-", "Place", rank and ("of %d all time"):format(of) or "" }
+        place = { rank and ("#" .. rank) or "-", T["Place"], rank and T["of %d all time"]:format(of) or "" }
     end
     local rich = { head = d.title, sub = d.name, info = info, kicker = kicker,
         seal = sealRank and sealRank <= 3 and ("rank_" .. sealRank) or nil,
         tiles = {
-            { tostring(p), Counted(p, "Point"), Week(r.wp) },
-            { tostring(r.k or 0), Counted(r.k or 0, "Kill"), Week(r.wk) },
-            { tostring(r.d or 0), Counted(r.d or 0, "Death"), Week(r.wd) },
+            { tostring(p), Plural(p, "Point", "Points"), Week(r.wp) },
+            { tostring(r.k or 0), Plural(r.k or 0, "Kill", "Kills"), Week(r.wk) },
+            { tostring(r.d or 0), Plural(r.d or 0, "Death", "Deaths"), Week(r.wd) },
             place },
         bar = Progress(p), sections = {} }
     rich.sealNum = rich.seal and tostring(sealRank) or nil
@@ -556,41 +572,43 @@ function GK.RecordCard(key, unit, public)
     -- new player, and made the rest hard to find (the owner, 2026-11-06). The bounties go with the orders
     -- they were won on.
     local highlights = {}
-    if r.a then highlights[#highlights + 1] = { "Assists", tostring(r.a), Week(r.wa) } end
+    if r.a then highlights[#highlights + 1] = { T["Assists"], tostring(r.a), Week(r.wa) } end
     if best > 0 then
-        highlights[#highlights + 1] = { "Kill streak", tostring(streak),
-            best > streak and ("best ever %d"):format(best) or (me and "your best yet" or "their best yet") }
+        highlights[#highlights + 1] = { T["Kill streak"], tostring(streak),
+            best > streak and T["best ever %d"]:format(best) or (me and T["your best yet"] or T["their best yet"]) }
     end
     if r.nm then
-        highlights[#highlights + 1] = { "Nemesis", GK.Show(r.nm),
-            r.nt and (me and "killed you" or "killed them") or nil,
+        highlights[#highlights + 1] = { T["Nemesis"], GK.Show(r.nm),
+            r.nt and (me and T["killed you"] or T["killed them"]) or nil,
             who = r.nm, times = r.nt and (r.nt .. "\195\151") or nil }
     end
     if (r.od or 0) > 0 then
-        highlights[#highlights + 1] = { "Orders fulfilled", tostring(r.od),
-            (r.ow or 0) > 0 and (GK.Coins(r.ow) .. " in bounties") or nil }
+        highlights[#highlights + 1] = { T["Orders fulfilled"], tostring(r.od),
+            (r.ow or 0) > 0 and T["%s in bounties"]:format(GK.Coins(r.ow)) or nil }
     end
-    if #highlights > 0 then rich.sections[1] = { head = "Highlights", kind = "highlights", rows = highlights } end
+    if #highlights > 0 then rich.sections[1] = { head = T["Highlights"], kind = "highlights", rows = highlights } end
     local news = Lately(key, me, 3)
-    if #news > 0 then rich.sections[#rich.sections + 1] = { head = "Lately", kind = "events", rows = news } end
+    if #news > 0 then rich.sections[#rich.sections + 1] = { head = T["Lately"], kind = "events", rows = news } end
     d.rich = rich
     if (r.bs or 0) > 0 then
-        lines[#lines + 1] = ("Kill streak: %d now, best %d."):format(r.st or 0, r.bs)
+        lines[#lines + 1] = T["Kill streak: %d now, best %d."]:format(r.st or 0, r.bs)
     end
     if (r.od or 0) > 0 then
-        lines[#lines + 1] = ("Kill orders fulfilled: %d%s."):format(r.od,
-            (r.ow or 0) > 0 and (", for %s in bounties"):format(GK.MoneyText(r.ow)) or "")
+        lines[#lines + 1] = (r.ow or 0) > 0 and T["Kill orders fulfilled: %d, for %s in bounties."]:format(r.od,
+            GK.MoneyText(r.ow)) or T["Kill orders fulfilled: %d."]:format(r.od)
     end
     if r.nm then
-        lines[#lines + 1] = r.nt and ("Nemesis: %s, who has killed %s %s."):format(GK.Show(r.nm), me and "you" or "them",
-            Plural(r.nt, "time")) or ("Nemesis: %s."):format(GK.Show(r.nm))
+        local times = r.nt and Plural(r.nt, "%d time", "%d times")
+        lines[#lines + 1] = (times and me and T["Nemesis: %s, who has killed you %s."]:format(GK.Show(r.nm), times))
+            or (times and T["Nemesis: %s, who has killed them %s."]:format(GK.Show(r.nm), times))
+            or T["Nemesis: %s."]:format(GK.Show(r.nm))
     end
     local latest = Latest(key, me)
     if latest then lines[#lines + 1] = latest end
     if not me and r.t and time() - r.t > QUIET_FOR then
-        lines[#lines + 1] = ("Last heard from %s."):format(GK.Ago(r.t))
+        lines[#lines + 1] = T["Last heard from %s."]:format(GK.Ago(r.t))
     end
-    d.buttons[1] = { "Leaderboard", function() GK.OpenLedgerView("Leaderboard", "board") end }
+    d.buttons[1] = { T["Leaderboard"], function() GK.OpenLedgerView("Leaderboard", "board") end }
     return d
 end
 
@@ -818,17 +836,20 @@ function GK.StrangerCard(key, look)
     local d = { key = key, c = look.c, rf = look.rf, sx = look.sx, title = GK.Show(key),
         name = title or guild or "", info = info, lines = {}, buttons = {} }
     if h then
-        d.lines[1] = ("All time: %s, %s, %s."):format(Plural(h.k, "kill"), Plural(h.a, "assist"), Plural(h.d, "death"))
-        if h.bs > 0 then d.lines[2] = ("Best kill streak: %d."):format(h.bs) end
+        d.lines[1] = T["All time: %s, %s, %s."]:format(Plural(h.k, "%d kill", "%d kills"),
+            Plural(h.a, "%d assist", "%d assists"), Plural(h.d, "%d death", "%d deaths"))
+        if h.bs > 0 then d.lines[2] = T["Best kill streak: %d."]:format(h.bs) end
     end
     local sub = (title and guild) and (title .. " \194\183 " .. guild) or title or guild or ""
     d.rich = { head = GK.Show(key), sub = sub, info = info,
-        kicker = LIB.KnownGuildie(key) and "Your guild" or "Not in your guild",
-        tiles = { { Tile(h and h.p), "Points" }, { Tile(h and h.k), "Kills" }, { Tile(h and h.d), "Deaths" },
-            { Tile(h and h.a), "Assists" } },
+        kicker = LIB.KnownGuildie(key) and T["Your guild"] or T["Not in your guild"],
+        tiles = { { Tile(h and h.p), T["Points"] }, { Tile(h and h.k), T["Kills"] }, { Tile(h and h.d), T["Deaths"] },
+            { Tile(h and h.a), T["Assists"] } },
         sections = {} }
     if h and h.bs > 0 then
-        d.rich.sections[1] = { head = "Highlights", kind = "facts", rows = { { "Best spree", ("%d kills in a row"):format(h.bs) } } }
+        -- both forms as the English has always said it, "1 kills" too: the English is left as it was
+        d.rich.sections[1] = { head = T["Highlights"], kind = "facts",
+            rows = { { T["Best spree"], Plural(h.bs, "%d kills in a row", "%d kills in a row") } } }
     end
     return d
 end
@@ -858,7 +879,7 @@ local function BuildProfile()
     GK.BuildLedgerCard(profile.page, FillProfile)
     local open = GK.MakeButton(profile, 180, 22)
     open:SetPoint("BOTTOM", 2, 10)
-    open:SetText("Open in Grudgekeeper")
+    open:SetText(T["Open in Grudgekeeper"])
     open:SetScript("OnClick", function()
         local spec = shown
         profile:Hide()
@@ -909,7 +930,7 @@ end
 -- An enemy's line is their Grudge file: what the guild knows of them, which is no profile - an enemy has no way
 -- to share one ("nå vises det som om det er en kill order? litt confusing ... det er jo egentlig ikke profiler",
 -- the owner, 2026-11-20).
-local FILE_LABEL = "Grudge file"
+local FILE_LABEL = T["Grudge file"]
 
 local function OnEnemyMenu(_, root, ctx)
     if not (GK.db and GK.char and GK.MenuAny() and GK.InWorld()) or type(ctx) ~= "table" then return end
@@ -931,7 +952,7 @@ local function OnEnemyMenu(_, root, ctx)
     -- the Death Note (Sightings.lua): yours alone, one line that says which way it goes
     if GK.IsTracked and GK.MenuLine("menuDeathNote") then
         local on = GK.IsTracked(t.key)
-        Line(on and "Remove from Death Note" or "Add to Death Note", function()
+        Line(on and T["Remove from Death Note"] or T["Add to Death Note"], function()
             if on then GK.Untrack(t.key) else GK.OpenDeathNote(t) end
         end)
     end
@@ -942,9 +963,9 @@ local function OnEnemyMenu(_, root, ctx)
         and GK.CanWatchGuild() and GK.MenuLine("menuGuild") then
         local current = GK.WatchedGuild()
         local same = GK.SameGuild(current, guild)        -- the one on watch, if typed in another case
-        local label = (same and ("Stop tracking <%s>"):format(guild))
-            or (current and ("Track <%s> instead of <%s>"):format(guild, current))
-            or ("Track their guild <%s>"):format(guild)
+        local label = (same and T["Stop tracking <%s>"]:format(guild))
+            or (current and T["Track <%s> instead of <%s>"]:format(guild, current))
+            or T["Track their guild <%s>"]:format(guild)
         Line(label, function() GK.WatchGuild(same and current or guild, not same) end)
     end
 end

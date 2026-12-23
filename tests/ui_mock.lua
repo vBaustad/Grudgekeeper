@@ -21,6 +21,7 @@ function U.load(M, GK)
         table.insert(GK.LedgerPages, def)
     end
     GK.Ago = function() return "3 days ago" end
+    GK.AgoBare = function() return "3 days" end
     GK.OpenWindow = function(page) M.opened = page end
     GK.OpenLedgerView = function(name, view) M.opened = name .. ":" .. view end
     GK.OpenOptions = function() M.optionsOpened = true end
@@ -36,7 +37,10 @@ function U.load(M, GK)
         for i, v in ipairs(list or {}) do t[i] = v end
         return t
     end
-    GK.PosterCard = function(t) return { key = t.key, lines = Copy(M.posterLines), buttons = {} } end
+    -- M.posterRich: the ledger's card, with its rich form (sections) as Profile.lua makes it
+    GK.PosterCard = function(t)
+        return { key = t.key, lines = Copy(M.posterLines), buttons = {}, rich = M.posterRich and { sections = {} } or nil }
+    end
     GK.RecordCard = function(key) return { key = key, lines = Copy(M.recordLines), buttons = {} } end
     GK.TooltipLine = function() return M.tipLine end
     GK.Warn = function(text, urgent) table.insert(M.warned, { text = text, urgent = urgent }) end

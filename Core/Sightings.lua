@@ -464,9 +464,8 @@ local guildNear = {}          -- [guild] = { at = GetTime() of the last warning,
 --- "A", "A and B", "A, B and C", "A, B, C and 2 more".
 local function NameList(names)
     local n = #names
-    if n <= 1 then return names[1] or "" end
-    if n <= 3 then return table.concat(names, ", ", 1, n - 1) .. " and " .. names[n] end
-    return ("%s and %d more"):format(table.concat(names, ", ", 1, 3), n - 3)
+    if n <= 3 then return GK.AndList(names) end
+    return GK.AndList({ names[1], names[2], names[3], ("%d more"):format(n - 3) })
 end
 
 local function GuildNear(guild, key)

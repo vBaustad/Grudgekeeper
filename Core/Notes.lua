@@ -56,6 +56,23 @@ GK.TAGS = {
     kudos = { "Helpful", "Kind", "Skilled", "Great healer", "Great tank", "Fair looter", "Fun to group with" },
 }
 
+local T = GK.L                          -- the words in the player's language (Locale.lua): only what is drawn
+
+-- A suggested tag as a player reads it. The tag is kept and sent in English, as a guildmate's game may read another
+-- language, and asked for only where it is drawn; one a player typed is drawn as they typed it.
+local TAG_SAID = {
+    ["Ninja looter"] = T["Ninja looter"], ["Scammer"] = T["Scammer"], ["Toxic"] = T["Toxic"], ["Griefer"] = T["Griefer"],
+    ["Leaver"] = T["Leaver"], ["Helpful"] = T["Helpful"], ["Kind"] = T["Kind"], ["Skilled"] = T["Skilled"],
+    ["Great healer"] = T["Great healer"], ["Great tank"] = T["Great tank"], ["Fair looter"] = T["Fair looter"],
+    ["Fun to group with"] = T["Fun to group with"],
+}
+
+--- The words for a tag: a suggested one in the player's language, any other as written. "" for none.
+function GK.TagWords(tag)
+    if type(tag) ~= "string" then return "" end
+    return TAG_SAID[tag] or tag
+end
+
 --- The list a preset tag belongs to, or nil for a tag a player typed.
 function GK.TagList(tag)
     for list, presets in pairs(GK.TAGS) do
@@ -113,7 +130,7 @@ function GK.TagText(tag, size)
     local icon = GK.TagIcon(tag)
     if not icon then return "" end
     size = size or 14
-    return ("|T%s:%d:%d|t %s"):format(icon, size, size, tag)
+    return ("|T%s:%d:%d|t %s"):format(icon, size, size, GK.TagWords(tag))
 end
 
 -- ---------------------------------------------------------------------------
@@ -856,23 +873,24 @@ end
 --- what we know of them: { c, r, rf, sx, l }. Returns the note as NotesOf lists it, or nil and why not.
 function GK.AddNote(key, text, tag, list, info)
     local me = LIB.Me()
-    if not me then return nil, "The game hasn't said who you are yet - try again in a moment." end
+    if not me then return nil, T["The game hasn't said who you are yet - try again in a moment."] end
     key = GK.PlayerKey(ValidKey(key))
-    if not key then return nil, "That player has no name we can keep." end
+    if not key then return nil, T["That player has no name we can keep."] end
     text, tag = GK.Clean(text, MAX_TEXT), GK.Clean(tag, GK.MAX_TAG)
-    if not (text or tag) then return nil, "Write something first." end
-    if list ~= nil and not LISTS[list] then return nil, "There is no such list." end
+    if not (text or tag) then return nil, T["Write something first."] end
+    if list ~= nil and not LISTS[list] then return nil, T["There is no such list."] end
     local p = GK.Person(key, true)
-    if not p then return nil, "The book is full - " .. MAX_PEOPLE .. " players." end
+    if not p then return nil, GK.Plural(MAX_PEOPLE, "The book is full - %d player.", "The book is full - %d players.") end
     if p.notes[me] and LiveCount(p.notes[me]) >= MAX_NOTES then
-        return nil, ("You have %d notes on them already - remove one first."):format(MAX_NOTES)
+        return nil, GK.Plural(MAX_NOTES, "You have %d note on them already - remove one first.",
+            "You have %d notes on them already - remove one first.")
     end
     Learn(p, info, false)
     -- Seconds since 1970 make an id no reinstall can hand out twice.
     local s = Tables()
     local id = math.max(time(), s.nextNote or 1)
     s.nextNote = id + 1
-    if not Put.Note(key, me, id, { text = text, tag = tag, list = list, ts = time() }) then return nil, "That note didn't fit." end
+    if not Put.Note(key, me, id, { text = text, tag = tag, list = list, ts = time() }) then return nil, T["That note didn't fit."] end
     Send(Encode.N(key, id, p.notes[me][id], p))
     if list then GK.PutOn(key, list, true) end
     GK.Changed()

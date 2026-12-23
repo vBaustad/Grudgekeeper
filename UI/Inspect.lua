@@ -61,10 +61,9 @@ function GK.InspectCard(unit)
     elseif Guildie(unit) then
         local _, class = UnitClass(unit)
         class = Plain(class)
-        d = { key = key, unit = unit, c = class, title = GK.Show(key), name = "No score yet",
+        d = { key = key, unit = unit, c = class, title = GK.Show(key), name = GK.L["No score yet"],
             info = GK.Describe(Plain(UnitLevel(unit)), class), buttons = {},
-            lines = { "The Grudgekeeper has heard nothing from them. A guildie's score reaches you from their "
-                .. "own Grudgekeeper - if they have one." } }
+            lines = { GK.L["The Grudgekeeper has heard nothing from them. A guildie's score reaches you from their own Grudgekeeper - if they have one."] } }
     elseif GK.AskProfile then
         -- someone on your side outside the guild (2026-11-20): inspecting them asks them for their score, and
         -- only they can answer (Profile.lua); the tab comes once they have, as they have Grudgekeeper

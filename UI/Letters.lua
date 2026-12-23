@@ -765,21 +765,28 @@ end
 -- ---------------------------------------------------------------------------
 -- What a letter says
 -- ---------------------------------------------------------------------------
-local function Ordinal(n)
-    local tens = n % 100
-    if tens >= 11 and tens <= 13 then return n .. "th" end
-    local last = n % 10
-    return n .. ((last == 1 and "st") or (last == 2 and "nd") or (last == 3 and "rd") or "th")
-end
+local Ordinal = GK.Ordinal              -- "1st", "23rd" (Locale.lua)
+local T = GK.L                          -- the words in the player's language (Locale.lua)
 
+--- How long ago: "just now", "12 min ago", "5 h ago", "3 days ago".
 local function Ago(t)
     local s = time() - (t or 0)
-    if s < 90 then return "just now" end
-    if s < 3600 then return math.floor(s / 60) .. " min ago" end
-    if s < 2 * GK.DAY then return math.floor(s / 3600) .. " h ago" end
-    return math.floor(s / GK.DAY) .. " days ago"
+    if s < 90 then return T["just now"] end
+    if s < 3600 then return T["%d min ago"]:format(math.floor(s / 60)) end
+    if s < 2 * GK.DAY then return T["%d h ago"]:format(math.floor(s / 3600)) end
+    return GK.Plural(math.floor(s / GK.DAY), "%d day ago", "%d days ago")
 end
-GK.Ago = Ago
+
+--- The same without the "ago", under a heading that says when: "just now", "12 min", "5 h", "3 days". Words of its
+--- own, never Ago's with "ago" cut off the end: a language's word for it may come first, or be part of another.
+local function AgoBare(t)
+    local s = time() - (t or 0)
+    if s < 90 then return T["just now"] end
+    if s < 3600 then return T["%d min"]:format(math.floor(s / 60)) end
+    if s < 2 * GK.DAY then return T["%d h"]:format(math.floor(s / 3600)) end
+    return GK.Plural(math.floor(s / GK.DAY), "%d day", "%d days")
+end
+GK.Ago, GK.AgoBare = Ago, AgoBare
 
 local function Order(L)
     return L.o and GK.Store().orders[L.o] or nil
@@ -893,7 +900,7 @@ local function ScrollContent(L)
     local function YouAnd(keys)
         local names = { "you" }
         for _, k in ipairs(keys) do names[#names + 1] = show(k) end
-        return table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
+        return GK.AndList(names)
     end
     -- what we have coming: our part of everyone else's gold, the bounty shared among all who got them
     -- (GK.Part, Guild.lua); the letter's own pot when the order is gone
@@ -925,8 +932,8 @@ local function ScrollContent(L)
         local all = { L.doneBy }
         for _, k in ipairs(others) do all[#all + 1] = k end
         local together = YouAnd(all)
-        body[#body + 1] = ("%s got them%s. %s had the killing blow."):format(together:sub(1, 1):upper()
-            .. together:sub(2), where, doneBy)
+        body[#body + 1] = ("%s got them%s. %s had the killing blow."):format(GK.UpperFirst(together),
+            where, doneBy)
         if L.by ~= me then Coming(due or 0) end
     end
     -- One line in guild chat for the guildies without Grudgekeeper - only ever from this click, or the
@@ -947,8 +954,7 @@ local function ScrollContent(L)
     end
     if #debts > 0 then
         body[#body + 1] = " "
-        body[#body + 1] = ("You owe %s - mail or trade it, and it is marked paid by itself."):format(#debts == 1
-            and debts[1] or (table.concat(debts, ", ", 1, #debts - 1) .. " and " .. debts[#debts]))
+        body[#body + 1] = ("You owe %s - mail or trade it, and it is marked paid by itself."):format(GK.AndList(debts))
         buttons[#buttons + 1] = { "Mark as paid", function() GK.PayShare(o) end }
     elseif not o and L.doneBy ~= me and not helped and owe > 0 then
         body[#body + 1] = " "
@@ -1519,7 +1525,7 @@ function GK.SheetSection(f, text, y)
         self.rule:SetPoint("TOPRIGHT", f, "TOPRIGHT", -30, -(at + 5))
     end
     function fs:Label(words)
-        self:SetText(words:upper())
+        self:SetText(GK.Upper(words))
         self:Place(self.y)
     end
     fs.y = y

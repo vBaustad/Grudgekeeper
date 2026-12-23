@@ -942,7 +942,7 @@ end)
 local function bootSheets(opts)
     local GK = boot(opts)
     for _, file in ipairs({ "UI/Letters.lua", "UI/Post.lua" }) do
-        assert(loadfile(W.dir .. file))("Grudgekeeper", GK)
+        W.loadFile(file, GK)                     -- through W, so a control can cut a rule out of it
     end
     GK.orders = {}                                     -- stand-ins for Guild.lua: the orders on a player
     function GK.OrdersOn(key) return GK.orders[key] or {} end
@@ -3098,7 +3098,7 @@ end)
 -- ---------------------------------------------------------------------------
 --- bootOrders with Profile.lua and Window.lua loaded; GK.OpenWindow records the tab it is asked for, as the
 --- window itself needs frames.
-local function bootLedger()
+local function bootLedger(opts)
     local GK, LIB, letters = bootOrders()
     _G.UnitClass = function() return "Warrior", "WARRIOR" end
     _G.UnitRace = function() return "Human", "Human" end
@@ -3108,6 +3108,8 @@ local function bootLedger()
     GK.OnLook = GK.OnLook or function() end
     GK.Seen = function() return nil end                          -- Sightings.lua's: nobody in sight
     GK.FaceOf = function() return {} end
+    -- opts.translate: a language's lines, set before the ledger's files ask for them, as a file in Locales/ is
+    for key, words in pairs(opts and opts.translate or {}) do GK.L[key] = words end
     for _, file in ipairs({ "UI/Profile.lua", "UI/Window.lua" }) do
         W.loadFile(file, GK)                     -- through W, so a control can cut a rule out of it
     end
@@ -4626,8 +4628,9 @@ local function bootAnnounce()
     end
     LIB.fire("PLAYER_ENTERING_WORLD")
     assert(loadfile("UI/Notice.lua"))("Grudgekeeper", GK)     -- the toasts ask it where the letter icon is
-    for _, file in ipairs(EFFECT_FILES) do assert(loadfile("Effects/" .. file))("Grudgekeeper", GK) end
-    assert(loadfile("Effects/Announce.lua"))("Grudgekeeper", GK)
+    -- through W, so a control can cut a rule out of them
+    for _, file in ipairs(EFFECT_FILES) do W.loadFile("Effects/" .. file, GK) end
+    W.loadFile("Effects/Announce.lua", GK)
     return GK, LIB, A
 end
 local MEDIA = "Interface\\AddOns\\Grudgekeeper\\Media\\"
@@ -7174,9 +7177,203 @@ controlled("settings: the Public page says BETA by its name and warns first, ove
     eq(public.rows[2].key, "publicBoard", "...and the switch under it")
     eq(public.rows[2].help:find("beta", 1, true), nil, "the switch's help no longer says it: the box does")
 end, {
-    { "the chapter's tag", '        { group = "GENERAL", name = "Public", title = "Public board", tag = "BETA",',
-      '        { group = "GENERAL", name = "Public", title = "Public board",', "UI/Options.lua" },
+    { "the chapter's tag", [[ title = T["Public board"], tag = T["BETA"],]], [[ title = T["Public board"],]],
+      "UI/Options.lua" },
     { "the box", "            BetaBox(),", "", "UI/Options.lua" },
+})
+
+-- ---------------------------------------------------------------------------
+-- The settings in a language's own words (groundwork for #39, step 3): every word drawn is asked of the table, and
+-- what is kept, compared or opened by is an id or a value, never the words. In Russian, for the letters string.lower
+-- never knew. Grudgekeeper's own names (Death Note, Shame, Kudos, the titles) stay English until the owner says.
+-- ---------------------------------------------------------------------------
+local OPT = "UI/Options.lua"
+local RU_SETTINGS = {                  -- the Russian in a comment over each
+    -- Быстрая настройка
+    ["Quick setup"] = "\208\145\209\139\209\129\209\130\209\128\208\176\209\143 \208\189\208\176\209\129\209\130\209\128\208\190\208\185\208\186\208\176",
+    -- Мои
+    ["Mine"] = "\208\156\208\190\208\184",
+    -- Предупреждения
+    ["Warnings"] = "\208\159\209\128\208\181\208\180\209\131\208\191\209\128\208\181\208\182\208\180\208\181\208\189\208\184\209\143",
+    -- УВЕДОМЛЕНИЯ
+    ["NOTIFICATIONS"] = "\208\163\208\146\208\149\208\148\208\158\208\156\208\155\208\149\208\157\208\152\208\175",
+    -- ОБЩЕЕ
+    ["GENERAL"] = "\208\158\208\145\208\169\208\149\208\149",
+    -- ЧТО ВЫ ВИДИТЕ
+    ["WHAT YOU SEE"] = "\208\167\208\162\208\158 \208\146\208\171 \208\146\208\152\208\148\208\152\208\162\208\149",
+    -- Стандарт
+    ["Standard"] = "\208\161\209\130\208\176\208\189\208\180\208\176\209\128\209\130",
+    -- Серия убийств
+    ["Kill spree"] = "\208\161\208\181\209\128\208\184\209\143 \209\131\208\177\208\184\208\185\209\129\209\130\208\178",
+    -- Звук: %s
+    ["%s: sound"] = "\208\151\208\178\209\131\208\186: %s",
+    -- Только %s
+    ["Only %s"] = "\208\162\208\190\208\187\209\140\208\186\208\190 %s",
+    -- новые звания
+    ["new titles"] = "\208\189\208\190\208\178\209\139\208\181 \208\183\208\178\208\176\208\189\208\184\209\143",
+    -- %d из %d
+    ["%d of %d"] = "%d \208\184\208\183 %d",
+    -- Выкл.
+    ["Off"] = "\208\146\209\139\208\186\208\187.",
+    -- Да
+    ["Yes"] = "\208\148\208\176",
+    -- Нет
+    ["No"] = "\208\157\208\181\209\130",
+    -- %s (заставка %s)
+    ["%s (splash %s)"] = "%s (\208\183\208\176\209\129\209\130\208\176\208\178\208\186\208\176 %s)",
+    -- %s и выше
+    ["%s and up"] = "%s \208\184 \208\178\209\139\209\136\208\181",
+    -- %d секунда / %d секунды / %d секунд
+    ["%d second"] = {
+        "%d \209\129\208\181\208\186\209\131\208\189\208\180\208\176",
+        "%d \209\129\208\181\208\186\209\131\208\189\208\180\209\139",
+        "%d \209\129\208\181\208\186\209\131\208\189\208\180",
+    },
+    -- %d убийство и больше / %d убийства и больше / %d убийств и больше
+    ["%d kill and up"] = {
+        "%d \209\131\208\177\208\184\208\185\209\129\209\130\208\178\208\190 \208\184 \208\177\208\190\208\187\209\140\209\136\208\181",
+        "%d \209\131\208\177\208\184\208\185\209\129\209\130\208\178\208\176 \208\184 \208\177\208\190\208\187\209\140\209\136\208\181",
+        "%d \209\131\208\177\208\184\208\185\209\129\209\130\208\178 \208\184 \208\177\208\190\208\187\209\140\209\136\208\181",
+    },
+}
+
+--- Core and Options.lua with the settings' Russian in the table, as Locales/ruRU.lua would set it before them.
+local function bootSettingsRu()
+    local GK = boot({ me = ME, locale = "ruRU", translate = RU_SETTINGS })
+    _G.SOUNDKIT = { RAID_WARNING = 1, PVP_THROUGH_QUEUE = 2 }
+    W.loadFile(OPT, GK)
+    local chapters = GK.SettingsChapters()
+    local function Find(key)
+        for _, ch in ipairs(chapters) do
+            for _, r in ipairs(ch.rows) do
+                if r.key == key then return r, ch end
+                if r.cell and r.cell.key == key then return r.cell, ch end
+                if r.left and r.left.key == key then return r.left, ch end
+                if r.right and r.right.key == key then return r.right, ch end
+                for _, part in ipairs(r.parts or {}) do
+                    if part.cell and part.cell.key == key then return part.cell, ch end
+                    if part.check and part.check.key == key then return part.check, ch end
+                end
+            end
+        end
+        error("no setting " .. key)
+    end
+    local function Fact(label)
+        for _, r in ipairs(chapters[1].rows) do if r.kind == "fact" and r.label == label then return r end end
+        error("no fact " .. label)
+    end
+    return GK, chapters, Find, Fact
+end
+
+controlled("settings: in a language's own words - its pages, counts and a sound's box, and searched in its letters", function()
+    local GK, chapters, Find, Fact = bootSettingsRu()
+    -- a page's name is drawn in the language, and its id is the English GK.OpenOptions is given
+    eq(chapters[1].name, "\208\145\209\139\209\129\209\130\209\128\208\176\209\143 \208\189\208\176\209\129\209\130\209\128\208\190\208\185\208\186\208\176")
+    eq(chapters[1].id, "Quick setup")
+    eq(chapters[2].name .. "/" .. chapters[2].id .. "/" .. chapters[2].group, "\208\156\208\190\208\184/Mine/\208\163\208\146\208\149\208\148\208\158\208\156\208\155\208\149\208\157\208\152\208\175")
+    for _, ch in ipairs(chapters) do
+        if ch.id == "Death Note" then eq(ch.name, "Death Note", "Grudgekeeper's own name, English") end
+    end
+    eq(Find("menuShame").label .. "/" .. Find("menuDeathNote").label .. "/" .. Find("menuKudos").label,
+        "Shame/Death Note/Kudos", "the right-click menu's own names, English")
+    -- a sound's box is named whole, in the language's order
+    eq(Find("spreeSound").name, "\208\151\208\178\209\131\208\186: \208\161\208\181\209\128\208\184\209\143 \209\131\208\177\208\184\208\185\209\129\209\130\208\178")
+    -- counts in the language's forms: 3 and 5 are two forms in Russian
+    local times = Find("announceTime").choices()
+    eq(times[1][2] .. "|" .. times[1][3] .. "|" .. times[2][3], "3 \209\129\208\181\208\186\209\131\208\189\208\180\209\139 (\208\183\208\176\209\129\209\130\208\176\208\178\208\186\208\176 1.5)|3 \209\129\208\181\208\186\209\131\208\189\208\180\209\139|5 \209\129\208\181\208\186\209\131\208\189\208\180")
+    local sprees = Find("spreeGuildFrom").choices()
+    eq(sprees[1][2] .. "|" .. sprees[2][2], "3 \209\131\208\177\208\184\208\185\209\129\209\130\208\178\208\176 \208\184 \208\177\208\190\208\187\209\140\209\136\208\181|5 \209\131\208\177\208\184\208\185\209\129\209\130\208\178 \208\184 \208\177\208\190\208\187\209\140\209\136\208\181")
+    eq(Find("rankGuildFrom").choices()[2][2], "Slayer \208\184 \208\178\209\139\209\136\208\181", "the title by its own name, in the language's and up")
+    local see = Find("see").choices()
+    eq(see[1][1] .. "/" .. see[1][2], "standard/\208\161\209\130\208\176\208\189\208\180\208\176\209\128\209\130", "What you see: the id kept, the name drawn")
+    -- Quick setup's facts: one row by its words, whole, then how many
+    for _, key in ipairs(GK.SEE_GUILD) do GK.db[key] = "off" end
+    GK.db.rankGuild = "toast"
+    eq(Fact("Guildies' toasts").value(), "\208\162\208\190\208\187\209\140\208\186\208\190 \208\189\208\190\208\178\209\139\208\181 \208\183\208\178\208\176\208\189\208\184\209\143")
+    GK.db.spreeGuild = "toast"
+    eq(Fact("Guildies' toasts").value(), "2 \208\184\208\183 6")
+    eq(Fact("Where you are").value(), "\208\148\208\176")
+    -- searched in the language's letters: capitals typed find its small ones, a row by its name first
+    local spree = GK.SearchSettings("\208\161\208\149\208\160\208\152\208\175", chapters)[1]
+    eq(spree and spree.label, "\208\161\208\181\209\128\208\184\209\143 \209\131\208\177\208\184\208\185\209\129\209\130\208\178", "a row found by its name")
+    eq(spree.best, 1, "...as its name, not only its sound's")
+    local page = GK.SearchSettings("\208\191\209\128\208\181\208\180\209\131\208\191\209\128\208\181\208\182\208\180\208\181\208\189\208\184\209\143", chapters)[1]
+    eq(page.page, true, "a page by its own name first")
+    eq(page.path, "\208\163\208\178\208\181\208\180\208\190\208\188\208\187\208\181\208\189\208\184\209\143", "where it lives, as a heading's word")
+    eq(GK.SearchSettings("\209\129\209\130\208\176\208\189\208\180\208\176\209\128\209\130", chapters)[1].label, "\208\167\209\130\208\190 \208\178\209\139 \208\178\208\184\208\180\208\184\209\130\208\181", "a choice, by the heading over it")
+end, {
+    { "a sound's box named whole", '    check.name = T["%s: sound"]:format(label)', '    check.name = label .. ": sound"', OPT },
+    { "one row by its words, whole", 'return T["Only %s"]:format(words[last])', 'return "Only " .. words[last]', OPT },
+    { "how many, asked", '    return T["%d of %d"]:format(shown, #keys)', '    return ("%d of %d"):format(shown, #keys)', OPT },
+    { "yes, asked", 'return on and T["Yes"] or T["No"], not on', 'return on and "Yes" or "No", not on', OPT },
+    { "a time's count", '    local seconds = GK.Plural(n, "%d second", "%d seconds")', '    local seconds = n .. " seconds"', OPT },
+    { "a spree's count", 'return { n, GK.Plural(n, "%d kill and up", "%d kills and up") }', 'return { n, n .. " kills and up" }',
+      OPT },
+    { "a title's and up", '{ 100, T["%s and up"]:format("Slayer") }', '{ 100, "Slayer and up" }', OPT },
+    { "What you see's names", 'name = T["Standard"]', 'name = "Standard"', "Core/Core.lua" },
+    { "a chapter's name drawn", 'name = T["Quick setup"]', 'name = "Quick setup"', OPT },
+    { "the search in any letters", 'for word in GK.Lower(tostring(text or "")):gmatch("%S+")',
+      'for word in tostring(text or ""):lower():gmatch("%S+")', OPT },
+    { "a row's own words in any letters", 'into[#into + 1] = GK.Lower(s)', 'into[#into + 1] = s:lower()', OPT },
+    { "a row's name in any letters", '        local named = has({ GK.Lower(label) })',
+      '        local named = has({ label:lower() })', OPT },
+    { "a page's name in any letters", 'best = has({ GK.Lower(ch.name) }) and 0 or 3', 'best = has({ ch.name:lower() }) and 0 or 3',
+      OPT },
+    { "the group in any letters", 'return ch.group and GK.UpperFirst(GK.Lower(ch.group))',
+      'return ch.group and (ch.group:sub(1, 1) .. ch.group:sub(2):lower())', OPT },
+    { "the heading over a choice", 'head = GK.UpperFirst(GK.Lower(r.label))', 'head = r.label:sub(1, 1) .. r.label:sub(2):lower()',
+      OPT },
+})
+
+--- The settings' window on stand-ins that keep what they are told: a frame's words, its scripts, and what a dropdown
+--- is set to say. Enough to open a page and read it (Options.lua, Build). Returns the window and a way to put the
+--- globals back.
+local function settingsWindow(GK)
+    local object = {}
+    object.__index = function(_, method)
+        if method == "SetText" then return function(self, t) rawset(self, "_text", t) end end
+        if method == "GetText" then return function(self) return rawget(self, "_text") or "" end end
+        if method == "OverrideText" then return function(self, t) rawset(self, "_said", t) end end
+        if method == "SetScript" or method == "HookScript" then return function() end end
+        if method:find("^Create") then return function() return setmetatable({}, object) end end
+        if method:find("^Get") then return function() return 0 end end
+        return function() end
+    end
+    local had = { CreateFrame = _G.CreateFrame, GameTooltip = _G.GameTooltip }
+    _G.CreateFrame = function() return setmetatable({}, object) end
+    _G.GameTooltip = setmetatable({}, object)
+    local win = setmetatable({}, object)
+    GK.LedgerSettingsPage = function() return win end
+    GK.ShowLedgerSettings = function() end
+    return win, function()
+        _G.CreateFrame, _G.GameTooltip = had.CreateFrame, had.GameTooltip
+    end
+end
+
+controlled("settings: the window in a language's own words - a page opened by its id, and Off grey by its value", function()
+    local GK = bootSettingsRu()
+    local win, restore = settingsWindow(GK)
+    local ok, err = pcall(function()
+        GK.db.spreeMine = "off"
+        GK.OpenOptions("Warnings")
+        eq(win.title._text, "\208\159\209\128\208\181\208\180\209\131\208\191\209\128\208\181\208\182\208\180\208\181\208\189\208\184\209\143", "Warnings, turned to by its id")
+        GK.OpenOptions("Mine")
+        local spree
+        for _, row in ipairs(win.pages[2].rows) do                -- a stand-in answers any name: ask its own fields
+            for _, part in ipairs(rawget(row, "parts") or {}) do
+                local cell = rawget(part, "cell")
+                if cell and cell.key == "spreeMine" then spree = part end
+            end
+        end
+        eq(spree and spree._said, "|cff8d8d8d\208\146\209\139\208\186\208\187.|r", "Off in the language's words, grey for its value")
+    end)
+    restore()
+    if not ok then error(err, 0) end
+end, {
+    { "a page by its id", '        if ch.id == chapter then turnTo = i end', '        if ch.name == chapter then turnTo = i end',
+      OPT },
+    { "grey by its value", 'if not live or cell.get() == "off" then', 'if not live or words == "Off" or words == "None" then',
+      OPT },
 })
 
 -- Its target near (rule 7.5): on the Public page, off to begin with, locked while the board is off.
@@ -7333,6 +7530,481 @@ test("public: the test panel's mode keeps the board out", function()
     GK.SetPublicBoard(true)
     eq(#W.joins, 0)
     GK.testMode = nil
+end)
+
+-- ---------------------------------------------------------------------------
+-- The words in the player's language (Core/Locale.lua, tests/locales.lua; groundwork for #39)
+-- ---------------------------------------------------------------------------
+-- English is the key and the fallback: with no language's file every line is the English it was, and these cases
+-- say that a line set in the table is the one drawn, and that a language's file is checked before it ships.
+local LOC = "Core/Locale.lua"
+local RU_KILL = { "%d \208\188\208\190\209\128\208\180\208\176", "%d \208\188\208\190\209\128\208\180\209\139",
+    "%d \208\188\208\190\209\128\208\180" }                    -- три формы: "морда", "морды", "морд"
+
+controlled("words: a line nobody translated is the English, and one a language has is its own", function()
+    local GK = boot()
+    eq(GK.L["Show my notifications"], "Show my notifications")
+    eq(GK.L["%d of %d"], "%d of %d", "a format's own words, %d and all")
+    local N = boot({ locale = "deDE", translate = { ["Show my notifications"] = "Meine Meldungen zeigen" } })
+    eq(N.L["Show my notifications"], "Meine Meldungen zeigen")
+    eq(N.L["Warnings"], "Warnings", "what the file left out stays English")
+end, {
+    { "the English for a missing line", "return english end", "return nil end", LOC },
+})
+
+controlled("words: a count takes its language's form - English 1 and more, French 0 and 1, Russian three, Chinese one", function()
+    local GK = boot()
+    for _, c in ipairs({ { 0, "0 kills" }, { 1, "1 kill" }, { 2, "2 kills" }, { 21, "21 kills" } }) do
+        eq(GK.Plural(c[1], "%d kill", "%d kills"), c[2], "English, " .. c[1])
+    end
+    eq(GK.Plural(1, "once", "%d times"), "once", "a form may leave the number out")
+    eq(GK.Plural(3, "once", "%d times"), "3 times")
+    local fr = boot({ locale = "frFR", translate = { ["%d kill"] = { "%d victime", "%d victimes" } } })
+    eq(fr.Plural(0, "%d kill", "%d kills"), "0 victime", "French counts 0 as 1")
+    eq(fr.Plural(1, "%d kill", "%d kills"), "1 victime")
+    eq(fr.Plural(2, "%d kill", "%d kills"), "2 victimes")
+    local ru = boot({ locale = "ruRU", translate = { ["%d kill"] = RU_KILL } })
+    for _, c in ipairs({ { 1, 1 }, { 21, 1 }, { 101, 1 }, { 2, 2 }, { 4, 2 }, { 22, 2 }, { 0, 3 }, { 5, 3 },
+            { 11, 3 }, { 12, 3 }, { 14, 3 }, { 20, 3 }, { 111, 3 }, { 112, 3 } }) do
+        eq(ru.Plural(c[1], "%d kill", "%d kills"), RU_KILL[c[2]]:format(c[1]), "Russian, " .. c[1])
+    end
+    eq(ru.PluralForms("ruRU"), 3)
+    local zh = boot({ locale = "zhCN", translate = { ["%d kill"] = "%d\230\172\161" } })
+    eq(zh.Plural(1, "%d kill", "%d kills"), "1\230\172\161", "one line for every count")
+    eq(zh.Plural(7, "%d kill", "%d kills"), "7\230\172\161")
+end, {
+    { "Russian's 11", "if last == 1 and tens ~= 11 then return 1 end", "if last == 1 then return 1 end", LOC },
+    { "Russian's 12 to 14", "(tens < 12 or tens > 14)", "true", LOC },
+    { "French's 0", "frFR = ZeroIsOne,", "frFR = TwoForms,", LOC },
+    { "the language's form", "form = own[Form(n)] or own[#own]", "form = own[1]", LOC },
+    { "a line for all", "        form = own\n", "        form = n == 1 and one or other\n", LOC },
+})
+
+controlled("words: ordinals and lists - 1st, 11th, 22nd; Kari, Lars and Edvard - and a language's own", function()
+    local GK = boot()
+    for _, c in ipairs({ { 1, "1st" }, { 2, "2nd" }, { 3, "3rd" }, { 4, "4th" }, { 11, "11th" }, { 12, "12th" },
+            { 13, "13th" }, { 21, "21st" }, { 22, "22nd" }, { 101, "101st" }, { 111, "111th" }, { 112, "112th" } }) do
+        eq(GK.Ordinal(c[1]), c[2])
+    end
+    eq(GK.AndList({}), "")
+    eq(GK.AndList({ "Kari" }), "Kari")
+    eq(GK.AndList({ "Kari", "Lars" }), "Kari and Lars")
+    eq(GK.AndList({ "Kari", "Lars", "Edvard" }), "Kari, Lars and Edvard")
+    eq(GK.AndList({ "100%", "Lars" }), "100% and Lars", "a name is never read as a format")
+    local N = boot({ locale = "zhCN", translate = { ["%dth"] = "\231\172\172%d", [", "] = "\227\128\129",
+        ["%s and %s"] = "%s\229\146\140%s" } })
+    eq(N.Ordinal(3), "\231\172\1723")
+    eq(N.AndList({ "Kari", "Lars", "Edvard" }), "Kari\227\128\129Lars\229\146\140Edvard")
+end, {
+    { "11 to 13", "if tens >= 11 and tens <= 13 then", "if false then", LOC },
+    { "the language's ordinal", 'if own ~= "%dth" then return own:format(n) end', "", LOC },
+    { "the language's comma", 'table.concat(items, T[", "], 1, n - 1)', 'table.concat(items, ", ", 1, n - 1)', LOC },
+})
+
+-- The copies of Plural, Times, Count, Counted and Ordinal (Window, Profile, GuildTab, NotesUI, Pick, Letters) and the
+-- lists joined by hand went through Locale.lua's; in English every word is what it was (the cases above and before).
+controlled("words: a letter's ordinal and a record's counts come from the table", function()
+    local GK = bootSheets({ me = ME })
+    local function Says(L, text)
+        for _, line in ipairs(GK.LetterContent(L).lines) do
+            if line:find(text, 1, true) then return true end
+        end
+        return false
+    end
+    local slain = { id = 1, kind = "slain", n = GANK, times = 22 }
+    assert(Says(slain, "That's the 22nd time they've got you."), "English")
+    GK.L["%dth"] = "%d."
+    assert(Says(slain, "That's the 22. time they've got you."), "the language's ordinal")
+    local L = bootLedger()
+    L.char.kills, L.char.deaths, L.char.assists = 3, 1, 0
+    local lines = table.concat(L.RecordCard(ME).lines, "|")
+    assert(lines:find("All time: 3 kills, 0 assists, 1 death.", 1, true), lines)
+    L.L["%d kill"], L.L["%d death"] = "%d K", "%d D"
+    lines = table.concat(L.RecordCard(ME).lines, "|")
+    assert(lines:find("All time: 3 K, 0 assists, 1 D.", 1, true), lines)
+end, {
+    { "Letters' ordinal", 'local Ordinal = GK.Ordinal', 'local Ordinal = function(n) return n .. "nd" end',
+      "UI/Letters.lua" },
+    { "Profile's counts", "local Plural = GK.Plural", 'local Plural = function(n, one, other) return (n == 1 and one or other):format(n) end',
+      "UI/Profile.lua" },
+})
+
+-- The code reads none of its own words back (groundwork for #39): a short form is asked for, never cut out of the long
+-- one with "Level " or " ago", and a card asks what a thing is, not what its words say ("now", "you", "WANTED",
+-- "History"). In English every word is what it was (the cases before); these give the words a language's own and
+-- fail without the change, where the English was cut or compared.
+local CORE = "Core/Core.lua"
+
+controlled("words: Letters' times, a level and capitals - each asked for, in any language's letters", function()
+    local GK = bootSheets({ me = ME })
+    local now = time()
+    for _, c in ipairs({ { 30, "just now|just now" }, { 300, "5 min ago|5 min" }, { 5 * 3600, "5 h ago|5 h" },
+            { 3 * 86400, "3 days ago|3 days" } }) do
+        eq(GK.Ago(now - c[1]) .. "|" .. GK.AgoBare(now - c[1]), c[2], "English, " .. c[1] .. " s")
+    end
+    GK.L["%d min ago"], GK.L["%d min"] = "vor %d Min.", "%d Min."
+    GK.L["%d day ago"], GK.L["%d day"] = { "vor %d Tag", "vor %d Tagen" }, { "%d Tag", "%d Tage" }
+    eq(GK.Ago(now - 300) .. "|" .. GK.AgoBare(now - 300), "vor 5 Min.|5 Min.", "the language's ago comes first")
+    eq(GK.Ago(now - 3 * 86400) .. "|" .. GK.AgoBare(now - 3 * 86400), "vor 3 Tagen|3 Tage", "and the days its forms")
+    -- a level: the word left out when asked, wherever a language puts it
+    eq(GK.Describe(35, nil, "Orc") .. "|" .. GK.Describe(35, nil, "Orc", true), "Level 35 Orc|35 Orc")
+    eq(GK.Describe(-1, nil, nil, true), "??")
+    GK.L["Level %s"] = "Stufe %s"
+    eq(GK.Describe(35, nil, "Orc") .. "|" .. GK.Describe(35, nil, "Orc", true), "Stufe 35 Orc|35 Orc")
+    -- capitals: a to z, Latin-1 and Cyrillic; what has no capital of its block as it is
+    eq(GK.Upper("kill orders"), "KILL ORDERS")
+    local BAER, OEL, SS, YY, DIV = string.char(98, 195, 164, 114), string.char(195, 184, 108), string.char(195, 159),
+        string.char(195, 191), string.char(195, 183)                                 -- bär, øl, ß, ÿ, ÷
+    eq(GK.Upper(table.concat({ BAER, OEL, SS, YY, DIV }, " ")),
+        table.concat({ string.char(66, 195, 132, 82), string.char(195, 152, 76), SS, YY, DIV }, " "))
+    local PETYA, YOZH = string.char(208, 191, 208, 181, 209, 130, 209, 143), string.char(209, 145, 208, 182)
+    local UPPER = string.char(208, 159, 208, 149, 208, 162, 208, 175) .. " " .. string.char(208, 129, 208, 150)
+    eq(GK.Upper(PETYA .. " " .. YOZH), UPPER, "petya, yozh: Cyrillic, both halves of it")
+    eq(GK.Lower(UPPER), PETYA .. " " .. YOZH, "and back")
+end, {
+    { "Letters' time without its ago, its own", [[    if s < 3600 then return T["%d min"]:format(math.floor(s / 60)) end]],
+      [[    if s < 3600 then return (Ago(t):gsub(" ago$", "")) end]], "UI/Letters.lua" },
+    { "the days in the language's forms", [[return GK.Plural(math.floor(s / GK.DAY), "%d day", "%d days")]],
+      [[return math.floor(s / GK.DAY) .. " days"]], "UI/Letters.lua" },
+    { "a level, asked short", [[parts[#parts + 1] = short and level or T["Level %s"]:format(level)]],
+      [[parts[#parts + 1] = T["Level %s"]:format(level)]], CORE },
+    { "Latin-1 capitals", [[if b ~= "\183" then return "\195" .. string.char(b:byte() - 32) end]],
+      [[if b ~= "\183" then return "\195" .. string.char(b:byte()) end]], CORE },
+    { "Cyrillic a to p", [[    s = s:gsub("\208([\176-\191])", function(b) return "\208" .. string.char(b:byte() - 32) end)]], "", CORE },
+    { "Cyrillic r to ya", [[    s = s:gsub("\209([\128-\143])", function(b) return "\208" .. string.char(b:byte() + 32) end)]], "", CORE },
+    { "Cyrillic yo", [[    s = s:gsub("\209([\144-\159])", function(b) return "\208" .. string.char(b:byte() - 16) end)]], "", CORE },
+})
+
+controlled("words: a card asks what an order is and when it was got, never what its words say", function()
+    local GK = bootLedger()
+    GK.L["Level %s"], GK.L["WANTED"], GK.L["History"] = "Stufe %s", "GESUCHT", "Verlauf"
+    GK.L["Done - %d h ago"], GK.L["%dh"] = "Erledigt vor %d Std.", "%d Std."
+    local o = kariOrders(GK, "Aaa").Aaa
+    local orders = page(GK, "Kill orders")
+    local row
+    for _, it in ipairs(orders.items()) do
+        if it.name == "Aaa" then row = it end
+    end
+    eq(row and row.desc, "35 Orc", "what they are after the name, the level's word left out")
+    -- got two hours ago: the Done card's kicker and its tile, each in the language's own words
+    GK.ReceiveForTest("Grudgekeeper", msg("F", 1, KARI, 101, "Hillsbrad Foothills", ""), "GUILD", EDVARD)
+    o.doneAt = time() - 2 * 3600
+    orders.setView("done")
+    local done = GK.CardForSpec(orders.items()[1].select).rich
+    eq(done.kicker, "Erledigt vor 2 Std.")
+    eq(table.concat(done.tiles[2], "|"), "2 Std.|Got|ago", "the tile's own words, none cut out of the kicker's")
+    -- a newer order on them, open: the card is that one's, and this one goes in as an earlier order before the History
+    GK.ReceiveForTest("Grudgekeeper", msg("C", 1, 102, "Aaa-Realm", "ROGUE", "Orc", 35, "", 2000, time(),
+        time() + 86400, "o", "", ""), "GUILD", KARI)
+    local card = GK.CardForSpec({ kind = "poster", order = o, t = { key = o.n } }).rich
+    eq(card.kicker, "GESUCHT", "the open order's word over the name")
+    local heads = {}
+    for i, sec in ipairs(card.sections) do heads[i] = sec.head end
+    eq(table.concat(heads, "|", #heads - 1), "An earlier order|Verlauf", table.concat(heads, "|"))
+    -- an order a death of yours posted, whatever the language calls you
+    GK.L["you"], GK.L["your death"] = "du", "dein Tod"
+    local newer = GK.Store().orders[KARI .. "#102"]
+    newer.auto, newer.by = true, ME
+    local lines = table.concat(GK.PosterCard({ key = newer.n }).lines, "|")
+    assert(lines:find("Posted by: dein Tod - ", 1, true), lines)
+    -- their last kill on us, under its number: just now, asked
+    GK.L["now"], GK.L["just now"] = "jetzt", "gerade eben"
+    GK.Store().wanted[GANK] = { victims = { [KARI] = 2 }, last = time() - 30 }
+    eq(GK.PosterCard({ key = GANK }).rich.tiles[1][4], "gerade eben")
+end, {
+    { "a row's level, asked short", "    local s = GK.Describe(l, c, r, true)",
+      [[    local s = (GK.Describe(l, c, r):gsub("^Level ", ""))]], "UI/Window.lua" },
+    { "the Done tile's own words", [[rich.kicker, got = T["Done - %d h ago"]:format(n), T["%dh"]:format(n)]],
+      [[rich.kicker, got = T["Done - %d h ago"]:format(n), (T["%dh ago"]:format(n):gsub(" ago$", ""))]], "UI/Window.lua" },
+    { "an open order, asked", "        local open = d.wanted", [[        local open = d.title == "WANTED"]], "UI/Window.lua" },
+    { "the History, asked", [[if sec.id == "history" then]], [[if sec.head == "History" then]], "UI/Window.lua" },
+    { "a death of yours, asked", [[by = LIB.IsMyStoredName(o.by) and T["your death"] or T["%s's death"]:format(by)]],
+      [[by = (by == "you" and "your" or (by .. "'s")) .. " death"]], "UI/Profile.lua" },
+    { "just now, asked", [[return now and T["just now"] or T["%s ago"]:format(s)]],
+      [[return s == "now" and T["just now"] or T["%s ago"]:format(s)]], "UI/Profile.lua" },
+})
+
+local YOU_FIRST = "if LIB.IsMyStoredName(n.author) then table.insert(g.who, 1, who) else g.who[#g.who + 1] = who end"
+    .. NL .. "        end" .. NL .. "        g.score = g.score + n.score" .. NL .. "    end" .. NL
+local YOU_COMPARED = 'if who == "you" then table.insert(g.who, 1, who) else g.who[#g.who + 1] = who end'
+    .. NL .. "        end" .. NL .. "        g.score = g.score + n.score" .. NL .. "    end" .. NL
+
+controlled("words: your own notes first, whatever the language calls you, and the Latest tile's own time", function()
+    local GK = bootUI()
+    GK.L["you"] = "du"
+    GK.AddNote(GANK, "agreed", nil, "watch")
+    W.advance(60)
+    W.receive(GK, KARI, msg("N", 1, GANK, 1, time(), "", "", "", "", "", "agreed"))
+    W.receive(GK, KARI, msg("L", 1, GANK, "watch", time()))
+    GK.Ago = function() return "vor 3 Tagen" end
+    GK.AgoBare = function() return "3 Tage" end
+    local d = GK.NoteCard(GANK, "watch")
+    local lines = table.concat(d.lines, "|")
+    assert(lines:find('"agreed" - du, Kari', 1, true), "the card's lines: " .. lines)
+    local rows = d.rich.sections[1].rows
+    eq(rows[1].under, "du, Kari - vor 3 Tagen", "its rows")
+    eq(d.rich.tiles[3][1], "3 Tage", "the Latest tile: the time without its ago, asked")
+end, {
+    { "you first in the lines, asked", YOU_FIRST .. "    for i, g in ipairs(out) do",
+      YOU_COMPARED .. "    for i, g in ipairs(out) do", "UI/NotesUI.lua" },
+    { "you first in the rows, asked", YOU_FIRST .. "    local rows = {}", YOU_COMPARED .. "    local rows = {}", "UI/NotesUI.lua" },
+    { "the Latest tile's own time", [=[rich.tiles[3] = { GK.AgoBare(latest), T["Latest"]]=],
+      [=[rich.tiles[3] = { (GK.Ago(latest):gsub(" ago$", "")), T["Latest"]]=], "UI/NotesUI.lua" },
+})
+
+controlled("words: a kill order you got says you in the language's word, in gold; a headline writes any alphabet", function()
+    local GK, LIB, A = bootAnnounce()
+    GK.db.orderMine = "toast"
+    GK.L["you"] = "du"
+    LIB.Fire("GK_ORDER_DONE", ME, {}, GANK, 2000, true)
+    eq(A.raw[#A.raw], "Kill order fulfilled: |cffe84028Gank Master|r, by |cffffd100du|r - |cffffd10020s|r")
+    -- a splash's headline: Morpheus for the Latin letters in a family with a face for the others (GK.SetFont)
+    local made = {}
+    _G.CreateFontFamily = function(_, members)
+        made[#made + 1] = members
+        return {}
+    end
+    local splash = CreateFrame()
+    splash.fxParts = {}
+    GK.FxKit.Headline(splash, "REVANCHE", { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 })
+    _G.CreateFontFamily = nil
+    eq(#made, 1, "a family for the headline")
+    eq(made[1][1].file, [[Fonts\MORPHEUS.ttf]])
+    eq(made[1][2].file, [[Fonts\MORPHEUS_CYR.ttf]], "Morpheus's own Cyrillic")
+end, {
+    { "you, asked", [[byMe and Coloured(T["you"], GOLD) or GuildieName(who),]],
+      [[((byMe and T["you"] or Name(who)) == "you") and Coloured(T["you"], GOLD) or GuildieName(who),]],
+      "Effects/Announce.lua" },
+    { "the headline in a family", [[GK.SetFont(h.word, HEAD_FONT, P.HEAD_SIZE, "THICKOUTLINE")]],
+      [[h.word:SetFont(HEAD_FONT, P.HEAD_SIZE, "THICKOUTLINE")]], "Effects/Effects.lua" },
+})
+
+-- The ledger in the player's language (UI/Window.lua, groundwork for #39, its step 4): each line asked of the table
+-- whole, and a page's English name, what is saved and compared, kept beside the title it draws. Fails without it:
+-- every line here was English, the reset was read back by its English "r", and "Order " stood before the state.
+local LEDGER_DE = {
+    ["Kill orders"] = "Kopfgelder", ["Back to kill orders"] = "Zur\195\188ck zu den Kopfgeldern",
+    ["Fulfilled"] = "Erf\195\188llt", ["Order fulfilled"] = "Auftrag erf\195\188llt", ["%s by %s"] = "%s von %s",
+    ["Closed"] = "Geschlossen", ["Sort: %s"] = "Sortieren: %s", ["Most gold"] = "Meistes Gold",
+    ["No open kill orders. The last one, on %s, was got by %s %s."] = "Keine offenen Kopfgelder. Das letzte, auf %s, holte %s %s.",
+    ["resets in %d day"] = { "setzt in %d Tag zur\195\188ck", "setzt in %d Tagen zur\195\188ck" },
+    ["Resets in %d day."] = { "Setzt in %d Tag zur\195\188ck.", "Setzt in %d Tagen zur\195\188ck." },
+    ["Just for fun. Scores are self-reported."] = "Nur zum Spa\195\159.",
+    ["Your death put a price on %s"] = "Dein Tod setzte ein Kopfgeld auf %s",
+    ["%s ended your %d-kill spree"] = "%s beendete deine Serie von %d",
+}
+local WINDOW = "UI/Window.lua"
+
+controlled("words: the ledger asks its lines whole, and a page is still opened and sorted by its English name", function()
+    local GK = bootLedger({ translate = LEDGER_DE })
+    local names = {}
+    for i, def in ipairs(GK.LedgerPages) do names[i] = def.name end
+    eq(table.concat(names, "|"), "Kill orders|Leaderboard|Death Note|Grudges|News|You", "the English names, kept")
+    local orders, oi = page(GK, "Kill orders")
+    eq(orders.title, "Kopfgelder", "the title drawn")
+    eq(orders.back, "Zur\195\188ck zu den Kopfgeldern", "the way back to it")
+    eq(page(GK, "Leaderboard").title, "Leaderboard", "a line nobody translated: the English")
+    GK.OpenLedgerPage("Kill orders")
+    eq(GK.opened[#GK.opened], oi, "opened by its English name")
+    eq(orders.picker(1).text, "Sortieren: Meistes Gold", "the sort box")
+    orders.picker(1).pick("newest")
+    eq(GK.db.sortBy["Kill orders"], "newest", "the pick kept under the English name")
+    -- the last order got, a sentence of its own; its card closed in the language's words
+    local o = kariSaysGot(GK, time() - 3 * 86400)
+    orders.setView("guild")
+    eq(select(2, orders.items()), "Keine offenen Kopfgelder. Das letzte, auf Aaa, holte Edvard 3 days ago.")
+    local card = GK.CardForSpec({ kind = "poster", order = o, t = { key = o.n } }).rich
+    eq(card.kicker, "Auftrag erf\195\188llt", "the state over the name, whole")
+    local closed
+    for _, sec in ipairs(card.sections or {}) do
+        for _, r in ipairs(sec.rows or {}) do
+            if r[1] == "Geschlossen" then closed = r[2] end
+        end
+    end
+    eq(closed, "Erf\195\188llt von Edvard, 3 days ago", "the Closed row: the state and who got them, whole")
+    -- the News: your own lines are lines of their own, as "your" is no name with 's after it
+    local feed = GK.Store().feed
+    feed[1] = { t = time() - 10, who = ME, kind = "C", au = true, n = "Foe One", c = "ROGUE" }
+    feed[2] = { t = time() - 20, who = ME, kind = "E", n = "Gankalot", c = "MAGE", s = 5 }
+    local news = page(GK, "News").items()
+    eq(news[1].name, "Dein Tod setzte ein Kopfgeld auf Foe One", "your death's order")
+    eq(news[2].name, "Gankalot beendete deine Serie von 5", "your spree ended")
+    -- the reset, after the week's links and at the public board's foot, each asked whole
+    local saved = _G.C_DateAndTime
+    _G.C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return 2 * 86400 - 60 end }
+    local ok, err = pcall(function()
+        local board = page(GK, "Leaderboard")
+        eq(board.linksTail(), "-  setzt in 2 Tagen zur\195\188ck", "after the week's links")
+        GK.PublicActive = function() return true end
+        board.links()[3].click()
+        eq(board.foot(), "Nur zum Spa\195\159. Setzt in 2 Tagen zur\195\188ck.", "the public board's foot")
+    end)
+    _G.C_DateAndTime = saved
+    if not ok then error(err, 0) end
+end, {
+    { "a page's title", 'title = T["Kill orders"], back = T["Back to kill orders"],', 'back = T["Back to kill orders"],', WINDOW },
+    { "the state over the name, whole", "if not open then d.rich.kicker = state[2] end",
+      'if not open then d.rich.kicker = "Order " .. GK.Lower(state[1]) end', WINDOW },
+    { "the Closed row, whole", [[T["%s by %s"]:format(state[1], GK.WhoGotThem(o.doneBy, o.helpers))]],
+      [[(state[1] .. " by " .. GK.WhoGotThem(o.doneBy, o.helpers))]], WINDOW },
+    { "the last one got, whole", "            return items, said.got:format(GK.Show(last.n), GK.Show(last.doneBy), ago)",
+      [[            return items, "No open kill orders. The last one, " .. ("on %s, was got by %s %s."):format(GK.Show(last.n), GK.Show(last.doneBy), ago)]],
+      WINDOW },
+    { "the foot's reset, never read back", 'if foot then return Plural(days, "Resets in %d day.", "Resets in %d days.") end',
+      'if foot then return (ResetText():gsub("^%-%s+r", "R")) .. "." end', WINDOW },
+    { "the week's reset, asked whole", 'return "-  " .. Plural(days, "resets in %d day", "resets in %d days")',
+      'return "-  resets in " .. Plural(days, "%d day", "%d days")', WINDOW },
+    { "your death's order, a line of its own", 'local whomOnly = kind == "AU" and mine', "local whomOnly = false", WINDOW },
+    { "your spree, a line of its own",
+      '                if mine then return T["%s ended your %d-kill spree"]:format(by, e.s or 0) end\n', "", WINDOW },
+    { "the sort box, asked", 'return { text = T["Sort: %s"]:format(text),', 'return { text = "Sort: " .. text,', WINDOW },
+})
+
+-- A to Z and the search in any letters, not only a to z (GK.Lower): string.lower knew no other, so Ärmel came before
+-- ärger and Борис before белла, and БОР found no Борис. Fails without it.
+controlled("words: A to Z and the search in any letters - Ärmel after ärger, Борис after белла", function()
+    local GK = bootLedger()
+    local ARGER, ARMEL = "\195\164rger", "\195\132rmel"                                         -- ärger, Ärmel
+    local BELLA, BORIS = "\208\177\208\181\208\187\208\187\208\176", "\208\145\208\190\209\128\208\184\209\129"  -- белла, Борис
+    local AZ = table.concat({ ARGER, ARMEL, BELLA, BORIS }, "|")
+    local tracked = { [ARMEL] = { t = time() }, [BORIS] = { t = time() }, [ARGER] = { t = time() },
+        [BELLA] = { t = time() } }
+    GK.TrackedList = function() return tracked end                    -- Sightings.lua's, not loaded here
+    local names = {}
+    for _, it in ipairs((page(GK, "Death Note").items())) do
+        if not it.header and it.name then names[#names + 1] = it.name end
+    end
+    eq(table.concat(names, "|"), AZ, "the Death Note, A to Z")
+    local rows = { { name = BORIS }, { name = ARMEL }, { name = BELLA }, { name = ARGER } }
+    GK.db.sortBy = { Test = "name" }
+    local sorted = {}
+    for i, it in ipairs((GK.SortItems(rows, { name = "Test", sortable = true, headings = { { "Name", 48, nil, "name" } } }))) do
+        sorted[i] = it.name
+    end
+    eq(table.concat(sorted, "|"), AZ, "a page sorted by its Name heading")
+    local found = GK.SearchItems(rows, "\208\145\208\158\208\160")                              -- БОР
+    eq(#found == 1 and found[1].name, BORIS, "БОР finds Борис")
+    eq(#GK.SearchItems(rows, "\195\132R"), 2, "ÄR finds ärger and Ärmel")
+end, {
+    { "the Death Note's A to Z", "low = GK.Lower(name) }", "low = name:lower() }", WINDOW },
+    { "a heading's A to Z", [[if not low[it] then low[it] = GK.Lower(it.name or "") end]],
+      [[if not low[it] then low[it] = (it.name or ""):lower() end]], WINDOW },
+    { "the search's letters", "local want, out, head = GK.Lower(text), {}, nil", "local want, out, head = text:lower(), {}, nil", WINDOW },
+})
+
+local LC = require("locales")
+
+test("words: every count in the code gives both its English forms as words the check can read", function()
+    local code = LC.FromToc()
+    local order, keys, bad = LC.Keys(code)
+    eq(#bad, 0, table.concat(bad, "; "))
+    eq(keys["%d kill"].other, "%d kills")
+    eq(keys["once"].other, "%d times")
+    eq(keys["twice"].other, nil, "a line, not a count")
+    assert(#order >= 19, "the keys: " .. #order)
+end)
+
+-- A language's file is one PR (CONTRIBUTING.md). What is in the TOC is checked here, and the check itself on files
+-- that are wrong in each way it knows.
+test("words: every language's file in the TOC holds only its lines, keeps each %s and %d, and nothing stale", function()
+    local code, langs = LC.FromToc()
+    local _, keys = LC.Keys(code)
+    local GK = boot()
+    for _, lang in ipairs(langs) do
+        local f = assert(io.open(lang.path, "rb"))
+        local problems = LC.Check(f:read("*a"), lang.path, lang.locale, keys, GK.PluralForms(lang.locale))
+        f:close()
+        eq(#problems, 0, table.concat(problems, "\n      "))
+    end
+end)
+
+test("words: the check finds a file that is wrong, in each way, and passes one that is right", function()
+    local GK = boot()
+    local _, keys = LC.Keys(LC.FromToc())
+    local HEAD = 'if GetLocale() ~= "ruRU" then return end\nlocal _, GK = ...\nlocal T = GK.L\n'
+    local function Problems(body, locale)
+        return LC.Check(HEAD:gsub("ruRU", locale or "ruRU") .. body, "Locales/test.lua", locale or "ruRU", keys,
+            GK.PluralForms(locale or "ruRU"))
+    end
+    local function Finds(body, what, locale)
+        local p = Problems(body, locale)
+        assert(table.concat(p, "\n"):find(what, 1, true), "wanted " .. what .. ", got: " .. table.concat(p, "; "))
+    end
+    local good = 'T["%dth"] = "%d-\208\185"\nT["twice"] = "\208\180\208\178\208\176\208\182\208\180\209\139"\n'
+        .. 'T["%d kill"] = { "%d a", "%d b", "%d c" }\nT["once"] = { "%d x", "%d y", "%d z" }\n'
+    eq(table.concat(Problems(good), "; "), "")
+    eq(table.concat(Problems('T["%s and %s"] = "%2$s \208\184 %1$s"\n'), "; "), "", "%2$s puts the second value first")
+    eq(table.concat(Problems('T["%d kill"] = "%d\230\172\161"\n', "zhCN"), "; "), "", "one form: a line will do")
+    Finds('T["Kills of the old days"] = "x"\n', "the code no longer says this")
+    Finds('T["%dth"] = "%s-\208\185"\n', "value 1 is %s, the English %d")
+    Finds('T["%s and %s"] = "%s"\n', "has 1 values to fill, the English 2")
+    Finds('T["%s and %s"] = "%2$d %1$s"\n', "%2$ is %d, the English %s")
+    Finds('T["%s and %s"] = "%1$s %s"\n', "mixes %1$s with plain %s")
+    Finds('T["%s and %s"] = "%1$s"\n', "leaves out value 2")
+    Finds('T["%d kill"] = { "%d a", "%d b" }\n', "3 forms in this language, the line has 2")
+    Finds('T["%d kill"] = "%d a"\n', "is a count: give its 3 forms as a list")
+    Finds('T["once"] = { "%s a", "%d b", "%d c" }\n', "form 1 value 1 is %s, the English %d")
+    Finds('T["twice"] = ""\n', "the translation is not words")
+    Finds('T["twice"] = "a"\nT["twice"] = "b"\n', 'translates "twice" twice')
+    Finds('T["twice"] = "a"\nprint("hi")\n', "uses print")
+    Finds('T["twice"] = "a"\nGK.Plural = nil\n', "sets GK.Plural")
+    Finds('T["twice"] = T["once"]\n', 'reads T["once"]')
+    Finds('Twice = "a"\n', "sets the global Twice")
+    eq(table.concat(Problems("T[\"twice\"] = (\n"), "; "):find("does not load", 1, true) ~= nil, true, "a broken file")
+    local open = LC.Check('local _, GK = ...\nGK.L["twice"] = "a"\n', "Locales/ruRU.lua", "ruRU", keys, 3)
+    assert(table.concat(open, "; "):find('must begin with if GetLocale() ~= "ruRU" then return end', 1, true),
+        "a file with no line of its language sets words for everyone: " .. table.concat(open, "; "))
+    Finds("", "is none of the game's languages", "enUS")
+end)
+
+-- A line asked for after .. is one the check reads (" - " .. T["with %s"]): the lexer read .. as two dots, and the name
+-- after a dot as a field, so the line was in no translator's file. Fails without it.
+test("words: a line asked for after .. is read, as anywhere else", function()
+    local texts = {}
+    for _, t in ipairs(LC.Lex('a .. T["x"] ... b.c')) do texts[#texts + 1] = t.text end
+    eq(table.concat(texts, " "), 'a .. T [ "x" ] ... b . c', ".. and ... one token each, a field's dot one of its own")
+    -- every T["..."] written in the code is a key the check knows, read a second way: by a pattern, line by line
+    local code = LC.FromToc()
+    local _, keys = LC.Keys(code)
+    local missing, seen = {}, 0
+    for _, file in ipairs(code) do
+        local f = assert(io.open(file, "rb"))
+        for line in f:read("*a"):gmatch("[^\n]+") do
+            local said = line:match("^(.-)%-%-") or line              -- what stands before a comment
+            for at, key in said:gmatch('()T%["([^"\\]*)"%]') do
+                local before = said:sub(1, at - 1)
+                local field = before:match("[%w_]$") or (before:match("%.$") and not before:match("%.%.$"))
+                if not field then
+                    seen = seen + 1
+                    if not keys[key] then missing[#missing + 1] = file .. ": " .. key end
+                end
+            end
+        end
+        f:close()
+    end
+    eq(table.concat(missing, "; "), "")
+    assert(seen >= 30, "the pattern found the code's lines: " .. seen)
+end)
+
+test("words: a translator's file, started from nothing and brought up to date, checks clean and keeps their lines", function()
+    local GK = boot()
+    local order, keys = LC.Keys(LC.FromToc())
+    local blank = LC.Template("ruRU", order, keys, nil, 3)
+    assert(blank:find('\n--T["%d kill"] = { "%d kill", "%d kills", "%d kills" }\n', 1, true), "a count's three forms")
+    assert(blank:find('\n--T["twice"] = "twice"\n', 1, true), "a line, waiting")
+    assert(blank:find('\n-- UI/Profile.lua\n', 1, true), "grouped by the file that asks")
+    eq(table.concat(LC.Check(blank, "Locales/ruRU.lua", "ruRU", keys, 3), "; "), "", "nothing translated: clean")
+    local have = { ["twice"] = "\208\180\208\178\208\176\208\182\208\180\209\139", ["%d kill"] = RU_KILL,
+        ['say "hi"\\'] = "x" }
+    local done = LC.Template("ruRU", order, keys, have, 3)
+    assert(done:find('\nT["twice"] = "\208\180\208\178\208\176\208\182\208\180\209\139"\n', 1, true), done)
+    assert(not done:find('say "hi"', 1, true), "a line the code no longer says is left out")
+    eq(table.concat(LC.Check(done, "Locales/ruRU.lua", "ruRU", keys, 3), "; "), "")
+    local back = LC.Run(done, "Locales/ruRU.lua", "ruRU")
+    eq(back["twice"], have["twice"])
+    eq(back["%d kill"][3], RU_KILL[3])
+    eq(LC.Quote('a "b"\\c\n'), '"a \\"b\\"\\\\c\\n"', "quotes, a backslash and a line break, on one line")
+    eq(GK.PluralForms("zhTW"), 1)
 end)
 
 -- ---------------------------------------------------------------------------
@@ -7494,7 +8166,7 @@ end, {
     { "one per target", "        if Earlier(other.expires or 0, other.poster, expires, who) then return end", "", PO },
     { "the first stays", "    if exp ~= exp2 then return exp < exp2 end", "    if exp ~= exp2 then return exp > exp2 end", PO },
     { "ours withdrawn", "            other.rev, other.lostTo = other.rev + 1, who", "            other.rev = other.rev + 1", PO },
-    { "posting", '    if OpenOn(s, key, me) then return false, "Someone has one on them: add your gold to it." end', "", PO },
+    { "posting", '    if OpenOn(s, key, me) then return false, T["Someone has one on them: add your gold to it."] end', "", PO },
     { "two at once", "        if expires - LASTS < now - TOGETHER then return end\n", "", PO },
 })
 
@@ -8140,7 +8812,7 @@ end, {
     { "a level", "D = 7, N = 6, L = 3,", "D = 7, L = 3,", "Core/Public.lua" },
     { "counted", '            if o.state == "p" and not o.notPaid then', '            if o.state == "p" then', PO },
     { "taken back", "    o.notPaid = on == 1 and time() or nil", "    o.notPaid = time()", PO },
-    { "the line", '            Say(nil, ("%s says they were not paid."):format(GK.Show(o.hunter)))', "", "UI/PublicBoard.lua" },
+    { "the line", '            Say(nil, T["%s says they were not paid."]:format(GK.Show(o.hunter)))', "", "UI/PublicBoard.lua" },
 })
 
 -- Ours: a day after our claim the card offers "I was not paid", said on the board and again with our orders, until we
@@ -8261,7 +8933,7 @@ controlled("public orders: under the refusal lock we post and back nothing new, 
     eq(select(2, GK.PublicPledge("Peer Two", 1, 10000)),
         "You refused to pay 3 of 3 public bounties this past week: no new gold for now.")
 end, {
-    { "posting", '    if locked then\n        return false, ("You refused to pay %d of %d public bounties this past week: no new ones for now."):format(refused, owed)\n    end\n', "", PO },
+    { "posting", '    if locked then\n        return false, T["You refused to pay %d of %d public bounties this past week: no new ones for now."]:format(refused, owed)\n    end\n', "", PO },
     { "backing", "    if locked and copper > 0 then", "    if false then", PO },
 })
 
@@ -8357,7 +9029,7 @@ end, {
     { "the poster", "    if who == o.poster then return end           -- a poster does not claim their own order", "", PO },
     { "the pause", "    Pause(s, o.n, now)                           -- nobody posts them for a day (rule 2.7)", "", PO },
     { "paused targets", "    if Paused(s, target, now) then return end", "", PO },
-    { "ours paused", '    if Paused(s, key, now) then return false, "A public order on them was claimed in the last 24 hours." end',
+    { "ours paused", '    if Paused(s, key, now) then return false, T["A public order on them was claimed in the last 24 hours."] end',
       "", PO },
 })
 
@@ -8509,7 +9181,7 @@ controlled("public orders: a week to run - a peer's kept for it, its card in day
     eq(RunsOut(EDVARD, 3), "Runs out: 1h left", "the last two days in hours")
 end, {
     { "48 hours", "local LASTS = 7 * GK.DAY", "local LASTS = 48 * 3600", PO },
-    { "hours to the end", '    if s < 2 * GK.DAY then return ("%dh left")', '    if false then return ("%dh left")', "UI/PublicBoard.lua" },
+    { "hours to the end", '    if s < 2 * GK.DAY then return T["%dh left"]', '    if false then return T["%dh left"]', "UI/PublicBoard.lua" },
     { "a 1.16.0 order first", "        if expires - LASTS < now - TOGETHER then return end\n", "", PO },
 })
 
@@ -8608,9 +9280,9 @@ end, {
     { "the row", "            if place then bits[#bits + 1] = place end", "", "UI/PublicBoard.lua" },
     { "the row's time", "            bits[#bits + 1] = (GK.AgoShort or GK.Ago)(o.at or Posted(o))",
       "            bits[#bits + 1] = (GK.AgoShort or GK.Ago)(Posted(o))", "UI/PublicBoard.lua" },
-    { "where on the card", '    if place then Say("Where", place) end', "", "UI/PublicBoard.lua" },
-    { "when on the card", '    if o.at then Say("When", GK.Ago(o.at)) end', "", "UI/PublicBoard.lua" },
-    { "posted on the card", '    Say("Posted", GK.Ago(Posted(o)))', "", "UI/PublicBoard.lua" },
+    { "where on the card", '    if place then Say(T["Where"], place) end', "", "UI/PublicBoard.lua" },
+    { "when on the card", '    if o.at then Say(T["When"], GK.Ago(o.at)) end', "", "UI/PublicBoard.lua" },
+    { "posted on the card", '    Say(T["Posted"], GK.Ago(Posted(o)))', "", "UI/PublicBoard.lua" },
 })
 
 -- Rule 7.6 (the owner, 2026-12-14: "om du har public på kan du få varsel om hvor de er ... så kan kill list targets
@@ -8624,7 +9296,8 @@ local function boardSights()
     W.loadFile("UI/MapPins.lua", GK)
     GK.AgoShort = function(t)                                        -- Window.lua's, not loaded here
         local s = time() - t
-        return s < 60 and "now" or ("%dm ago"):format(math.floor(s / 60))
+        if s < 60 then return "now", true end
+        return ("%dm ago"):format(math.floor(s / 60))
     end
     GK.Ago = function(t) return ("%dm"):format(math.floor((time() - t) / 60)) end
     local spot = { 1434, 0.4123, 0.5 }
@@ -8748,10 +9421,170 @@ end, {
     { "ten minutes", "    if warnedAt[target] and now - warnedAt[target] < SEEN_WARN_GAP then return end", "", PO },
     { "the row", '            if type(seen) == "table" and seen.t then' .. NL .. "                local when",
       "            if false then" .. NL .. "                local when", "UI/PublicBoard.lua" },
-    { "the card", '    if type(seen) == "table" and seen.t then' .. NL .. '        Say("Last seen"',
-      "    if false then" .. NL .. '        Say("Last seen"', "UI/PublicBoard.lua" },
+    { "the card", '    if type(seen) == "table" and seen.t then' .. NL .. '        Say(T["Last seen"]',
+      "    if false then" .. NL .. '        Say(T["Last seen"]', "UI/PublicBoard.lua" },
     { "the pin", "                list[#list + 1] = { o = o, m = s.m, x = s.x / 1000, y = s.y / 1000, public = true }",
       "", "UI/MapPins.lua" },
+})
+
+-- The row asks AgoShort whether it is now, and asks for the level short (#39's groundwork): fails without it, where "now"
+-- was compared and "Level " cut off the English.
+controlled("public orders: a row's just now and what they are, asked for, in a language's own words", function()
+    local GK = boardSights()
+    GK.L["just now"], GK.L["Level %s"] = "gerade eben", "Stufe %s"
+    W.hearBoard(KARI, order(GK, { id = 1, name = GANK }))
+    W.advance(3)
+    W.hearBoard(EDVARD, signed(GK, "S", 1, GANK, 1423, 100, 200, 50))
+    local row
+    for _, it in ipairs(GK.PublicItems()) do
+        if it.name == GANK then row = it end
+    end
+    eq(row.sub, "by " .. GK.Show(KARI) .. " - seen in Eastern Plaguelands, gerade eben")
+    eq(row.desc, "40 Orc", "the level's word left out")
+end, {
+    { "now, asked", [[now and T["just now"] or when)]], [[when == "now" and "just now" or when)]], "UI/PublicBoard.lua" },
+    { "the level, asked short", [[or o.rf) or nil, true)]], [[or o.rf) or nil):gsub("^Level ", "")]],
+      "UI/PublicBoard.lua" },
+})
+
+-- The public board in a language (#39's step 5): its rows, its cards, the Post window's refusals, the rules and the hidden
+-- players' window each ask for their lines whole, and a count's words go by the count. Fails without it: each was English,
+-- the race by its English name, and "from 2 players" put an s on "player".
+local PUBLIC_DE = {
+    ["by %s"] = "von %s", ["PUBLIC - %s"] = "ÖFFENTLICH - %s", ["Orc"] = "Ork", ["you"] = "dir",
+    ["Public order"] = "Öffentlicher Auftrag", ["Your public order"] = "Dein öffentlicher Auftrag",
+    ["Bounty"] = "Kopfgeld", ["from %d player"] = { "von %d Spieler", "von %d Spielern" },
+    ["Runs out"] = "Läuft ab", ["left"] = "übrig", ["Backer"] = { "Unterstützer", "Unterstützende" },
+    ["The order"] = "Der Auftrag", ["Posted by"] = "Gepostet von", ["%s, not in your guild"] = "%s, nicht in deiner Gilde",
+    ["Why"] = "Warum", ["Ganking"] = "Ganken",
+    ["Put gold on it"] = "Gold drauflegen", ["Hide %s"] = "%s ausblenden", ["Hide this target"] = "Ziel ausblenden",
+    ["Withdraw"] = "Zurückziehen",
+    -- the Post window's refusals (PublicOrders.lua): one from a table made as the file loads, one asked as it is said
+    ["They are on your faction."] = "Sie sind in deiner Fraktion.", ["Not a player's name."] = "Kein Spielername.",
+    -- the rules: a sentence with its count in it, and a length in another
+    ["Public board rules"] = "Regeln der öffentlichen Tafel", ["Who can be a target"] = "Wer Ziel sein kann",
+    ["Players who killed you or a guildmate in the last %d day."] = {
+        "Wer dich oder jemanden aus deiner Gilde am letzten %d Tag getötet hat.",
+        "Wer dich oder jemanden aus deiner Gilde in den letzten %d Tagen getötet hat." },
+    ["Reward"] = "Belohnung", ["Up to %d gold. An order lasts %s."] = "Bis zu %d Gold. Ein Auftrag läuft %s.",
+    ["%d day"] = { "%d Tag", "%d Tage" },
+    -- the score card
+    ["#%d this week - public"] = "#%d diese Woche - öffentlich", ["Points"] = "Punkte", ["this week"] = "diese Woche",
+    -- the hidden players' window
+    ["Hidden players"] = "Ausgeblendete Spieler", ["Hidden %s"] = "Ausgeblendet %s", ["Orders on %s"] = "Aufträge auf %s",
+    ["Said a lower level than before"] = "Nannte eine niedrigere Stufe als zuvor", ["Unhide"] = "Einblenden",
+}
+
+controlled("words: the public board asks its lines whole - rows, cards, refusals, rules and hidden players", function()
+    local GK, LIB = boardOn({ translate = PUBLIC_DE })
+    boardPages(GK)
+    -- a stranger's order: its row says by whom and what they are, its card its words
+    W.hearBoard(KARI, order(GK, { id = 1, name = GANK }))
+    local row
+    for _, it in ipairs(GK.PublicItems()) do
+        if it.name == GANK then row = it end
+    end
+    eq(row.sub, "von " .. GK.Show(KARI) .. " - 3 days ago")
+    eq(row.desc, "40 Ork", "the race in the player's words")
+    local card = GK.PublicCard(KARI, 1)
+    eq(card.rich.kicker, "Öffentlicher Auftrag")
+    eq(card.rich.tiles[1][2], "Kopfgeld")
+    eq(card.rich.tiles[1][3], "von 1 Spieler", "the poster's gold alone: the form for one")
+    eq(card.rich.tiles[2][2] .. " / " .. card.rich.tiles[2][3], "Läuft ab / übrig")
+    eq(card.rich.sections[1].head, "Der Auftrag")
+    local facts = {}
+    for _, r in ipairs(card.rich.sections[1].rows) do facts[r[1]] = r[2] end
+    eq(facts["Gepostet von"], GK.Show(KARI) .. ", nicht in deiner Gilde")
+    eq(facts["Warum"], "Ganken")
+    eq(card.buttons[1][1], "Gold drauflegen")
+    eq(card.buttons[2][1], "Kari ausblenden")
+    eq(card.buttons[3][1], "Ziel ausblenden")
+    -- our gold on it: two give, the form for more, and it is ours on Mine, its line led by the tag's words
+    assert(GK.PublicPledge(KARI, 1, 50000))
+    eq(GK.PublicCard(KARI, 1).rich.tiles[1][3], "von 2 Spielern")
+    eq(GK.PublicMineItems()[1].sub, "ÖFFENTLICH - von " .. GK.Show(KARI) .. " - 3 days ago")
+    -- our own order: its kicker, nobody backing it in the count's form, and Withdraw
+    GK.char.foes["Other Orc"] = { k = 0, d = 1, hits = {}, last = time(), lastDeath = time() - 60 }
+    local mine = assert(GK.PublicPost({ key = "Other Orc", rf = "Orc", l = 52 }, 200000, "c"))
+    local own = GK.PublicCard(mine.poster, mine.id)
+    eq(own.rich.kicker, "Dein öffentlicher Auftrag")
+    eq(own.rich.tiles[3][2], "Unterstützende", "no backers: the form for more than one")
+    eq(own.rich.sections[1].rows[1][2], "dir", "posted by you")
+    eq(own.buttons[1][1], "Zurückziehen")
+    -- the Post window's refusals
+    eq(select(2, GK.PublicCanPost({ key = "Some Human", rf = "Human", l = 40 })), "Sie sind in deiner Fraktion.")
+    eq(select(2, GK.PublicCanPost({ key = "x" })), "Kein Spielername.")
+    -- the rules: a count's own form, and a length as the language says it
+    local shown
+    GK.ShowNotes = function(head, _, p) shown = { head = head, p = p } end      -- Letters.lua's
+    GK.OpenPublicRules()
+    eq(shown.head, "Regeln der öffentlichen Tafel")
+    local said = {}
+    for _, part in ipairs(shown.p[2]) do
+        for _, point in ipairs(part[2]) do said[point[1]] = point[2] end
+    end
+    eq(said["Wer Ziel sein kann"], "Wer dich oder jemanden aus deiner Gilde in den letzten 7 Tagen getötet hat.")
+    eq(said["Belohnung"], "Bis zu 50 Gold. Ein Auftrag läuft 7 Tage.")
+    -- a stranger's row on the public leaderboard, as a card
+    W.hearBoard(EDVARD, signed(GK, "L", 1, 50, "WARRIOR", GK.WeekId(), 500, 60, 0, 0, "A"))
+    local sc = assert(GK.PublicScoreCard(EDVARD), "Edvard's card")
+    eq(sc.rich.kicker, "#1 diese Woche - öffentlich")
+    eq(sc.rich.tiles[1][2] .. " / " .. sc.rich.tiles[1][3], "Punkte / diese Woche")
+    -- the hidden players' window, on frames that keep the words set on them (only a method's name answers)
+    local object = {}
+    object.__index = function(_, name)
+        if name == "SetText" then return function(f, text) rawset(f, "said", text) end end
+        if name == "GetText" then return function(f) return rawget(f, "said") end end
+        if name:find("^Create") then return function() return setmetatable({}, object) end end
+        if name:find("^%u") then return function() end end
+        return nil
+    end
+    local function Frame() return setmetatable({}, object) end
+    local createFrame = _G.CreateFrame
+    _G.CreateFrame = Frame
+    GK.Ink = function() end
+    GK.PlaceSheet = function() end
+    GK.FrameBox = function() return Frame() end
+    GK.FrameButton = function(_, text) local b = Frame() b.label = text return b end
+    GK.MakeFrameSheet = function(name, _, _, title) local f = Frame() f.title = title _G[name] = f return f end
+    GK.PublicHide("Low Liar", true, "lower")
+    W.advance(60)
+    GK.PublicHideOrdersOn(GANK)
+    GK.OpenHiddenPlayers()
+    local f = _G.GrudgekeeperHiddenPlayers
+    eq(f.title, "Ausgeblendete Spieler")
+    eq(f.rows[1].name.said, "Aufträge auf " .. GK.Show(GANK), "a hidden target, hidden last")
+    eq(f.rows[2].name.said, GK.Show("Low Liar"))
+    eq(f.rows[2].why.said, "Nannte eine niedrigere Stufe als zuvor")
+    eq(f.rows[2].when.said, "Ausgeblendet 3 days ago")
+    eq(f.rows[2].unhide.label, "Einblenden")
+    _G.CreateFrame, _G.GrudgekeeperHiddenPlayers = createFrame, nil
+end, {
+    { "a row", [[T["by %s"]:format(GK.Show(o.poster))]], [[("by %s"):format(GK.Show(o.poster))]], "UI/PublicBoard.lua" },
+    { "a race", [[Orc = T["Orc"],]], [[Orc = "Orc",]], "UI/PublicBoard.lua" },
+    { "the kicker", 'mine and T["Your public order"] or T["Public order"]',
+      'mine and T["Your public order"] or "Public order"', "UI/PublicBoard.lua" },
+    { "a count's form", [[GK.Plural(givers, "from %d player", "from %d players")]],
+      [[("from %d player%s"):format(givers, givers == 1 and "" or "s")]], "UI/PublicBoard.lua" },
+    { "a fact", [[Say(T["Posted by"], LIB.KnownGuildie(o.poster)]], [[Say("Posted by", LIB.KnownGuildie(o.poster)]],
+      "UI/PublicBoard.lua" },
+    { "a button", [[{ T["Hide %s"]:format(FirstName(o.poster)),]], [[{ "Hide " .. FirstName(o.poster),]],
+      "UI/PublicBoard.lua" },
+    { "Mine's tag", [[T["PUBLIC - %s"]:format(it.sub)]], [["PUBLIC - " .. it.sub]], "UI/PublicBoard.lua" },
+    { "no backers", [[GK.Plural(n, "Backer", "Backers")]], [[n == 1 and "Backer" or "Backers"]], "UI/PublicBoard.lua" },
+    { "a refusal kept as the file loads", [[["our side"] = T["They are on your faction."] }]],
+      [[["our side"] = "They are on your faction." }]], PO },
+    { "a refusal asked", [[return false, T["Not a player's name."] end]], [[return false, "Not a player's name." end]], PO },
+    { "the rules' head", [[GK.ShowNotes(T["Public board rules"],]], [[GK.ShowNotes("Public board rules",]],
+      "UI/PublicBoard.lua" },
+    { "a length", [[return GK.Plural(Days(s), "%d day", "%d days") end]], [[return ("%d days"):format(Days(s)) end]],
+      "UI/PublicBoard.lua" },
+    { "the score card", [[kicker = rank and T["#%d this week - public"]:format(rank)]],
+      [[kicker = rank and ("#%d this week - public"):format(rank)]], "UI/PublicBoard.lua" },
+    { "the window's title", [[W, H, T["Hidden players"])]], [[W, H, "Hidden players")]], "UI/PublicBoard.lua" },
+    { "why they are hidden", [[lower = T["Said a lower level than before"],]], [[lower = "Said a lower level than before",]],
+      "UI/PublicBoard.lua" },
+    { "when they were hidden", [[T["Hidden %s"]:format(GK.Ago(h.t))]], [[("Hidden " .. GK.Ago(h.t))]], "UI/PublicBoard.lua" },
 })
 
 -- At most 20 of ours an hour, under the 50 a client says (rule 8.3), so a camp full of targets never crowds out our own
@@ -9444,8 +10277,248 @@ controlled("a card for nobody's list: plain notes, the rest counted; nothing wri
     eq(e.sections[1].kind, "facts")
     eq(e.sections[1].rows[1][2], "Nothing is written down about them.")
 end, {
-    { "no word over the name", 'rich.kicker = "Notes"', "rich.kicker = nil", NU },
+    { "no word over the name", 'rich.kicker = T["Notes"]', "rich.kicker = nil", NU },
 })
+
+-- ---------------------------------------------------------------------------
+-- #39, step 6: the grudge file, Shame and Kudos, and the tooltip line, in another language
+-- ---------------------------------------------------------------------------
+local PROFILE, SOCIAL, NOTES_CORE = "UI/Profile.lua", "UI/Social.lua", "Core/Notes.lua"
+
+-- German, as a Locales/deDE.lua would set it: a line, or a count's forms in a list
+local GERMAN_FILE = {
+    ["Killed us: %s - %s."] = "Hat uns getötet: %s - %s.", ["%d time"] = { "%d Mal", "%d Mal" },
+    ["You: %s, %s, %s - your nemesis."] = "Du: %s, %s, %s - deine Nemesis.", ["Your nemesis"] = "Deine Nemesis",
+    ["%d kill"] = { "%d Sieg", "%d Siege" }, ["%d assist"] = { "%d Hilfe", "%d Hilfen" },
+    ["%d death"] = { "%d Tod", "%d Tode" }, ["Kill"] = { "Sieg", "Siege" }, ["Death"] = { "Tod", "Tode" },
+    ["on us"] = "gegen uns", ["on %s"] = "gegen %s", ["by us"] = "durch uns", ["by %s"] = "durch %s",
+    ["You"] = "Du", ["killed them twice"] = "zweimal besiegt", ["died to them once"] = { "einmal gefallen", "%d-mal gefallen" },
+    ["They killed"] = "Sie töteten", ["Last seen"] = "Zuletzt gesehen", ["not lately"] = "länger nicht",
+    ["A GRUDGE"] = "EIN GROLL", ["killed us"] = "uns getötet",
+    ["Post a kill order"] = "Kopfgeld aussetzen", ["Add to Death Note"] = "In die Death Note",
+    ["Forget grudge"] = "Groll vergessen",
+}
+
+controlled("words: a grudge file in another language - each line a sentence of its own, the tiles and history its words", function()
+    local GK = bootLedger({ translate = GERMAN_FILE })
+    GK.Store().wanted[GANK] = { victims = { [KARI] = 2 }, last = time() - 30 }
+    GK.char.foes[GANK] = { k = 2, d = 1 }
+    GK.TrackSaying = function() end                  -- Sightings.lua's: the Death Note button is offered
+    local d = GK.PosterCard({ key = GANK })
+    eq(table.concat(d.lines, "|"), "Hat uns getötet: 2 Mal - Kari 2.|Du: 2 Siege, 0 Hilfen, 1 Tod - deine Nemesis.")
+    eq(d.title, "EIN GROLL")
+    eq(d.rich.sub, "Deine Nemesis")
+    eq(table.concat(d.rich.tiles[1], "|", 1, 3), "2|Siege|gegen uns", "the kills tile, no guild")
+    eq(table.concat(d.rich.tiles[2], "|", 1, 3), "0|Tode|durch uns")
+    eq(table.concat(d.rich.tiles[3], "|"), "-|Zuletzt gesehen|länger nicht")
+    local history = d.rich.sections[#d.rich.sections].rows
+    eq(history[1][1] .. ": " .. history[1][2], "Du: zweimal besiegt, einmal gefallen", "your own, each a phrase")
+    eq(history[2][1], "Sie töteten")
+    local buttons = {}
+    for i, b in ipairs(d.buttons) do buttons[i] = b[1] end
+    eq(table.concat(buttons, "|"), "Kopfgeld aussetzen|In die Death Note|Groll vergessen")
+    -- in a guild the tiles name it, in the language's own words around it
+    GK.shotGuild = "YippYapp"
+    d = GK.PosterCard({ key = GANK })
+    eq(d.rich.tiles[1][3] .. "|" .. d.rich.tiles[2][3], "gegen YippYapp|durch YippYapp")
+end, {
+    { "the Killed us line, asked whole", [[lines[#lines + 1] = T["Killed us: %s - %s."]:format(]],
+      [[lines[#lines + 1] = ("Killed us: %s - %s."):format(]], PROFILE },
+    { "the You line, asked whole", [[(nemesis and T["You: %s, %s, %s - your nemesis."] or T["You: %s, %s, %s."])]],
+      [[(nemesis and "You: %s, %s, %s - your nemesis." or "You: %s, %s, %s.")]], PROFILE },
+    { "the kills tile's guild, asked", [[guild and T["on %s"]:format(guild) or T["on us"] }]],
+      [["on " .. (guild or "us") }]], PROFILE },
+    { "the deaths tile's guild, asked", [[guild and T["by %s"]:format(guild) or T["by us"] }]],
+      [["by " .. (guild or "us") }]], PROFILE },
+    { "your history, a phrase whole", [[said[#said + 1] = f.k == 2 and T["killed them twice"] or]],
+      [[said[#said + 1] = f.k == 2 and "killed them twice" or]], PROFILE },
+    { "the Last seen tile, asked", [[or { "-", T["Last seen"], T["not lately"] }]], [[or { "-", "Last seen", "not lately" }]],
+      PROFILE },
+    { "the buttons, asked", [[d.buttons[#d.buttons + 1] = { T["Add to Death Note"], function()]],
+      [[d.buttons[#d.buttons + 1] = { "Add to Death Note", function()]], PROFILE },
+})
+
+local GERMAN_RECORD = {
+    ["point"] = { "Punkt", "Punkte" }, ["Point"] = { "Punkt", "Punkte" }, ["Kill"] = { "Sieg", "Siege" },
+    ["Death"] = { "Tod", "Tode" }, ["%d kill"] = { "%d Sieg", "%d Siege" }, ["%d death"] = { "%d Tod", "%d Tode" },
+    ["%d assist"] = { "%d Hilfe", "%d Hilfen" }, ["%d point"] = { "%d Punkt", "%d Punkte" },
+    ["All time: %s, %s, %s."] = "Insgesamt: %s, %s, %s.", ["This week: %s, %s, %s, %s."] = "Diese Woche: %s, %s, %s, %s.",
+    ["#%d this week"] = "Platz %d diese Woche", ["Place"] = "Platz", ["of %d all time"] = "von %d insgesamt",
+    ["%d this week"] = "%d diese Woche", ["Highlights"] = "Höhepunkte", ["Kill streak"] = "Serie",
+    ["your best yet"] = "deine beste bisher", ["best ever %d"] = "beste je %d", ["Leaderboard"] = "Bestenliste",
+    ["Kill streak: %d now, best %d."] = "Serie: %d jetzt, beste %d.",
+    -- a stranger's card, once they answered
+    ["Not in your guild"] = "Nicht in deiner Gilde", ["Points"] = "Punkte", ["Kills"] = "Siege", ["Deaths"] = "Tode",
+    ["Assists"] = "Hilfen", ["Best kill streak: %d."] = "Beste Serie: %d.", ["Best spree"] = "Beste Serie",
+    ["%d kills in a row"] = { "%d Sieg in Folge", "%d Siege in Folge" },
+}
+
+controlled("words: a guildie's record and a stranger's score in another language", function()
+    local GK, LIB = bootLedger({ translate = GERMAN_RECORD })
+    GK.char.points, GK.char.kills, GK.char.deaths, GK.char.assists = 12, 3, 1, 2
+    GK.char.streak, GK.char.bestStreak = 2, 4
+    local d = GK.RecordCard(ME)
+    eq(d.caption, "Punkte")
+    local lines = table.concat(d.lines, "|")
+    assert(lines:find("Insgesamt: 3 Siege, 2 Hilfen, 1 Tod.", 1, true), lines)
+    assert(lines:find("Serie: 2 jetzt, beste 4.", 1, true), lines)
+    eq(d.rich.tiles[1][2] .. "|" .. d.rich.tiles[2][2] .. "|" .. d.rich.tiles[3][2], "Punkte|Siege|Tod")
+    eq(d.rich.sections[1].head, "Höhepunkte")
+    local streak
+    for _, row in ipairs(d.rich.sections[1].rows) do
+        if row[1] == "Serie" then streak = row end
+    end
+    eq(streak and streak[3], "beste je 4", "your streak under your best")
+    eq(d.buttons[1][1], "Bestenliste")
+    -- a stranger asked for their score, who answers: their tiles and lines, in the language's words
+    local asked
+    W.sendAnswer = function(text) asked = text:match("^A;1;(%d+)$") or asked return 0 end
+    GK.StartProfiles()
+    assert(GK.AskProfile("Odd Stranger"), "the ask went out")
+    assert(asked, "the ask's number")
+    LIB.fire("CHAT_MSG_ADDON", "GKProfile", ("R;1;%s;40;5;2;1;1"):format(asked), "WHISPER", "Odd Stranger")
+    local s = GK.StrangerCard("Odd Stranger", {})
+    eq(table.concat(s.lines, "|"), "Insgesamt: 5 Siege, 1 Hilfe, 2 Tode.|Beste Serie: 1.")
+    eq(s.rich.kicker, "Nicht in deiner Gilde")
+    local tiles = {}
+    for i, t in ipairs(s.rich.tiles) do tiles[i] = t[2] end
+    eq(table.concat(tiles, "|"), "Punkte|Siege|Tode|Hilfen")
+    eq(s.rich.sections[1].rows[1][1] .. ": " .. s.rich.sections[1].rows[1][2], "Beste Serie: 1 Sieg in Folge")
+end, {
+    { "the record's caption, a count", [[caption = Plural(p, "point", "points") }]],
+      [[caption = p == 1 and "point" or "points" }]], PROFILE },
+    { "All time, asked whole", [[lines[#lines + 1] = r.a and T["All time: %s, %s, %s."]:format(kills, Assists(r.a), deaths)]],
+      [[lines[#lines + 1] = r.a and ("All time: %s, %s, %s."):format(kills, Assists(r.a), deaths)]], PROFILE },
+    { "the streak line, asked", [[lines[#lines + 1] = T["Kill streak: %d now, best %d."]:format(r.st or 0, r.bs)]],
+      [[lines[#lines + 1] = ("Kill streak: %d now, best %d."):format(r.st or 0, r.bs)]], PROFILE },
+    { "the highlights' head, asked", [[rich.sections[1] = { head = T["Highlights"], kind = "highlights", rows = highlights }]],
+      [[rich.sections[1] = { head = "Highlights", kind = "highlights", rows = highlights }]], PROFILE },
+    { "best ever, asked", [[best > streak and T["best ever %d"]:format(best) or]], [[best > streak and ("best ever %d"):format(best) or]],
+      PROFILE },
+    { "the stranger's lines, asked", [[if h.bs > 0 then d.lines[2] = T["Best kill streak: %d."]:format(h.bs) end]],
+      [[if h.bs > 0 then d.lines[2] = ("Best kill streak: %d."):format(h.bs) end]], PROFILE },
+    { "the stranger's kicker, asked", [[kicker = LIB.KnownGuildie(key) and T["Your guild"] or T["Not in your guild"],]],
+      [[kicker = LIB.KnownGuildie(key) and "Your guild" or "Not in your guild",]], PROFILE },
+    { "the stranger's tiles, asked", [[{ Tile(h and h.d), T["Deaths"] },]], [[{ Tile(h and h.d), "Deaths" },]], PROFILE },
+    { "the best spree, a count", [[rows = { { T["Best spree"], Plural(h.bs, "%d kills in a row", "%d kills in a row") } } }]],
+      [[rows = { { T["Best spree"], ("%d kills in a row"):format(h.bs) } } }]], PROFILE },
+})
+
+local GERMAN_NOTES = {
+    ["Also has %s:"] = "Auch auf %s:", ["votes"] = "Stimmen", ["Add a note"] = "Notiz schreiben", ["More..."] = "Mehr...",
+    ["Take off %s"] = "Von %s nehmen", ["Give kudos"] = "Kudos geben", ["Vote on a note"] = "Über eine Notiz abstimmen",
+    ["Delete my note"] = "Meine Notiz löschen", ["Put on Shame"] = "Auf Shame setzen", ["Up"] = "Hoch", ["Down"] = "Runter",
+    ["Notes"] = "Notizen", ["Newest"] = "Neueste", ["%s, on %s"] = "%s, auf %s", ["%s: %s"] = "%s: %s",
+    ["Players"] = { "Spieler", "Spieler" }, ["Player"] = { "Spieler", "Spieler" }, ["Votes"] = "Stimmen",
+    ["Latest"] = "Zuletzt", ["Tags"] = "Tags",
+    ["TRACKED GUILD"] = "VERFOLGTE GILDE", ["Anyone of theirs near warns you."] = "Jeder von ihnen in der Nähe warnt dich.",
+    ["Tracked by %s, %s."] = "Verfolgt von %s, %s.", ["Score: we killed them %d, they killed us %d."] =
+        "Stand: wir %d, sie %d.", ["Nobody of theirs seen in the last 15 minutes."] = "Niemand von ihnen gesehen.",
+    ["Stop tracking"] = "Nicht mehr verfolgen", ["Karma"] = "Karma", ["name, A to Z"] = "Name, A bis Z",
+    ["%s is on your %s list."] = "%s steht auf deiner %s-Liste.", ["%s is off your lists."] = "%s ist von deinen Listen.",
+    ["Toxic"] = "Giftig", ["%s and %s"] = "%s und %s",
+    ["You have %d note on them already - remove one first."] =
+        { "Du hast schon %d Notiz - lösche zuerst eine.", "Du hast schon %d Notizen - lösche zuerst eine." },
+}
+
+controlled("words: Shame and Kudos in another language - the card, its menu, a tracked guild, the page and its replies", function()
+    local GK = bootUI({ translate = GERMAN_NOTES })
+    local W2 = require("wow_mock")
+    W.receive(GK, KARI, msg("N", 1, GANK, 1, B + 10, "", "Toxic", "ROGUE", "Orc", 60, "hers"))
+    W.receive(GK, KARI, msg("L", 1, GANK, "watch", B + 11))
+    GK.AddNote(GANK, "my own", nil, "kudos")
+    GK.SetMark(GANK, "kudos")
+    -- the card: the first list under its own name, the other as "also"; the tag in the language, stored in English
+    local d = GK.NoteCard(GANK, "kudos")
+    local lines = table.concat(d.lines, "|")
+    assert(lines:find("|Auch auf Shame:|", 1, true), lines)
+    eq(d.caption, "Stimmen")
+    eq(d.buttons[1][1] .. "|" .. d.buttons[2][1], "Notiz schreiben|Mehr...")
+    eq(GK.TagWords("Toxic"), "Giftig")
+    eq(GK.TagWords("their own words"), "their own words", "a tag of a player's own stays as written")
+    for _, n in ipairs(GK.NotesOf(GANK)) do
+        if not n.mine then eq(n.tag, "Toxic", "Kari's tag kept, and sent on, in English") end
+    end
+    -- the More menu
+    local root = fakeNode("root")
+    GK.NoteMenu(root, GANK)
+    eq(labels(root), "Auf Shame setzen|Von Kudos nehmen|Über eine Notiz abstimmen|Meine Notiz löschen")
+    eq(labels(kid(root, "Über eine Notiz abstimmen").kids[1]), "Hoch|Runter")
+    -- the notes' rows on a poster in the ledger, asked as rows, and as lines where there is no room for rows
+    W2.posterLines, W2.posterRich = {}, true
+    local p = GK.PosterCard({ key = GANK })
+    W2.posterLines, W2.posterRich = nil, nil
+    local sec = p.rich.sections[1]
+    eq(sec.head, "Notizen")
+    eq(sec.rows[1][1] .. " = " .. sec.rows[1][2], "Notizen = 2, auf Shame und Kudos", "the tag goes with my own list's")
+    eq(sec.rows[2][1], "Neueste")
+    eq(p.lines[1], "Notizen: 2, auf Shame und Kudos")
+    -- the Karma page's headings
+    local karma = page(GK, "Karma")
+    eq(karma.headings[1][1] .. "|" .. karma.headings[1][5] .. "|" .. karma.headings[2][1], "Spieler|Name, A bis Z|Stimmen")
+    -- a tracked guild's card
+    GK.Store().watch = { name = "Bad Guild", by = KARI, ts = B }
+    local g = GK.GuildCard("Bad Guild")
+    eq(g.title, "VERFOLGTE GILDE")
+    eq(g.info, "Jeder von ihnen in der Nähe warnt dich.")
+    eq(g.lines[1], "Verfolgt von Kari, 3 days ago.")
+    -- /grudge move, and a refusal from the book
+    GK.RunNotesCommand("move", GANK .. " shame")
+    eq(W.printed[#W.printed]:sub(#GK.TAG + 3), GANK .. " steht auf deiner Shame-Liste.")
+    for i = 1, 19 do GK.AddNote(GANK, "n" .. i, nil, "kudos") end
+    local ok, why = GK.AddNote(GANK, "one too many", nil, "kudos")
+    eq(ok, nil)
+    eq(why, "Du hast schon 20 Notizen - lösche zuerst eine.")
+end, {
+    { "Also has, asked whole", [[or T["Also has %s:"]:format(WORD[list])]], [[or ("Also has " .. WORD[list] .. ":")]], NU },
+    { "the card's buttons, asked", [[d.buttons[1] = { T["Add a note"], function()]], [[d.buttons[1] = { "Add a note", function()]],
+      NU },
+    { "Take off, asked whole", [[T["Take off %s"]:format(WORD[list])]], [[("Take off " .. WORD[list])]], NU },
+    { "a preset tag drawn in the language", "    return TAG_SAID[tag] or tag", "    return tag", NOTES_CORE },
+    { "the notes' rows, asked as rows", [[local rows = lines and d.rich and NoteFacts(d.key)]], [[local rows = nil]], NU },
+    { "the Notes row, asked whole", [[local rows = { { T["Notes"], T["%s, on %s"]:format(]],
+      [[local rows = { { T["Notes"], ("%s, on %s"):format(]], NU },
+    { "the Karma page's headings, asked", [[{ T["Votes"], COL_RIGHT, "RIGHT", "votes", T["votes"] } },]],
+      [[{ "Votes", COL_RIGHT, "RIGHT", "votes", T["votes"] } },]], NU },
+    { "a tracked guild's title, asked", [[local d = { title = T["TRACKED GUILD"],]], [[local d = { title = "TRACKED GUILD",]], NU },
+    { "the move reply, asked whole", [[Say(r.list and T["%s is on your %s list."]:format(name, WORD[r.list])]],
+      [[Say(r.list and ("%s is on your %s list."):format(name, WORD[r.list])]], NU },
+    { "the book's refusal, a count", [[return nil, GK.Plural(MAX_NOTES, "You have %d note on them already - remove one first.",]],
+      [[return nil, ("You have %d notes on them already - remove one first."):format(MAX_NOTES), (]], NOTES_CORE },
+})
+
+controlled("words: a card's label and value split by letters, in any alphabet; the tooltip line in the language", function()
+    local GK, LIB = bootLedger({ translate = {
+        ["killed you %d"] = "hat dich %d-mal getötet", ["you killed them %d"] = "du hast sie %d-mal getötet",
+        ["assists %d"] = "Hilfen %d", ["kill order"] = "Kopfgeld" } })
+    -- Russian "Всё время" (All time): 9 letters, 17 bytes
+    local allTime = "\208\146\209\129\209\145 \208\178\209\128\208\181\208\188\209\143"
+    local label, value = GK.SplitCardLine(allTime .. ": 3")
+    eq(label, allTime, "a label of 9 letters is short, though it is 17 bytes")
+    eq(value, "3")
+    eq(select(2, GK.SplitCardLine("Fifteen letters: x")), "Fifteen letters: x", "15 letters is long")
+    W.loadFile(SOCIAL, GK)
+    GK.char.foes[GANK] = { k = 2, d = 1, a = 3 }
+    GK.OrderOn = function() return nil end
+    eq(GK.TooltipLine(GANK), "|cffc8281eGrudge|r  hat dich 1-mal getötet  -  du hast sie 2-mal getötet  -  Hilfen 3")
+end, {
+    { "a label counted in letters", [[if label and Letters(label) <= 14 then return label, value end]],
+      [[if label and #label <= 14 then return label, value end]], "UI/Window.lua" },
+    { "the tooltip's kills, asked", [[parts[#parts + 1] = T["you killed them %d"]:format(f.k)]],
+      [[parts[#parts + 1] = ("you killed them %d"):format(f.k)]], SOCIAL },
+    { "the tooltip's assists, asked", [[parts[#parts + 1] = T["assists %d"]:format(f.a)]],
+      [[parts[#parts + 1] = ("assists %d"):format(f.a)]], SOCIAL },
+})
+
+test("words: a line asked both as a count and as a plain line is found", function()
+    local _, _, bad = LC.Keys({ { "a.lua", 'local x = T["Player"]\nlocal y = GK.Plural(n, "Player", "Players")\n' } })
+    eq(#bad, 1, table.concat(bad, "; "))
+    assert(bad[1]:find('"Player" is a count here and a plain line at a.lua:1', 1, true), bad[1])
+    _, _, bad = LC.Keys({ { "b.lua", 'local y = GK.Plural(n, "Player", "Players")\nlocal x = T["Player"]\n' } })
+    eq(#bad, 1, "the other way round too")
+    _, _, bad = LC.Keys({ { "c.lua", 'local y = GK.Plural(n, "Player", "Players")\nlocal z = GK.Plural(m, "Player", "Players")\n' } })
+    eq(#bad, 0, "a count twice is one count")
+end)
 
 -- What hid each hidden player (#77): "vi vet ikke hvordan han dukket opp der" (the owner, 2026-12-07), of a player
 -- the level check had hidden on two clients. The first reason is kept; Unhide, or being let go for room, forgets it; a
@@ -9526,10 +10599,10 @@ controlled("ledger: a search keeps the rows whose name holds the letters, any ca
 end, {
     { "an empty box", '    if type(text) ~= "string" or text == "" then return items end',
       '    if type(text) ~= "string" then return items end', "UI/Window.lua" },
-    { "any case", '        elseif (it.name or ""):lower():find(want, 1, true) then',
+    { "any case", '        elseif GK.Lower(it.name or ""):find(want, 1, true) then',
       '        elseif (it.name or ""):find(want, 1, true) then', "UI/Window.lua" },
-    { "plain text", '        elseif (it.name or ""):lower():find(want, 1, true) then',
-      '        elseif (it.name or ""):lower():find(want) then', "UI/Window.lua" },
+    { "plain text", '        elseif GK.Lower(it.name or ""):find(want, 1, true) then',
+      '        elseif GK.Lower(it.name or ""):find(want) then', "UI/Window.lua" },
     { "the heading kept", "                out[#out + 1] = head\n", "", "UI/Window.lua" },
     { "the heading once", "                head = nil\n", "", "UI/Window.lua" },
 })
