@@ -14,7 +14,15 @@ local MAX_SEEN = 300
 local ALERT_GAP = 90          -- the same target warns you at most this often
 local SHARE_GAP = 120         -- and is reported to the guild at most this often
 
-local seen, byGuid, count = {}, {}, 0      -- [key] = { key, guid, c, r, rf, l, t, z }
+local seen, byGuid, count = {}, {}, 0      -- [key] = { key, guid, c, r, rf, l, t, z, g, gt }
+
+--- Their guild, while the game last named it within SEEN_FOR (s.gt): a look that names none leaves s.g as it was -
+--- a nameplate may not have it yet - so one who left a guild kept its eye and stood on its card as seen lately, for as
+--- long as they stayed in sight (the review of #116). s.g stays as the last guild we knew.
+local function GuildOf(s)
+    if s and s.g and s.gt and GetTime() - s.gt <= SEEN_FOR then return s.g end
+    return nil
+end
 local alerted, shared = {}, {}             -- [order key] = GetTime() of the last warning / report (and
                                            -- of the last time we noted where we stood)
 local plates = {}                          -- nameplate units on screen
@@ -285,13 +293,19 @@ local trackIndex, trackIndexed = {}, -1    -- [name without realm] = the key it 
 -- the test panel or the screenshots (GK.testMode): their made-up character's list is theirs.
 local inUse                                -- the list last handed out: another one rebuilds the name index
 
+--- The side the shared lists are kept under: "Alliance", "Horde", or "?" when the game won't say.
+local function SideKey()
+    local side = UnitFactionGroup("player")
+    if GK.Secret(side) or type(side) ~= "string" or side == "" then side = "?" end
+    return side
+end
+
 --- The Death Note in use: this character's own, or the one shared on this side.
 function GK.TrackedList()
     if not GK.char then return nil end
     local list = GK.char.tracked
     if GK.db and GK.db.deathNoteShared and not GK.testMode then
-        local side = UnitFactionGroup("player")
-        if GK.Secret(side) or type(side) ~= "string" or side == "" then side = "?" end
+        local side = SideKey()
         GK.db.deathNotes = GK.db.deathNotes or {}
         list = GK.db.deathNotes[side] or {}
         GK.db.deathNotes[side] = list
@@ -393,6 +407,141 @@ function GK.Untrack(key)
     GK.Changed()
 end
 
+-- ---------------------------------------------------------------------------
+-- Guilds on the Death Note
+-- ---------------------------------------------------------------------------
+-- Whole enemy guilds on your own Death Note, asked for by a player who keeps grudges against guilds, not just
+-- players (2026-12-19). The officer's guild watch (Notes.lua) stays as it is: one guild, shared by the whole guild.
+-- Yours alone, as the players on it: kept in char.trackedGuilds, or with One Death Note on in
+-- db.deathNoteGuilds[side], never sent. Each entry { name = the game's spelling, t = time() } under the
+-- name in lower case, so "crimson fang" and <Crimson Fang> are one. The saved file is data: an entry that is not
+-- a table, or has no name a guild can have, is no guild (GuildIndex).
+local MAX_TRACKED_GUILDS = 50
+GK.MAX_TRACKED_GUILDS = MAX_TRACKED_GUILDS
+local guildIndex, guildIndexOf, guildIndexAt = {}, nil, -1   -- [lower name] = { name, key, t }, and what it was built from
+local guildIndexN = 0
+
+--- The saved list of guilds in use: this character's own, or the shared one on this side. create: make it where
+--- there is none (or where what is saved is not a table); without, nil then.
+local function GuildList(create)
+    if not GK.char then return nil end
+    local holder, field = GK.char, "trackedGuilds"
+    if GK.db and GK.db.deathNoteShared and not GK.testMode then
+        if type(GK.db.deathNoteGuilds) ~= "table" then
+            if not create then return nil end
+            GK.db.deathNoteGuilds = {}
+        end
+        holder, field = GK.db.deathNoteGuilds, SideKey()
+    end
+    local list = holder[field]
+    if type(list) ~= "table" then
+        if not create then return nil end
+        list = {}
+        holder[field] = list
+    end
+    return list
+end
+
+--- A saved entry's guild name, or nil where it is no guild: a key that is not text, or an entry that is not a table
+--- with a name a guild can have. GK.Clean would make "12" or "table: 0x..." of a name that is not text. The list in
+--- use and the One Death Note merge (GK.JoinDeathNote) both read entries through this, so the merge brings in no
+--- entry the list would not count (the review of #116).
+local function GuildEntryName(key, e)
+    return type(key) == "string" and type(e) == "table" and type(e.name) == "string" and GK.ValidGuildName(e.name)
+        or nil
+end
+
+--- The guilds on the list by lower-case name, rebuilt only when the list in use or the Death Note changed: See
+--- asks at every look.
+local function GuildIndex()
+    local list = GuildList(false)
+    if list == guildIndexOf and guildIndexAt == trackVersion then return guildIndex end
+    guildIndexOf, guildIndexAt = list, trackVersion
+    wipe(guildIndex)
+    guildIndexN = 0
+    for key, e in pairs(list or {}) do
+        local name = GuildEntryName(key, e)
+        if name then
+            local low = GK.Lower(name)
+            if not guildIndex[low] then
+                guildIndex[low] = { name = name, key = key, t = tonumber(e.t) }
+                guildIndexN = guildIndexN + 1
+            end
+        end
+    end
+    return guildIndex
+end
+
+--- Is this guild on your Death Note, whatever the case?
+function GK.IsGuildTracked(name)
+    return type(name) == "string" and GuildIndex()[GK.Lower(name)] ~= nil
+end
+
+--- Is any guild? While none is (and none is on watch), nobody's guild is even read (GK.See).
+function GK.AnyGuildTracked()
+    GuildIndex()
+    return guildIndexN > 0
+end
+
+--- The guilds on your Death Note, by name: { name, t = when added }.
+function GK.TrackedGuilds()
+    local out = {}
+    for _, g in pairs(GuildIndex()) do out[#out + 1] = { name = g.name, t = g.t } end
+    table.sort(out, function(a, b) return GK.Lower(a.name) < GK.Lower(b.name) end)
+    return out
+end
+
+--- Put a guild on your Death Note. False, and why: "invalid" (not a name a guild can have), "own" (your own guild:
+--- the Death Note is for enemies) or "full".
+function GK.TrackGuild(name)
+    name = GK.ValidGuildName and GK.ValidGuildName(name)
+    if not (GK.char and name) then return false, "invalid" end
+    local ok, mine = pcall(GetGuildInfo, "player")
+    if ok and not GK.Secret(mine) and GK.SameGuild(mine, name) then return false, "own" end
+    local index = GuildIndex()
+    if index[GK.Lower(name)] then return true end
+    if guildIndexN >= MAX_TRACKED_GUILDS then return false, "full" end
+    GuildList(true)[GK.Lower(name)] = { name = name, t = time() }
+    trackVersion = trackVersion + 1
+    GK.Changed()
+    return true
+end
+
+--- From a click: as GK.TrackGuild, and when it can't, one line saying why.
+function GK.TrackGuildSaying(name)
+    local ok, why = GK.TrackGuild(name)
+    if why == "full" then
+        print(("%s: your Death Note is full at %d guilds - remove one of them first."):format(GK.TAG, MAX_TRACKED_GUILDS))
+    elseif why == "own" then
+        print(GK.TAG .. ": that's your own guild. The Death Note is for enemies.")
+    elseif why == "invalid" then
+        print(GK.TAG .. ": that is not a guild name.")
+    end
+    return ok
+end
+
+--- Take a guild off your Death Note. True when it was on.
+function GK.UntrackGuild(name)
+    local g = type(name) == "string" and GuildIndex()[GK.Lower(name)]
+    if not g then return false end
+    GuildList(true)[g.key] = nil
+    trackVersion = trackVersion + 1
+    GK.Changed()
+    return true
+end
+
+--- One of a tracked guild's players in sight: a name typed in another case is put right with the game's spelling, once.
+local function SpellTrackedGuild(name)
+    local g = GuildIndex()[GK.Lower(name)]
+    if not (g and g.name ~= name) then return end
+    local list = GuildList(true)
+    local e = list[g.key]
+    if type(e) ~= "table" then return end
+    e.name = GK.ValidGuildName(name) or e.name
+    trackVersion = trackVersion + 1
+    GK.Changed()
+end
+
 --- A tracked enemy in sight: what they look like now goes on their record, and a warning - at most one in
 --- ALERT_GAP, as a kill order's target. Not asked for in the settings: tracking them was the asking.
 local function TrackedNear(key, e, s)
@@ -437,8 +586,20 @@ end
 -- Every plate on screen looked at again - but only when an order or the Tracked changed, or the skulls
 -- were switched on or off. It used to run on every change of any kind, a guildie's score included.
 local marksVersion, marksSetting, marksTracked = -1, nil, -1
+
+--- One of a guild on your Death Note, as far as we saw: their guild is read at each look (GK.See).
+local function InTrackedGuild(key)
+    local s = seen[key]
+    local g = GuildOf(s)
+    return g ~= nil and GK.IsGuildTracked(g)
+end
+
 local function RefreshMarks()
     local version, on = GK.OrdersVersion(), GK.db.plateMarks
+    -- The list in use is asked for first: One Death Note ticked or unticked changes it and nothing else, and an eye
+    -- from the other list stayed on a plate until that player was looked at again (the review of #116). GK.TrackedList
+    -- moves trackVersion when its list changed, and the guilds' list (GuildList) changes with it, on the same box.
+    GK.TrackedList()
     if version == marksVersion and on == marksSetting and trackVersion == marksTracked then return end
     marksVersion, marksSetting, marksTracked = version, on, trackVersion
     local world = GK.InWorld()
@@ -446,7 +607,7 @@ local function RefreshMarks()
         local key, guid
         if world then key, guid = GK.UnitIdentity(unit) end
         if key and GK.OrderOn(key, guid) then Mark(unit)
-        elseif key and TrackedOf(key, seen[key]) then Mark(unit, true)
+        elseif key and (TrackedOf(key, seen[key]) or InTrackedGuild(key)) then Mark(unit, true)
         else Unmark(unit) end
     end
 end
@@ -469,6 +630,39 @@ local function NameList(names)
     return ("%s and %d more"):format(table.concat(names, ", ", 1, 3), n - 3)
 end
 
+-- The guilds whose gather is running: one timer for all of them, and one warning. GK.Warn has one line, and two guilds
+-- that came into sight together each wrote theirs over the other's, both then quiet for a minute (the review of #116).
+local guildsDue = {}          -- guild names, in the order they came
+
+local function GuildsWarn()
+    local now, lines, sound = GetTime(), {}, {}
+    for _, guild in ipairs(guildsDue) do
+        local g = guildNear[guild] or { who = {} }
+        guildNear[guild] = g
+        g.due = false
+        -- One just put on a kill order or the Death Note is left out of your own line for a moment, as their own warning
+        -- waits (GK.JustAdded; Kill on sight puts its order up again at every kill). The officer's line names everyone.
+        local watched, names = GK.IsGuildWatched(guild), {}
+        for k, t in pairs(g.who) do
+            if now - t <= GUILD_GATHER + 1 and (watched or not Quiet(k)) then names[#names + 1] = GK.Show(k) end
+        end
+        if #names > 0 then g.at = now end        -- nobody named, no warning: the minute isn't started
+        g.who = {}
+        table.sort(names)
+        if #names > 0 and watched then
+            -- the officer's watch speaks for the guild when it is on your Death Note too: one warning, not two
+            lines[#lines + 1] = ("<%s> near: %s"):format(guild, NameList(names))
+            sound[#sound + 1] = "<" .. guild .. ">"
+        elseif #names > 0 and GK.IsGuildTracked(guild) then
+            lines[#lines + 1] = ("Death Note: <%s> near: %s"):format(guild, NameList(names))
+            sound[#sound + 1] = "<" .. guild .. ">"
+        end
+    end
+    wipe(guildsDue)
+    -- one line for every guild that came in the same moment; its sound once in ten minutes for that set of guilds
+    if #lines > 0 then GK.Warn(table.concat(lines, "; "), true, nil, nil, table.concat(sound)) end
+end
+
 local function GuildNear(guild, key)
     local now = GetTime()
     local g = guildNear[guild]
@@ -479,25 +673,16 @@ local function GuildNear(guild, key)
     g.who[key] = now
     if g.due or (g.at and now - g.at < GUILD_GAP) then return end
     g.due = true
-    C_Timer.After(GUILD_GATHER, function()
-        g.due, g.at = false, GetTime()
-        local names = {}
-        for k, t in pairs(g.who) do
-            if g.at - t <= GUILD_GATHER + 1 then names[#names + 1] = GK.Show(k) end
-        end
-        g.who = {}
-        table.sort(names)
-        if #names > 0 and GK.IsGuildWatched(guild) then
-            GK.Warn(("<%s> near: %s"):format(guild, NameList(names)), true, nil, nil, "<" .. guild .. ">")
-        end
-    end)
+    guildsDue[#guildsDue + 1] = guild
+    -- the first guild of a moment starts the gather; one that comes in during it is told with it
+    if #guildsDue == 1 then C_Timer.After(GUILD_GATHER, GuildsWarn) end
 end
 
 --- Who of this guild we saw lately, the latest first: { key, z, t = GetTime() } records, at most `most`.
 function GK.GuildSeen(guild, most)
     local out, now = {}, GetTime()
     for _, s in pairs(seen) do
-        if GK.SameGuild(s.g, guild) and now - s.t <= SEEN_FOR then out[#out + 1] = s end
+        if GK.SameGuild(GuildOf(s), guild) and now - s.t <= SEEN_FOR then out[#out + 1] = s end
     end
     table.sort(out, function(a, b)
         if a.t ~= b.t then return a.t > b.t end
@@ -623,14 +808,25 @@ function GK.See(unit)
     -- Their guild, only while a guild is watched: the game names an enemy's (the owner's test, 2026-11-07).
     -- Read at every look, not kept from the first: a player can leave a guild for another. No answer is
     -- not "no guild" - a nameplate may not have it yet - so it leaves what we had.
-    if GK.AnyGuildWatched and GK.AnyGuildWatched() then
+    -- Also while a guild is on your own Death Note (GK.TrackGuild). Then the guild is not kept for the guild's score
+    -- (NoteEnemyGuild): yours alone, and nothing of it reaches the guild's store.
+    local officer = GK.AnyGuildWatched and GK.AnyGuildWatched()
+    local trackedGuild                       -- their guild, on your Death Note: its warning comes after an order's
+    if officer or GK.AnyGuildTracked() then
         local ok, guild = pcall(GetGuildInfo, unit)
         if ok and not Secret(guild) and type(guild) == "string" and guild ~= "" then
-            s.g = guild
-            if GK.NoteEnemyGuild then GK.NoteEnemyGuild(key, guild) end    -- kept, for the score (Guild.lua)
-            if GK.IsGuildWatched(guild) then
+            s.g, s.gt = guild, GetTime()
+            if officer and GK.NoteEnemyGuild then GK.NoteEnemyGuild(key, guild) end    -- kept, for the score (Guild.lua)
+            if officer and GK.IsGuildWatched(guild) then
                 GuildNear(guild, key)
                 GK.SpellWatchedGuild(guild)          -- a name typed in, spelled as the game does
+            end
+            if GK.IsGuildTracked(guild) then
+                SpellTrackedGuild(guild)
+                -- a player on the Death Note warns for themselves: the guild's line names the rest. So does one with an
+                -- order on them, where the order's warning speaks (below). The watched guild's own line (above) names
+                -- everyone, as it always did.
+                if not (officer and GK.IsGuildWatched(guild)) and not TrackedOf(key, s) then trackedGuild = guild end
             end
         end
     end
@@ -642,7 +838,9 @@ function GK.See(unit)
     local order = GK.OrderOn(key, s.guid)
     local trackedKey, tracked = TrackedOf(key, s)
     if plates[unit] then
-        if order then Mark(unit) elseif tracked then Mark(unit, true) else Unmark(unit) end
+        if order then Mark(unit)
+        elseif tracked or InTrackedGuild(key) then Mark(unit, true)
+        else Unmark(unit) end
     end
     -- Someone the guild has a record of: keep what they look like. Kept again when it changed, so a
     -- barber's new sex is written at the next look; nothing written when it didn't.
@@ -653,11 +851,16 @@ function GK.See(unit)
         end
     end
     -- an order's warning, or the Death Note's where the order's says nothing (its warning off, or just given)
+    local spoken = false
     if order then
-        if not Spotted(order, s) and tracked then TrackedNear(trackedKey, tracked, s) end
+        spoken = Spotted(order, s)
+        if not spoken and tracked then TrackedNear(trackedKey, tracked, s) end
     elseif tracked then
         TrackedNear(trackedKey, tracked, s)
     end
+    -- the guild's line, unless the order's warning spoke for them: with Kill order target near off, an order kept
+    -- one of a guild on your Death Note out of both warnings (the review of #116)
+    if trackedGuild and not spoken then GuildNear(trackedGuild, key) end
     -- a public order's, where neither the guild's order nor the Death Note is about them: those speak for them
     if not (order or tracked) then PublicNear(key) end
     -- and the public board hears where they are, whatever warns us (rule 7.6, PublicOrders.lua)
@@ -701,9 +904,9 @@ end
 function GK.EyeOn(unit)
     if not (GK.db and GK.db.plateMarks and GK.char) then return false end
     local list = GK.TrackedList()
-    if not (list and next(list)) then return false end
+    if not ((list and next(list)) or GK.AnyGuildTracked()) then return false end
     local key = GK.UnitIdentity(unit)
-    return key ~= nil and TrackedOf(key, seen[key]) ~= nil
+    return key ~= nil and (TrackedOf(key, seen[key]) ~= nil or InTrackedGuild(key))
 end
 
 --- With One Death Note on: this character's own list joins the shared one, once each time the box was ticked. A name
@@ -731,6 +934,24 @@ function GK.JoinDeathNote()
             for k, v in pairs(e) do copy[k] = v end
             shared[key] = copy
             n = n + 1
+        end
+    end
+    -- and its guilds, the same way: a guild already there keeps its own record, and never past the cap
+    local mine = type(GK.char.trackedGuilds) == "table" and GK.char.trackedGuilds or nil
+    if mine then
+        local theirs, have, g = GuildList(true), {}, 0
+        for low in pairs(GuildIndex()) do
+            have[low] = true
+            g = g + 1
+        end
+        for key, e in pairs(mine) do
+            local name = GuildEntryName(key, e)
+            local low = name and GK.Lower(name)
+            if low and not have[low] and g < MAX_TRACKED_GUILDS then
+                theirs[low] = { name = name, t = tonumber(e.t) or time() }
+                have[low] = true
+                g = g + 1
+            end
         end
     end
     trackVersion = trackVersion + 1

@@ -649,6 +649,45 @@ end
 --- Who leads, and by how much: above 0 they lead over you, by what it takes to stand even ("owed 3").
 local function Owed(f) return (f.d or 0) - (f.k or 0) end
 
+-- Removing a guild takes two clicks, as Forget grudge does: the first readies it for a few seconds and the button says so.
+-- A guild is a lot of players at once, and the card's one button sits where the eye lands.
+local GUILD_ARMED_FOR = 4
+local guildArmed, guildArmedUntil = nil, 0
+
+--- Who of a guild we saw lately, as a line: "Kari, Edvard and 2 more", and the place of the latest.
+local function GuildSeenLine(seen)
+    local names = {}
+    for i = 1, #seen do names[i] = GK.Show(seen[i].key) end
+    local n = #names
+    if n == 0 then return nil end
+    if n == 1 then return names[1] end
+    if n <= 3 then return table.concat(names, ", ", 1, n - 1) .. " and " .. names[n] end
+    return ("%s and %d more"):format(table.concat(names, ", ", 1, 3), n - 3)
+end
+
+--- The card of a guild on your Death Note (Sightings.lua, GK.TrackGuild): who of theirs was seen lately, and the way off.
+local function GuildCard(name, added)
+    local low = GK.Lower(name)
+    local seen = GK.GuildSeen(name)
+    local d = { title = "<" .. name .. ">", name = "Death Note guild", info = "Anyone of theirs near warns you.",
+        lines = {}, buttons = {} }
+    d.lines[1] = "Added: " .. (added and GK.Ago(added) or "some time ago")
+    local who = GuildSeenLine(seen)
+    d.lines[2] = who and ("Seen lately: " .. who) or "Seen lately: nobody"
+    local armed = guildArmed == low and GetTime() < guildArmedUntil
+    d.buttons[1] = { armed and "Really remove?" or "Remove from list", function()
+        if guildArmed == low and GetTime() < guildArmedUntil then
+            guildArmed = nil
+            GK.UntrackGuild(name)
+            return
+        end
+        guildArmed, guildArmedUntil = low, GetTime() + GUILD_ARMED_FOR
+        C_Timer.After(GUILD_ARMED_FOR + 0.1, GK.Changed)        -- back to Remove from list
+        GK.Changed()
+    end }
+    return d
+end
+
 --- The Death list (Sightings.lua, GK.Track): every one you put there and nobody else, whoever was seen latest
 --- first - a warning names them, and here is where to find them after it.
 local function DeathListItems()
@@ -695,7 +734,24 @@ local function DeathListItems()
             desc = Short(look.l, look.c, look.r), sub = sub, noted = note ~= nil, score = { you, they },
             select = spec, you = you, they = they, ts = f and f.last or e.t.t, own = true }
     end
-    return items, "No names written yet. Add someone, or right-click an enemy and pick Add to Death Note."
+    -- the guilds on it (GK.TrackGuild) under the players, by name: a row each, with a card of its own
+    local guilds = GK.TrackedGuilds and GK.TrackedGuilds() or {}
+    if #guilds > 0 and #items > 0 then items[#items + 1] = { header = true, name = "Guilds" } end
+    for _, g in ipairs(guilds) do
+        local seen = GK.GuildSeen(g.name, 1)
+        local sub
+        if seen[1] then
+            sub = GK.Show(seen[1].key) .. " seen " .. GK.Ago(wall - (clock - seen[1].t))
+                .. (seen[1].z and (" \194\183 " .. seen[1].z) or "")
+        else
+            sub = "added " .. (g.t and GK.Ago(g.t) or "some time ago")
+        end
+        local name = g.name
+        items[#items + 1] = { key = "gd:" .. GK.Lower(name), name = "<" .. name .. ">", sub = sub, face = {}, own = true,
+            ts = g.t, select = { kind = "card", key = "guild:" .. GK.Lower(name),
+                make = function() return GuildCard(name, g.t) end } }
+    end
+    return items, "No names written yet. Add someone or a guild, or right-click an enemy and pick Add to Death Note."
 end
 
 local NO_LOG = "No kills or deaths yet. Only the open world counts: dungeons and battlegrounds hide who is who."
@@ -1232,6 +1288,7 @@ GK.LedgerPages = {
       items = DeathListItems,
       icon = ICONS .. "Ability_Hunter_SniperShot",          -- the hunter's mark: marked to be hunted
       add = { text = "Add someone", kind = "track" },
+      add2 = { text = "Add guild", kind = "trackguild" },     -- a second button, left of the first (page.add2)
       tag = function() return "ONLY YOU" end,        -- PageTag: never sent, kept for this account's characters alone
       sub = function() return "The one whose name is written here shall die." end,
       default = function(items)
@@ -2452,6 +2509,26 @@ local function BuildList(page)
     end)
     add:SetScript("OnLeave", function() GameTooltip:Hide() end)
     page.add = add
+    -- A page's second action (def.add2), left of the first: the Death Note's Add a guild. One more button rather than a
+    -- menu on the first, since a guild is not a variant of someone and the picker for it is a different one.
+    local add2 = GK.MakeButton(page, 110, 22)
+    add2:SetPoint("RIGHT", add, "LEFT", -6, 0)
+    function add2:Set(def)
+        self.def = def
+        self:SetText(def.text)
+        -- as wide as its words, not the first button's 110: two of those left the title and its "?" no room
+        self:SetWidth(math.max(72, math.ceil(self:GetTextWidth() or 60) + 24))
+    end
+    add2:SetScript("OnClick", function(self) GK.OpenPicker(self.def.kind) end)
+    add2:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(self.def.text, 1, 1, 1)
+        GameTooltip:AddLine("Type a guild's name, or pick one seen lately. Anyone of theirs near warns you.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    add2:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    add2:Hide()
+    page.add2 = add2
     page.reset = page:CreateFontString(nil, "ARTWORK")    -- the links' tail, anchored after the last one shown
     Ink(page.reset, FADED, TEXT_FONT, 11)
     -- The character switch on Grudges' Killed me (def.picker, docs/alt-sync.md D3): the game's own dropdown box, as
@@ -2491,7 +2568,7 @@ local function BuildList(page)
     -- keeps the list as it was. Its tooltip asks, a click opens the sheet that explains (GK.OpenAltShare).
     local nudge = CreateFrame("Button", nil, page)
     nudge:SetSize(28, 28)
-    nudge:SetPoint("RIGHT", page.add, "LEFT", -8, 0)
+    -- placed at each fill (PlaceNudge): beside the buttons when the title leaves room, else after the line under it
     nudge.glow = nudge:CreateTexture(nil, "BACKGROUND")
     nudge.glow:SetTexture(MEDIA .. "glow")
     nudge.glow:SetBlendMode("ADD")
@@ -4088,6 +4165,27 @@ local TAG_SAYS = {
 
 --- The page's tag: after the title, short of the page's button; where a long button leaves no room there, at the right
 --- end of the views' row when nothing stands there (rowFree); else none, rather than one over something else.
+--- The Death Note's "?" (def.nudge): left of the page's buttons when the title leaves it room, else at the end of the
+--- line under the title. With Add guild beside Add someone it sat on "Death Note" itself (a player's screenshot,
+--- 2026-12-19). Nothing is read back from the frames: the widths are the buttons' own and the texts'.
+local function PlaceNudge(list, action, subText, tagAtRow)
+    local n = list.nudge
+    if not n:IsShown() then return end
+    n:ClearAllPoints()
+    local buttons = action and (list.add:GetWidth() + (list.add2:IsShown() and list.add2:GetWidth() + 6 or 0)) or 0
+    local left = PAGE_W - 4 - buttons - 8 - 28
+    -- the page's tag (PageTag) stands after the title when it is not at the tabs' end
+    local titleEnd = 10 + TextWidth(list.title) + ((list.tag:IsShown() and not tagAtRow) and list.tag:GetWidth() + 8 or 0)
+    if left >= titleEnd + 8 then
+        n:SetSize(28, 28)
+        n:SetPoint("RIGHT", list, "TOPLEFT", left + 28, -25)            -- level with the buttons (14 down, 22 high)
+    else
+        n:SetSize(22, 22)
+        local x = subText ~= "" and 12 + TextWidth(list.sub) + 6 or 12
+        n:SetPoint("LEFT", list, "TOPLEFT", math.min(x, PAGE_W - 4 - 22), -50)   -- the sub line, 44 down
+    end
+end
+
 local function PageTag(list, tag, action, linksEnd, rowFree)
     local t = list.tag
     t:Hide()
@@ -4101,7 +4199,8 @@ local function PageTag(list, tag, action, linksEnd, rowFree)
     t:SetSize(w, 16)
     t:ClearAllPoints()
     local x = 10 + TextWidth(list.title) + 8
-    if x + w <= PAGE_W - 12 - (action and list.add:GetWidth() or 0) then
+    local second = list.add2:IsShown() and list.add2:GetWidth() + 6 or 0
+    if x + w <= PAGE_W - 12 - (action and list.add:GetWidth() + second or 0) then
         t:SetPoint("LEFT", list.title, "LEFT", x - 10, 0)
         t:Show()
     elseif rowFree and linksEnd + 12 + w <= PAGE_W - 12 then
@@ -4171,6 +4270,9 @@ Refresh = function()
     local heads, action = Headings(def), Action(def)
     list.add:SetShown(action ~= nil)
     if action then list.add:Set(action) end
+    local action2 = action and def.add2 or nil
+    list.add2:SetShown(action2 ~= nil)
+    if action2 then list.add2:Set(action2) end
     local tagAtRow = PageTag(list, def.tag and GK.PublicActive and GK.PublicActive() and def.tag() or nil, action,
         linksEnd, last ~= nil and not mineShown and not rules)
     local find = list.search
@@ -4239,6 +4341,7 @@ Refresh = function()
         for i, row in ipairs(list.rows) do row:SetPoint("TOPLEFT", 4, -(top + (i - 1) * ROW_H)) end
     end
     list.nudge:SetShown(def.nudge ~= nil and def.nudge() and true or false)
+    PlaceNudge(list, action, subText, tagAtRow)
     local sortKey = GK.SortKey(def)
     for i, b in ipairs(list.heads) do
         local h = heads[i]
