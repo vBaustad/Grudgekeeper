@@ -277,7 +277,7 @@ GK.MAX_TRACKED = MAX_TRACKED               -- Alts.lua merges every character's 
 local trackVersion = 0                     -- moves at every change, for the plates and the name index
 local trackIndex, trackIndexed = {}, -1    -- [name without realm] = the key it is tracked under
 
--- One Death Note for all my characters (Settings, Death Note, 2026-11-24): "er jo nice å se de du 'hater' på alten du
+-- One Death Note for all my characters (Settings, What I share, 2026-11-24): "er jo nice å se de du 'hater' på alten du
 -- lvler" (the owner, after a player's "is it possible to make the grudges appear on all characters?"). Off, each
 -- character keeps its own (char.tracked), as before. On, every character of the account on the same side uses one
 -- (db.deathNotes[faction]): an enemy of an Alliance character is a Horde one's friend. Each character's own list joins

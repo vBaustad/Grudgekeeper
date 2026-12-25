@@ -919,7 +919,7 @@ local function OnEnemyMenu(_, root, ctx)
     local t = unit and GK.ReadUnit(unit)   -- an enemy player we can tell apart, or nil
     if not t then return end
     t.unit = unit
-    -- Each line its own (Settings, Right-click menu, 2026-11-24), and the divider over the first that shows.
+    -- Each line its own (Settings, Nameplates & menus, 2026-11-24), and the divider over the first that shows.
     local lined = false
     local function Line(label, fn)
         if not lined and root.CreateDivider then root:CreateDivider() end

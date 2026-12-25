@@ -877,7 +877,7 @@ local function OnFriendlyNotesMenu(_, root, ctx)
     if not t then return end
     if MenuEnemy(ctx, t) then return end      -- your own side's lists; an enemy's own menu has Profile.lua's lines
     local key = t.key
-    -- each line its own (Settings, Right-click menu, 2026-11-24): Shame, Kudos and their notes
+    -- each line its own (Settings, Nameplates & menus, 2026-11-24): Shame, Kudos and their notes
     local shown = {}
     if GK.MenuLine("menuShame") then shown[#shown + 1] = "watch" end
     if GK.MenuLine("menuKudos") then shown[#shown + 1] = "kudos" end
