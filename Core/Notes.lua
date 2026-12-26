@@ -19,6 +19,8 @@
 --   W;1;guild;ts;del;by                     the guild's watched enemy guild, set by an officer (by), and
 --                                           passed on by anyone (del: taken off, the guild empty)
 --   Q;1                                     tell me yours (at login)
+--   X;1                                     mine are my own: take off what you have of mine (from #130; a client
+--                                           from before it doesn't know the letter, and keeps them)
 -- (M, G and H were the nice names' messages; a client that still sends them is ignored.)
 -- Worst case a guild can make us keep: 500 people, 20 live notes and 40 note ids (live and
 -- deleted) per author per player, 5000 note ids in all, 100 voted-on notes per player, 300 voters on one,
@@ -40,6 +42,7 @@ local MAX_PEOPLE = 500
 local MAX_VOTE_GROUPS = 100                 -- notes with votes, per player
 local MAX_VOTERS = 300                      -- voters on one note
 local MAX_REPLY = 150                       -- records one client answers a Q with
+local MAX_FOLLOW = 500                      -- and tells a guild it is new in, once (four minutes at two a second)
 local MAX_PENDING = 200                     -- votes held for a player who hasn't arrived
 local PENDING_FOR = 10 * 60                 -- seconds a held vote waits
 local KEEP_TOMBSTONE = 30 * GK.DAY
@@ -303,18 +306,25 @@ local function Pump()
     end
 end
 
---- Drop the live entries still waiting, keeping a broadcast that is on its way.
-local function DropLive()
+--- Of what still waits, keep what stays(e) says yes to.
+local function KeepWaiting(stays)
     local kept, n = {}, 0
     for i = outHead, outTail do
-        if outQueue[i].bulk then
+        local e = outQueue[i]
+        if stays(e) then
             n = n + 1
-            kept[n] = outQueue[i]
+            kept[n] = e
+        elseif e.bulk then
+            bulkQueued = bulkQueued - 1
+        elseif liveWaiting[e.ident] == e then
+            liveWaiting[e.ident] = nil
         end
     end
     outQueue, outHead, outTail = kept, 1, n
-    liveWaiting = {}
 end
+
+--- Drop the live entries still waiting, keeping a broadcast that is on its way.
+local function DropLive() KeepWaiting(function(e) return e.bulk end) end
 
 local function Enqueue(text, guild, bulk)
     if bulk then
@@ -354,6 +364,9 @@ local function Send(text)
     return true
 end
 
+--- A mark, a note or a vote of mine: only while they are shared (Settings, What I share).
+local function SendMine(text) return GK.SharesNotes() and Send(text) end
+
 -- Each encoder takes what the record holds and cleans it again, so nothing leaves this client that
 -- the receiving end would have to throw away.
 local Encode = {}
@@ -378,6 +391,10 @@ end
 
 function Encode.Q()
     return Msg("Q", PROTO)
+end
+
+function Encode.X()
+    return Msg("X", PROTO)
 end
 GK.NotesEncode = Encode
 
@@ -689,7 +706,7 @@ local function WriteMark(key, list, also)
     if list and old and not old.del and old.list == list and old.also == also then return true end
     local rec = { list = list, also = also, ts = NextTs(old), del = list == nil }
     if not Put.Mark(key, me, rec) then return false end
-    Send(Encode.L(key, p.marks[me], p))
+    SendMine(Encode.L(key, p.marks[me], p))
     GK.Changed()
     return true
 end
@@ -873,7 +890,7 @@ function GK.AddNote(key, text, tag, list, info)
     local id = math.max(time(), s.nextNote or 1)
     s.nextNote = id + 1
     if not Put.Note(key, me, id, { text = text, tag = tag, list = list, ts = time() }) then return nil, "That note didn't fit." end
-    Send(Encode.N(key, id, p.notes[me][id], p))
+    SendMine(Encode.N(key, id, p.notes[me][id], p))
     if list then GK.PutOn(key, list, true) end
     GK.Changed()
     return NoteRow(p, me, id, p.notes[me][id], me)
@@ -885,7 +902,7 @@ function GK.DeleteNote(key, id)
     local n = me and p and p.notes[me] and p.notes[me][id]
     if not n or n.del then return false end
     Put.Note(key, me, id, { ts = NextTs(n), del = true })
-    Send(Encode.N(key, id, p.notes[me][id], p))
+    SendMine(Encode.N(key, id, p.notes[me][id], p))
     GK.Changed()
     return true
 end
@@ -957,7 +974,7 @@ function GK.VoteNote(key, author, id, v)
     local group = p.votes[author .. "#" .. id]
     if not Put.Vote(key, author, id, me, v, NextTs(group and group[me])) then return false end
     -- an imported note's id is only ours, so a vote on it stays here (OwnRecords holds back the same)
-    if not n.imp then Send(Encode.V(key, author, id, v, p.votes[author .. "#" .. id][me].ts)) end
+    if not n.imp then SendMine(Encode.V(key, author, id, v, p.votes[author .. "#" .. id][me].ts)) end
     GK.Changed()
     return true
 end
@@ -972,6 +989,97 @@ function GK.MyNoteVote(key, author, id)
     author = GK.PlayerKey(author)
     local p = GK.Person(key, false)
     return p and MyVoteOf(p, author, id) or 0
+end
+
+-- ---------------------------------------------------------------------------
+-- Whose they are: a guildmate's go when they leave, and mine come with me (#130)
+-- ---------------------------------------------------------------------------
+-- "hvis du leaver guild, så følger dine egne medvidere kanskje. og joiner ny guild så sendes de til guilden? leaver
+-- de så fjernes de fra guidlen?" (the owner, 2026-12-26). Everyone keeps their own, on their own client, and the guild
+-- has them while they are in it.
+--- Everyone who wrote something we hold: { [author] = true } (Guild.lua, CheckRoster).
+function GK.NoteAuthors()
+    local out = {}
+    for _, p in pairs(Tables().people) do
+        for author in pairs(p.marks) do out[author] = true end
+        for author in pairs(p.notes) do out[author] = true end
+        for _, group in pairs(p.votes) do
+            for voter in pairs(group) do out[voter] = true end
+        end
+    end
+    return out
+end
+
+local function IsEmpty(p) return next(p.marks) == nil and next(p.notes) == nil and next(p.votes) == nil end
+
+--- Everything `who` wrote, off this client: they left the guild (Guild.lua, LeftGuild) or keep theirs to themselves
+--- (X). No deletion record is kept, so all of it is taken in again when their own client sends it. Never one of this
+--- account's own characters, nor one under the name it had before: what stands here is the only copy there is. How
+--- many went.
+function GK.DropNotes(who)
+    if type(who) ~= "string" or LIB.IsMyStoredName(who) then return 0 end
+    if (GK.db.alts or NONE)[who] or (GK.db.renamedFrom or NONE)[who] then return 0 end
+    local people, n = Tables().people, 0
+    for key, p in pairs(people) do
+        if p.marks[who] then p.marks[who], n = nil, n + 1 end
+        if p.notes[who] then p.notes[who], n = nil, n + 1 end
+        for gk, group in pairs(p.votes) do
+            if group[who] then
+                group[who], n = nil, n + 1
+                if next(group) == nil then p.votes[gk] = nil end
+            end
+        end
+        if IsEmpty(p) then people[key] = nil end
+    end
+    for i = #pending, 1, -1 do
+        if pending[i].voter == who then table.remove(pending, i) end
+    end
+    return n
+end
+
+--- `author`'s mark and notes on one player of another store, as mine in the one we are in. One that is here already,
+--- as new or newer, is the same one; one there is no room for stays where it is. How many went from there.
+local function Bring(key, p, author, me)
+    local function Mine()
+        local q = GK.Person(key, false)
+        return q and q.marks[me], q and q.notes[me] or NONE
+    end
+    local n, m, byId = 0, p.marks[author], p.notes[author]
+    if m then
+        local mark = Mine()
+        if (mark and mark.ts >= m.ts) or Put.Mark(key, me, m) then p.marks[author], n = nil, n + 1 end
+    end
+    for id, note in pairs(byId or NONE) do
+        local _, notes = Mine()
+        if (notes[id] and notes[id].ts >= note.ts) or Put.Note(key, me, id, note) then byId[id], n = nil, n + 1 end
+    end
+    if byId and next(byId) == nil then p.notes[author] = nil end
+    local q = n > 0 and GK.Person(key, false)
+    if q and q ~= p then Learn(q, p, true) end
+    return n
+end
+
+--- My marks and notes from every other guild this character was in, and from while it had none, to the store we are in
+--- now: a character is in one guild at a time, so any other's are from before. My votes stay: they are on notes that
+--- stay. was: the name this character had until now (Alts.lua), whose are mine too, in this store as well. How many
+--- came.
+function GK.NotesFollow(was)
+    local me = LIB.Me()
+    if GK.testMode or not (me and GK.db and GK.char) then return 0 end
+    local here, n = GK.Store(), 0
+    for _, s in pairs(GK.db.guilds) do
+        if type(s) == "table" and type(s.people) == "table" then
+            for key, p in pairs(s.people) do
+                if s ~= here then n = n + Bring(key, p, me, me) end
+                if was and was ~= me then n = n + Bring(key, p, was, me) end
+                if IsEmpty(p) then s.people[key] = nil end
+            end
+            -- a note's id is the time it was written, or one past the last: never one that came along
+            if s ~= here and (s.nextNote or 0) > (here.nextNote or 0) then here.nextNote = s.nextNote end
+        end
+    end
+    if n > 0 then GK.Changed() end
+    return n
 end
 
 -- ---------------------------------------------------------------------------
@@ -1040,19 +1148,26 @@ local function OnGuildWatch(sender, f)
     return Put.Watch({ name = (not del) and name or nil, by = by, ts = ts })
 end
 
+--- A guildmate keeps theirs to themselves: what we have of them goes.
+local function OnHidden(sender)
+    return GK.DropNotes(sender) > 0
+end
+
 -- ---------------------------------------------------------------------------
 -- Answering a Q: my own records, newest first, a few at a time
 -- ---------------------------------------------------------------------------
 -- Players are told about before the votes on their notes, because a vote on a player we don't know is
--- dropped; the cap still keeps the newest 150 of everything.
-local RANK = { N = 1, L = 2, W = 2, V = 3 }
+-- dropped; the cap still keeps the newest 150 of everything, or 500 with all, for a guild we are new in. While they are
+-- not shared the answer is X alone, so one who was offline when I stopped sharing takes them off too.
+local RANK = { X = 0, N = 1, L = 2, W = 2, V = 3 }
 
-local function OwnRecords()
+local function OwnRecords(all)
     local me, out = LIB.Me(), {}
     if not me then return out end
     local function add(ts, text) out[#out + 1] = { ts = ts, rank = RANK[text:sub(1, 1)], text = text } end
-    local s = Tables()
-    for key, p in pairs(s.people) do
+    local people = GK.SharesNotes() and Tables().people
+    if not people then add(time(), Encode.X()) end
+    for key, p in pairs(people or NONE) do
         for id, n in pairs(p.notes[me] or NONE) do add(n.ts, Encode.N(key, id, n, p)) end
         local m = p.marks[me]
         if m then add(m.ts, Encode.L(key, m, p)) end
@@ -1073,7 +1188,7 @@ local function OwnRecords()
         if a.ts ~= b.ts then return a.ts > b.ts end
         return a.text < b.text
     end)
-    for i = #out, MAX_REPLY + 1, -1 do out[i] = nil end
+    for i = #out, (all and MAX_FOLLOW or MAX_REPLY) + 1, -1 do out[i] = nil end
     table.sort(out, function(a, b)
         if a.rank ~= b.rank then return a.rank < b.rank end
         if a.ts ~= b.ts then return a.ts > b.ts end
@@ -1083,11 +1198,12 @@ local function OwnRecords()
 end
 GK.NotesOwnRecords = OwnRecords
 
---- Queue a snapshot of my own records, bound to the guild we are in now. false when we can't say which.
-QueueSnapshot = function()
+--- Queue a snapshot of my own records, bound to the guild we are in now. false when we can't say which. all: not only
+--- the newest 150.
+QueueSnapshot = function(all)
     local guild = LIB.GuildKey()
     if GK.testMode or not IsInGuild() or not guild then return false end
-    for _, rec in ipairs(OwnRecords()) do Enqueue(rec.text, guild, true) end
+    for _, rec in ipairs(OwnRecords(all)) do Enqueue(rec.text, guild, true) end
     Kick()
     return true
 end
@@ -1124,7 +1240,7 @@ local function OnAsk()
     return false
 end
 
-local HANDLERS = { N = OnNote, L = OnMark, V = OnVote, W = OnGuildWatch, Q = OnAsk }
+local HANDLERS = { N = OnNote, L = OnMark, V = OnVote, W = OnGuildWatch, Q = OnAsk, X = OnHidden }
 
 local function OnMessage(_, text, dist, sender)
     if dist ~= "GUILD" or type(text) ~= "string" or #text > 600 or not (GK.char and GK.db) then return end
@@ -1194,6 +1310,30 @@ function GK.PruneNotes()
     return gone
 end
 
+--- Bring my own along to the guild we are in, or to none, and tell the guild what it doesn't know: everything, once,
+--- when it is another guild than the last (GK.char.notesIn; false after leaving one, so back in the same one counts), and
+--- when Share my Shame and Kudos was turned off (X) or on again since the guild last heard (GK.char.notesHidden). Asked
+--- a while after login and after a change of guild, and at once by the setting. Told no more than that: a first login
+--- with this version finds everything where it was, and says nothing.
+function GK.NotesSettle()
+    if GK.testMode or not (GK.db and GK.char and LIB.Me()) then return end
+    local guild = LIB.GuildKey()
+    if not guild and IsInGuild() then return end       -- the client names it in a moment, and asks again
+    local came = GK.NotesFollow()
+    if not guild then
+        GK.char.notesIn = false
+        return
+    end
+    local was, hidden = GK.char.notesIn, not GK.SharesNotes()
+    GK.char.notesIn = guild
+    if came == 0 and (was == nil or was == guild) and hidden == (GK.char.notesHidden == true) then return end
+    GK.char.notesHidden = hidden or nil
+    -- what waits of mine is said by this, or is not to be said at all
+    KeepWaiting(function(e) return e.text:sub(1, 1) == "Q" or e.text:sub(1, 1) == "W" end)
+    followUp = false
+    QueueSnapshot(true)
+end
+
 -- Leaving a guild for another one: what waits to go out, and the votes that wait for their notes, were
 -- meant for the old one. (The queue checks each entry's guild again as it sends.)
 local queueGuild
@@ -1203,6 +1343,7 @@ local function GuildMayHaveChanged()
     queueGuild = now
     ClearQueue()
     pending = {}
+    C_Timer.After(10, GK.NotesSettle)                 -- not at once: the client can say no guild for a moment
 end
 
 LIB.On("GUILD_ROSTER_UPDATE", GuildMayHaveChanged)
@@ -1224,4 +1365,5 @@ LIB.On("PLAYER_LOGIN", function()
     end
     C_Timer.After(10, function() Ask(1) end)
     C_Timer.After(20, GK.PruneNotes)
+    C_Timer.After(30, GK.NotesSettle)
 end)

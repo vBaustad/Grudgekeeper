@@ -41,9 +41,9 @@ local STYLES = { { "splash", "Splash: big", "Splash" }, { "toast", "Toast: small
 local WARN_WAYS = { { "screen", "On screen" }, { "chat", "Chat line" }, { "off", "Off" } }
 -- What I share (Quick setup and its own page), Mode's three until 2026-11-24, by what each does. The values stay.
 local MODES = { { "normal", "Everything" }, { "streamer", "Everything but my location" }, { "private", "Nothing" } }
-local SHARE_SAYS = { normal = "Your score and location, and targets you spot.",
-    streamer = "Your score, but never your location.",
-    private = "Only what kill orders need. No score or location." }
+local SHARE_SAYS = { normal = "Your score, lists and location, and targets you spot.",
+    streamer = "Your score and lists, but never your location.",
+    private = "Only what kill orders need. No score, lists or location." }
 -- A guildie's rows by what Quick setup calls them, when one alone is on (Counted)
 local GUILD_WORDS = { spreeGuild = "kill sprees", rankGuild = "new titles", orderDone = "completed kill orders",
     revengeGuild = "revenges", spreeEndedGuild = "sprees ended", spreeTormentorGuild = "tormentors put down" }
@@ -230,6 +230,7 @@ local function ShareRow()
         local was = GK.Mode()
         GK.db.mode = value
         if was == "private" and value ~= "private" then GK.SendBoard() end     -- sharing again: the guild hears it
+        GK.NotesSettle()                                  -- and Shame and Kudos: taken off the guild's, or sent again
         if GK.PublicChanged then GK.PublicChanged() end   -- Nothing keeps us off the public board too (rule 1.3)
         GK.Changed()
     end)
@@ -472,6 +473,7 @@ function GK.SettingsChapters()
             Section("What I share"),
             ShareRow(),
             Link("Score on the leaderboard", function() return Yes(GK.SharesScore()) end, "What I share"),
+            Link("Shame and Kudos", function() return Yes(GK.SharesNotes()) end, "What I share"),
             Link("Where I am", function() return Yes(GK.SharesPlace()) end, "What I share"),
             Link("Profile outside the guild", function() return Yes(GK.SharesOutside()) end, "What I share"),
             Link("Public board", BoardSays, "Public board"),          -- one line here, the rest on its page (rule 1.2)
@@ -553,6 +555,9 @@ function GK.SettingsChapters()
             Section("With my guild"),
             Shared(Check("share", "Share my score", "Your kills, deaths and points on the guild leaderboard.",
                 false, function(on) if on then GK.SendBoard() end end)),
+            -- "det må være noe i settings for dette også" (the owner, 2026-12-26, #130)
+            Shared(Check("shareNotes", "Share my Shame and Kudos",
+                "Your entries follow you to a new guild. When off, only you see them.", false, function() GK.NotesSettle() end)),
             -- each player's own: it is the victim's client that posts (Guild.lua, GK.AutoOrder). "dette er en
             -- settings for deg selv personlig er det ikke. skrevet som om du bestemmer settingen for hele guilden"
             -- (the owner, 2026-11-22)

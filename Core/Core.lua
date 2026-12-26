@@ -117,6 +117,7 @@ local defaults = {
     shotFulfil = false,
     shotEveryKill = false,   -- a screenshot at every kill
     share = true,            -- tell the guild your kills, deaths and score, and where targets are seen
+    shareNotes = true,       -- your marks, notes and votes on Shame and Kudos go to the guild (Notes.lua, #130)
     shareOutside = true,     -- answer a player on your side outside the guild who asks for your score (Profile.lua)
     mode = "normal",         -- What I share: "normal" everything, "streamer" all but where, "private" nothing (GK.Mode)
     autoOrders = true,       -- your death to someone on a rampage or camping you posts a kill order (Guild.lua)
@@ -238,6 +239,10 @@ end
 
 --- Whether our score goes to the guild: kills, deaths, assists, the board's row, and an order a death posts.
 function GK.SharesScore() return GK.db.share ~= false and GK.Mode() ~= "private" end
+
+--- Whether our own marks, notes and votes go to the guild (Notes.lua). Until #130 nothing asked: What I share at
+--- Nothing sent them all the same.
+function GK.SharesNotes() return GK.db.shareNotes ~= false and GK.Mode() ~= "private" end
 
 --- Whether where we are goes with it.
 function GK.SharesPlace() return GK.Mode() == "normal" end
