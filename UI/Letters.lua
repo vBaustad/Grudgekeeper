@@ -327,7 +327,7 @@ local NEWS_WORDS = {
         "A tab on your guild window puts my ledger beside guild chat. Now everyone sees who's working, and who's slacking.",
         "",
         "Brag if you've earned it. And if all you do is die - maybe try killing someone, for a change.",
-    }, "seal_black", "Settings", function() GK.OpenOptions("Buttons & tabs") end },
+    }, "seal_black", "Settings", function() GK.OpenOptions("Windows & buttons") end },
     -- 1.8.0 went out without one. 1.9.0's: the spree splashes and the longer title ladder, what a player
     -- hears and reaches for ("lage en liten 'what's new'?", the owner, 2026-11-18, who said ok to these words).
     ["1.9.0"] = { "Louder now", {
@@ -402,7 +402,7 @@ local PATCH_NOTES = {
             { "Quick setup", "The settings open on two choices: what you see and what you share. Every row can still be changed." },
             { "Catching up", "When you log in, the guildies online fill in the kills and deaths you missed, in the News and on Versus." },
             { "Right-click menu", "Turn each of Grudgekeeper's lines on or off, under Settings." },
-            { "Death Note on every character", "Turn it on under Settings, Death Note, and your alts share the list." },
+            { "Death Note on every character", "Turn it on under Settings > What I share, and your alts share the list." },
             { "Targeted", "A warning when someone in your Death Note targets you, out of a fight. Off to begin with, under Warnings." },
         } },
         { "Changed", {
@@ -470,7 +470,7 @@ local PATCH_NOTES = {
             { "Public board rules", "Press Rules on Kill orders > Public to see why an order can't go up." },
             -- rule 5.3, built after these notes were written; the line is the owner's go, 2026-12-02
             { "Level check", "Players who fake their level are hidden from your public board automatically." },
-            { "Public target nearby", "Get a warning when a public kill order's target is nearby. Turn it on under Settings > Public board." },
+            { "Public target nearby", "Get a warning when a public kill order's target is nearby. Turn it on under Settings > Warnings." },
         } },
         { "Changed", {
             { "Death Note warnings", "No warning for the first 10 seconds after you add someone to your Death Note, so no horn while you're still dead." },
@@ -502,7 +502,7 @@ local PATCH_NOTES = {
             { "Hidden players", "Manage hidden players, under Settings > Public board, now shows why each player was hidden." },
             { "Map pins", "Right-click a skull on the map to open the setting that turns them off." },
             { "Karma cards", "Shame and Kudos cards are easier to read, with each note on its own row." },
-            { "Theme", "The Ledger skin setting is now called Theme, under Settings > Appearance." },
+            { "Theme", "The Ledger skin setting is now called Theme, under Settings > Windows & buttons." },
             { "Deaths", "A death to an enemy player now counts once, not twice." },
         } },
     }, { "Open settings", function() GK.OpenOptions("Quick setup") end } },
@@ -516,7 +516,7 @@ local PATCH_NOTES = {
             { "War Map (beta)", "A map of Azeroth that fills in as you fight. Open the War Map tab beside News." },
             { "Guild and Public", "See who in your guild, or on your whole faction, holds each zone this month.",
               "Public needs the public board on." },
-            { "Window size", "Make Grudgekeeper's windows bigger or smaller under Settings > Appearance." },
+            { "Window size", "Make Grudgekeeper's windows bigger or smaller under Settings > Windows & buttons." },
         } },
         { "Changed", {
             { "Guild kill orders", "An order with gold stays up until the target dies. You can have 15 open, up from 10." },

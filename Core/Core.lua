@@ -118,18 +118,18 @@ local defaults = {
     shotEveryKill = false,   -- a screenshot at every kill
     share = true,            -- tell the guild your kills, deaths and score, and where targets are seen
     shareOutside = true,     -- answer a player on your side outside the guild who asks for your score (Profile.lua)
-    mode = "normal",         -- What you share: "normal" everything, "streamer" all but where, "private" nothing (GK.Mode)
+    mode = "normal",         -- What I share: "normal" everything, "streamer" all but where, "private" nothing (GK.Mode)
     autoOrders = true,       -- your death to someone on a rampage or camping you posts a kill order (Guild.lua)
     deathNoteShared = false, -- one Death Note for every character of the account on the same side (GK.TrackedList)
     deathNotes = {},         -- [faction] = { [key] = entry }: those lists (Sightings.lua)
-    sound = true,            -- the ledger's and the letters' own sounds (GK.Sound; Settings, Appearance)
+    sound = true,            -- the ledger's and the letters' own sounds (GK.Sound; Settings, Windows & buttons)
     oldPortraits = true,     -- race faces from the old character-creation screen, not today's race icons (GK.SetPortrait);
                              -- on by default, whichever skin (the owner, 2026-11-11)
     tooltip = true,          -- one line on an enemy player's tooltip: your history with them
     guildButton = true,      -- a Grudgekeeper tab among the guild window's own (GuildTab.lua)
     minimap = {},            -- LibDBIcon's own record: where the button sits, whether it is hidden
     mapPins = true,          -- where an order's target was last seen, on the world map
-    -- our lines in the game's right-click menu on a player, each its own (Settings, Right-click menu, GK.MENU_LINES)
+    -- our lines in the game's right-click menu on a player, each its own (Settings, Nameplates & menus, GK.MENU_LINES)
     menuFile = true, menuOrder = true, menuDeathNote = true, menuGuild = true,
     menuProfile = true, menuShame = true, menuKudos = true, menuNotes = true,
     inspectTab = true,       -- a tab of ours on the game's Inspect window: a guildie's record, an enemy's poster
@@ -245,7 +245,7 @@ function GK.SharesPlace() return GK.Mode() == "normal" end
 --- Whether a player on our side outside the guild who asks is answered (Profile.lua).
 function GK.SharesOutside() return GK.db.shareOutside ~= false and GK.Mode() ~= "private" end
 
--- The right-click menu's lines, each on or off (Settings, Right-click menu, 2026-11-24): "legg til settings for hva du
+-- The right-click menu's lines, each on or off (Settings, Nameplates & menus, 2026-11-24): "legg til settings for hva du
 -- ønsker å se ved dropdown på enemies og friendlies. kanskje noen bare vil se KoS eller Shame osv" (the owner). One
 -- box was every line until then. An enemy's four (Profile.lua), then a friendly player's (Profile.lua, NotesUI.lua).
 GK.MENU_LINES = { "menuFile", "menuOrder", "menuDeathNote", "menuGuild", "menuProfile", "menuShame", "menuKudos",
@@ -262,9 +262,9 @@ function GK.MenuAny()
     return false
 end
 
--- What you see (Settings, Quick setup, 2026-11-24): one choice that sets the rows of Mine, Guildies and Warnings, and
+-- What I see (Settings, Quick setup, 2026-11-24): one choice that sets the rows of Mine, Guildies and Warnings, and
 -- is Custom when they match none of these. Those rows only: a guildie's thresholds, the sounds, the letters and the
--- rest stay as they are. Standard is the rows as installed. What you share (GK.Mode) turns none of it down: Streamer
+-- rest stay as they are. Standard is the rows as installed. What I share (GK.Mode) turns none of it down: Streamer
 -- and Private told nothing of a guildie's until then, and the rows say that now. In a block: Core.lua's locals.
 do
     local MINE = { "spreeMine", "rankMine", "orderMine", "revengeMine", "grudgeMine", "spreeEnded", "spreeTormentor" }
@@ -296,7 +296,7 @@ do
           rows = Rows(MINE_ON, GUILD_STANDARD, WARN_STANDARD) },
         { id = "all", name = "Everything", says = "Everything from you and your guild, and every warning.",
           rows = Rows(MINE_ON, All(GUILD, "toast"), All(WARN, "screen")) },
-        { id = "orders", name = "Kill orders", says = "Your moments, and only completed kill orders from your guild.",
+        { id = "orders", name = "Kill orders", says = "Your moments and your guild's completed kill orders.",
           rows = Rows(MINE_ON, ORDERS_ONLY, WARN_STANDARD) },
         { id = "mine", name = "Only mine", says = "Your moments and warnings. Nothing from your guild.",
           rows = Rows(MINE_ON, All(GUILD, "off"), WARN_STANDARD) },
@@ -307,7 +307,7 @@ do
     }
     local isGuild, isWarn = All(GUILD, true), All(WARN, true)
 
-    --- A row as What you see compares it: a guildie's splash is a toast (Announce.lua, Style), and a warning's old
+    --- A row as What I see compares it: a guildie's splash is a toast (Announce.lua, Style), and a warning's old
     --- true or false is its way now (GK.WarnStyle).
     local function Value(key)
         if isWarn[key] then return GK.WarnStyle(key) end
@@ -316,7 +316,7 @@ do
         return v
     end
 
-    --- What you see now: the id of the choice the rows match, or "custom".
+    --- What I see now: the id of the choice the rows match, or "custom".
     function GK.SeeChoice()
         if not GK.db then return "custom" end
         for _, c in ipairs(GK.SEE) do
@@ -2064,7 +2064,7 @@ function GK.SetLook(name)
 end
 
 -- ---------------------------------------------------------------------------
--- Window size (Settings, Appearance; #106): every window of ours bigger or smaller, its text with it. A player
+-- Window size (Settings, Windows & buttons; #106): every window of ours bigger or smaller, its text with it. A player
 -- could "barely read the small text" (CurseForge, 2026-12-05), and most of ours is 10 or 11 points. The window
 -- is scaled, not the font: the pages are laid out to fit their words, and bigger words alone would run past them.
 -- The ledger, the letter and every sheet (Letters.lua's SheetFrame); a window hung from one of them, as the kill

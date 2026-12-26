@@ -125,7 +125,7 @@ end
 --- Right-click: our settings on the page with "Last seen on the map", its row lit. The map hands us the right
 --- button too: the passthrough that would send it on to the map (zoom out) is the protected call our pin skips.
 local function Settings()
-    GK.OpenOptions("Nameplates & map", "mapPins")
+    GK.OpenOptions("Nameplates & menus", "mapPins")
 end
 
 -- The map calls one of these depending on its pin code; both do the same.

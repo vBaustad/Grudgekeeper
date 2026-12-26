@@ -5243,7 +5243,6 @@ local function bootSettings()
         for _, ch in ipairs(chapters) do
             for _, r in ipairs(ch.rows) do
                 if r.key == key then return r, ch end
-                if r.cell and r.cell.key == key then return r.cell, ch end           -- Quick setup's choices
                 if r.left and r.left.key == key then return r.left, ch end           -- the right-click menu's pairs
                 if r.right and r.right.key == key then return r.right, ch end
                 for _, part in ipairs(r.parts or {}) do
@@ -5257,21 +5256,31 @@ local function bootSettings()
     return GK, chapters, Find
 end
 
+--- Every control on a page, one by one: a box, the two of a pair, and what stands on a line.
+local function settingsOn(ch)
+    local out = {}
+    for _, r in ipairs(ch.rows) do
+        if r.kind == "check" then out[#out + 1] = r end
+        if r.kind == "pair" then out[#out + 1], out[#out + 2] = r.left, r.right end
+        for _, p in ipairs(r.parts or {}) do out[#out + 1] = p.cell or p.check end
+    end
+    return out
+end
+
 -- #22 (2026-11-29): the targeting warning rests on an enemy's nameplate, not yet seen working in game
-test("settings: the Death Note targeting warning is marked BETA, and its help says so first", function()
+test("settings: the Death Note targeting warning is marked BETA, and no other row is", function()
     local _, chapters = bootSettings()
     local row
     for _, ch in ipairs(chapters) do
         for _, r in ipairs(ch.rows) do
-            if r.label == "A Death Note enemy targets me" then row = r end
+            if r.label == "Death Note enemy targets me" then row = r end
         end
     end
     assert(row, "the targeting warning's row")
     eq(row.tag, "BETA")
-    eq(row.help:sub(1, 9), "In beta. ", "the help begins with it")
     for _, ch in ipairs(chapters) do
         for _, r in ipairs(ch.rows) do
-            -- but the Public page's beta warning, which carries its own (2026-12-03)
+            -- but the Public board page's beta warning, which carries its own (2026-12-03)
             if r ~= row and r.kind ~= "beta" then eq(r.tag, nil, "no other row is tagged: " .. tostring(r.label)) end
         end
     end
@@ -5287,60 +5296,126 @@ end
 
 -- The dark pages (the owner's pick A, 2026-11-22): a thing and its sound on one row. "det er cramped, vanskelig å
 -- forstå, spesielt lyder og notifications." Sounds was a page of its own from 2026-11-20 until then.
-test("settings: Quick setup first, nine chapters in two groups, and every saved setting has its place", function()
+-- Nine pages in three groups since #129 (the owner's pick A of two drawn, 2026-12-26).
+test("settings: Quick setup first, eight pages in three groups, and every saved setting has its place", function()
     local _, chapters, Find = bootSettings()
     local names = {}
-    for i, ch in ipairs(chapters) do names[i] = ch.name end
-    eq(table.concat(names, ", "), "Quick setup, Mine, Guildies, Warnings, Letters, Death Note, Sharing, Public, "
-        .. "Nameplates & map, Right-click menu, Buttons & tabs, Appearance")
-    eq(tostring(chapters[1].group) .. "/" .. chapters[4].group .. "/" .. chapters[5].group, "nil/NOTIFICATIONS/GENERAL",
-        "Quick setup over the two groups")
+    for i, ch in ipairs(chapters) do names[i] = (ch.group and ch.group .. ":" or "") .. ch.name end
+    eq(table.concat(names, ", "), "Quick setup, NOTIFICATIONS:Mine, NOTIFICATIONS:Guildies, NOTIFICATIONS:Warnings, "
+        .. "NOTIFICATIONS:Letters, SHARING:What I share, SHARING:Public board, INTERFACE:Nameplates & menus, "
+        .. "INTERFACE:Windows & buttons")
     local where = { spreeMine = "Mine", rankMine = "Mine", orderMine = "Mine", revengeMine = "Mine",
         grudgeMine = "Mine", spreeEnded = "Mine", spreeTormentor = "Mine", announceWhenMine = "Mine",
         announceTime = "Mine", mineSounds = "Mine", rankSound = "Mine", orderSound = "Mine", revengeSound = "Mine",
-        grudgeSound = "Mine", endedSound = "Mine", tormentorSound = "Mine",
+        grudgeSound = "Mine", endedSound = "Mine", tormentorSound = "Mine", spreeSound = "Mine",
         spreeGuild = "Guildies", spreeGuildFrom = "Guildies", rankGuild = "Guildies", rankGuildFrom = "Guildies",
         orderDone = "Guildies", revengeGuild = "Guildies", spreeEndedGuild = "Guildies",
         spreeTormentorGuild = "Guildies", guildZoneOnly = "Guildies", announceWhenGuild = "Guildies",
-        mode = "Quick setup", see = "Quick setup",
         guildSounds = "Guildies", spreeSoundGuild = "Guildies", rankSoundGuild = "Guildies",
         orderSoundGuild = "Guildies", revengeSoundGuild = "Guildies", endedSoundGuild = "Guildies",
         tormentorSoundGuild = "Guildies",
-        spreeSound = "Mine", warnSounds = "Warnings", sound = "Appearance",
+        mode = "Quick setup", see = "Quick setup",
         alertNear = "Warnings", watchNearby = "Warnings", watchGroup = "Warnings", kudosGroup = "Warnings",
-        targetedBy = "Warnings",
-        near = "Warnings", shame = "Warnings",
+        targetedBy = "Warnings", near = "Warnings", shame = "Warnings", target = "Warnings", warnSounds = "Warnings",
+        alertPublicNear = "Warnings", alertPublicSeen = "Warnings",
         anyLetters = "Letters", letters = "Letters", myLetters = "Letters", keepLetters = "Letters",
-        deathNoteShared = "Death Note",
-        share = "Sharing", shareOutside = "Sharing", autoOrders = "Sharing", publicBoard = "Public",
-        tooltip = "Nameplates & map", plateMarks = "Nameplates & map", plateNotes = "Nameplates & map",
-        mapPins = "Nameplates & map", inspectTab = "Buttons & tabs", guildButton = "Buttons & tabs",
-        minimap = "Buttons & tabs", menuFile = "Right-click menu", menuOrder = "Right-click menu",
-        menuDeathNote = "Right-click menu", menuGuild = "Right-click menu", menuProfile = "Right-click menu",
-        menuShame = "Right-click menu", menuKudos = "Right-click menu", menuNotes = "Right-click menu",
-        look = "Appearance", oldPortraits = "Appearance", shotFulfil = "Appearance", shotEveryKill = "Appearance",
-        windowScale = "Appearance" }
+        share = "What I share", shareOutside = "What I share", autoOrders = "What I share",
+        deathNoteShared = "What I share",
+        publicBoard = "Public board", publicReport = "Public board",
+        tooltip = "Nameplates & menus", plateMarks = "Nameplates & menus", plateNotes = "Nameplates & menus",
+        mapPins = "Nameplates & menus", menuFile = "Nameplates & menus", menuOrder = "Nameplates & menus",
+        menuDeathNote = "Nameplates & menus", menuGuild = "Nameplates & menus", menuProfile = "Nameplates & menus",
+        menuShame = "Nameplates & menus", menuKudos = "Nameplates & menus", menuNotes = "Nameplates & menus",
+        inspectTab = "Windows & buttons", guildButton = "Windows & buttons", minimap = "Windows & buttons",
+        look = "Windows & buttons", windowScale = "Windows & buttons", oldPortraits = "Windows & buttons",
+        sound = "Windows & buttons", shotFulfil = "Windows & buttons", shotEveryKill = "Windows & buttons" }
     for key, chapter in pairs(where) do
         local _, ch = Find(key)
         eq(ch.name, chapter, key)
     end
     for _, ch in ipairs(chapters) do assert(ch.intro, ch.name .. ": what it is about") end
+    -- and none is on a page unlisted here
+    for _, ch in ipairs(chapters) do
+        for _, c in ipairs(settingsOn(ch)) do assert(where[c.key], ch.name .. ": " .. c.key .. " has no place above") end
+    end
 end)
 
--- The public board's page (rule 1.2, the owner 2026-11-30): its one switch, off; locked by Nothing as Sharing's are;
+-- A line of Quick setup says what its page is set to and opens it (#129): a page renamed must not leave a dead line.
+test("settings: every line that opens a page names one there is, and no line opens the page it is on", function()
+    local _, chapters = bootSettings()
+    local named, lines = {}, 0
+    for _, ch in ipairs(chapters) do named[ch.name] = true end
+    for _, ch in ipairs(chapters) do
+        for _, r in ipairs(ch.rows) do
+            if r.kind == "link" and r.open then
+                lines = lines + 1
+                assert(named[r.open] and r.open ~= ch.name, ("%s, %s: opens %s"):format(ch.name, r.label, r.open))
+            end
+        end
+    end
+    assert(lines >= 8, "only " .. lines .. " lines")
+end)
+
+-- Defaults (#129). Each control's own standard has to be what a new install shows: one that says otherwise would
+-- change a setting nobody touched. The installed values are read from a new file, not from the rows.
+test("settings: Defaults puts a page back to what a new install has, and leaves alone what stands there", function()
+    local GK, chapters = bootSettings()
+    -- what a setting calls beside keeping its value, from files this harness does not load (the smoke test plays them)
+    GK.TrackedList = function() return {} end
+    for _, name in ipairs({ "SendBoard", "RefreshGuildTab", "SetMinimapShown", "RefreshInspectTab" }) do
+        GK[name] = GK[name] or function() end
+    end
+    local fresh, looked = {}, 0
+    for i, ch in ipairs(chapters) do
+        for n, c in ipairs(settingsOn(ch)) do
+            fresh[i .. ":" .. n] = c.get()
+            looked = looked + 1
+            local set = c.set
+            c.set = function(v) error(("%s: %s set to %s on a new install"):format(ch.name, c.key, tostring(v))) end
+            GK.ResetSettings(ch)
+            c.set = set
+        end
+    end
+    assert(looked > 70, "only " .. looked .. " settings looked at")
+    for i, ch in ipairs(chapters) do
+        local on = settingsOn(ch)
+        for _, c in ipairs(on) do                                -- every one moved off it
+            if c.kind == "check" then c.set(not c.get()) else
+                for _, o in ipairs(c.choices()) do
+                    if o[1] ~= c.get() then c.set(o[1]) break end
+                end
+            end
+        end
+        GK.ResetSettings(ch)
+        for n, c in ipairs(on) do eq(c.get(), fresh[i .. ":" .. n], ch.name .. ": " .. c.key) end
+    end
+end)
+
+test("settings: Defaults resets the page it is on and no other", function()
+    local GK, chapters, Find = bootSettings()
+    Find("mapPins").set(false)
+    Find("share").set(false)
+    local _, ch = Find("mapPins")
+    GK.ResetSettings(ch)
+    eq(GK.db.mapPins, true, "its own page")
+    eq(GK.db.share, false, "another page's stays")
+    assert(#chapters == 9)
+end)
+
+-- The public board's page (rule 1.2, the owner 2026-11-30): its one switch, off; locked by Nothing as What I share's are;
 -- what it is doing; and Quick setup's line, which turns to the page.
-test("settings: the Public page's switch joins and leaves the board, Nothing locks it, and Quick setup says so", function()
+test("settings: the Public board page's switch joins and leaves the board, Nothing locks it, and Quick setup says so", function()
     local GK, chapters, Find = bootSettings()
     local row = Find("publicBoard")
     local status, quick
     for _, ch in ipairs(chapters) do
         for _, r in ipairs(ch.rows) do
-            if r.kind == "fact" and r.label == "Status" and ch.name == "Public" then status = r end
-            if r.kind == "fact" and r.label == "Public board" and ch.name == "Quick setup" then quick = r end
+            if r.kind == "link" and r.label == "Status" and ch.name == "Public board" then status = r end
+            if r.kind == "link" and r.label == "Public board" and ch.name == "Quick setup" then quick = r end
         end
     end
     assert(status and quick, "a status on the page, and a line on Quick setup")
-    eq(quick.open, "Public", "the line turns to the page")
+    eq(quick.open, "Public board", "the line turns to the page")
     eq(row.get(), false, "off as installed")
     eq(quick.value(), "Off")
     row.set(true)
@@ -5351,8 +5426,8 @@ test("settings: the Public page's switch joins and leaves the board, Nothing loc
     eq(status.value(), "On")
     GK.db.mode = "private"
     eq(row.enabled(), false, "Nothing locks it")
-    eq(row.why(), "Locked while What you share is set to Nothing.")
-    eq(quick.value(), "Off while What you share is set to Nothing")
+    eq(row.why(), "Locked while What I share is set to Nothing.")
+    eq(quick.value(), "Off while What I share is set to Nothing")
     GK.db.mode = "normal"
     row.set(false)
     eq(GK.db.publicBoard, nil, "off is nil, the default")
@@ -5362,12 +5437,12 @@ end)
 
 -- The page says what goes out under your name, and it has to be all of it (Options.lua): every public message carries
 -- the sender's level (W, G, K, D and L, rule 5.3) and the leaderboard's row their class (PublicScores.lua).
-test("settings: the Public page's note on what is shared names your level and class", function()
+test("settings: the Public board page's note on what is shared names your level and class", function()
     local _, chapters = bootSettings()
     local said
     for _, ch in ipairs(chapters) do
         for _, r in ipairs(ch.rows) do
-            if ch.name == "Public" and r.kind == "note" and r.text:find("Others see your name", 1, true) then said = r.text end
+            if ch.name == "Public board" and r.kind == "note" and r.text:find("Others see your name", 1, true) then said = r.text end
         end
     end
     assert(said, "the page says what is shared")
@@ -5532,17 +5607,15 @@ test("settings: no surprise given away - no Test, no page of the spree's steps, 
             local help = r.help
             if type(help) == "function" then help = help() end
             local words = { r.label or "", help or "", r.text or "" }
-            if r.cell then
-                for _, o in ipairs(r.cell.choices()) do words[#words + 1] = o[2] .. " " .. (o.tip or "") end
-            end
             for _, side in ipairs({ r.left or false, r.right or false }) do
-                if side then words[#words + 1] = side.label .. " " .. (side.help or "") end
+                if type(side) == "string" then words[#words + 1] = side                   -- the words over the pairs
+                elseif side then words[#words + 1] = side.label .. " " .. (side.tip or "") end
             end
             for _, p in ipairs(r.parts or {}) do
                 assert(p.kind ~= "button", ch.name .. ": a button on a row")
                 if p.text then words[#words + 1] = p.text end
                 if p.cell then
-                    for _, o in ipairs(p.cell.choices()) do words[#words + 1] = o[2] end
+                    for _, o in ipairs(p.cell.choices()) do words[#words + 1] = o[2] .. " " .. (o.tip or "") end
                 end
             end
             local all = table.concat(words, " | ")
@@ -5722,35 +5795,6 @@ test("settings: an older file moves once - titles by what the sprees said, an Of
     eq(GK.db.rankGuild, "toast", "moved once: a pick made after it is kept")
 end)
 
--- The page holds GK.SETTINGS_ROOM under its heading (Options.lua: host), 570 across: a chapter taller runs
--- past the frame, and two controls on a line must not meet (a dropdown's art reaches 8 past it each side).
-test("settings: no chapter is taller than its page, no line's controls meet, and no words are cut", function()
-    local GK, chapters = bootSettings()
-    for _, ch in ipairs(chapters) do
-        local tall = 0
-        for _, r in ipairs(ch.rows) do
-            tall = tall + GK.SettingsRowHeight(r)
-            -- as wide as the game draws them, not our offline font: "Show them" is nine letters and was "Show the..."
-            -- in its 76 (the owner's screenshot, 2026-11-22). 8.8 a letter at 13, 6.9 at a dropdown's 12.
-            local first = r.parts and r.parts[1]
-            if first and r.label then
-                assert(#r.label * 8.8 <= first.x - 16, ("%s: %q would be cut"):format(ch.name, r.label))
-            end
-            local edge
-            for _, p in ipairs(r.parts or {}) do
-                if p.cell and p.w then
-                    local words = p.cell.text()
-                    assert(#words * 6.9 <= p.w - 33, ("%s: %q would be cut in its dropdown"):format(ch.name, words))
-                end
-                assert(not edge or p.x >= edge + 8, ("%s, %s: two controls meet"):format(ch.name, r.label))
-                if p.w then edge = p.x + p.w else edge = nil end
-            end
-            assert(not edge or edge <= 570, ("%s, %s: past the page"):format(ch.name, tostring(r.label)))
-        end
-        assert(tall <= GK.SETTINGS_ROOM, ("%s: its rows are %d tall, the page %d"):format(ch.name, tall, GK.SETTINGS_ROOM))
-    end
-end)
-
 -- FRIZQT__.TTF's advance per character in pixels at 11, 12 and 13, from the space (32) to "~" (126), read from the font
 -- with PIL (2026-12-02): per character they sum to a whole line's width exactly. The game draws FRIZQT about 11% wider
 -- than that (the shared brief: an offline render against the owner's screenshots), so a text is held to its room at that.
@@ -5778,12 +5822,56 @@ local function Lines(s, size, room)
     return n
 end
 
--- Words are cut where the game draws them (Options.lua): a help line is one line, cut with "..." past its room, a note
--- has 40 for two lines, a Quick setup choice's words two lines of 280 beside the dropdown, and a page's intro one line.
+-- The page holds GK.SETTINGS_ROOM under its heading (Options.lua: host), 566 across: a chapter taller runs past the
+-- frame, a box that begins before the last one ends draws over it, and two controls on a line must not meet (a
+-- dropdown's art reaches 8 past it each side). Every control ends at 555, the pages' one right edge (#129).
+test("settings: no page is taller than its room, no box over another, and every control ends at the right edge", function()
+    local GK, chapters = bootSettings()
+    for _, mode in ipairs({ "normal", "streamer", "private" }) do
+        GK.db.mode = mode
+        for _, ch in ipairs(chapters) do
+            local at, boxes, tall = GK.SettingsLayout(ch.rows)
+            assert(tall <= GK.SETTINGS_ROOM, ("%s: %d tall, the page %d"):format(ch.name, tall, GK.SETTINGS_ROOM))
+            local inBox, ends = 0, 0
+            for _, box in ipairs(boxes) do
+                assert(box.y >= ends, ch.name .. ": a box over the one before it")
+                ends = box.y + box.height
+                for i, r in ipairs(ch.rows) do
+                    if at[i] > box.y and at[i] < ends then
+                        inBox = inBox + 1
+                        assert(at[i] + GK.SettingsRowHeight(r) <= ends, ch.name .. ": a row runs out of its box")
+                    end
+                end
+            end
+            local want = 0
+            for i, r in ipairs(ch.rows) do
+                if i > 1 then
+                    assert(at[i] >= at[i - 1] + GK.SettingsRowHeight(ch.rows[i - 1]), ch.name .. ": two rows meet")
+                end
+                if r.kind ~= "head" and r.kind ~= "note" and r.kind ~= "beta" then want = want + 1 end
+                if r.kind == "line" then
+                    local last, edge = r.parts[#r.parts], nil
+                    -- but a warning with no sound to pick: its Show as stands under the others'
+                    local warns = ch.name == "Warnings" and #r.parts == 1
+                    eq(last.x + last.w, warns and 393 or 555, ("%s, %s: where it ends"):format(ch.name, r.label))
+                    for _, p in ipairs(r.parts) do
+                        assert(not edge or p.x >= edge + 8, ("%s, %s: two controls meet"):format(ch.name, r.label))
+                        edge = p.x + p.w
+                    end
+                end
+            end
+            eq(inBox, want, ch.name .. ": every setting in a box")
+        end
+    end
+end)
+
+-- Words are cut where the game draws them (Options.lua): a label and a help line are one line, cut with "..." where
+-- the row's first control begins, a note has two lines at most, and a page's intro ends before Defaults. A dropdown
+-- has 35 less than its width (the arrow's 26, and 9 before the words). Every text is read in each way of sharing.
 -- The Public board's help ran to 636 of its 526, cut even before the game widens it; One Death Note's help and Their
--- notes' were cut as the game draws them (found 2026-12-02). Every text is read as the page starts.
-test("settings: every help fits its line, every note and choice its two lines, every intro its one", function()
-    local _, chapters = bootSettings()
+-- notes' were cut as the game draws them (found 2026-12-02).
+test("settings: every label, help, dropdown, note and intro has room for its words", function()
+    local GK, chapters = bootSettings()
     local cut, looked = {}, 0
     local function Fits(ch, what, s, size, room, lines)
         if type(s) == "function" then s = s() end
@@ -5795,33 +5883,50 @@ test("settings: every help fits its line, every note and choice its two lines, e
                 math.floor(Wide(s, size)), lines, room)
         end
     end
-    for _, ch in ipairs(chapters) do
-        Fits(ch, "intro", ch.intro, 12, 570 - 12, 1)
-        for _, r in ipairs(ch.rows) do
-            if r.kind == "note" then
-                Fits(ch, "a note", r.text, 12, 570 - 20, 2)
-            elseif r.kind == "check" then
-                local room = 570 - (r.child and 30 or 0) - 44           -- TickBox: its words from 40, to 4 short of its end
-                Fits(ch, r.label, r.label, 13, room, 1)
-                Fits(ch, r.label, r.help, 11, room, 1)
-            elseif r.kind == "line" then
-                Fits(ch, r.label, r.help, 11, 570 - 20, 1)
-            elseif r.kind == "hidden" or r.kind == "button" then          -- its help, or with nobody hidden how to hide
-                Fits(ch, r.label, r.help, 11, 570 - 20, 1)
-                Fits(ch, r.label, r.empty, 11, 570 - 20, 1)
-                Fits(ch, r.button, r.button, 13, 190 - 24, 1)             -- its button: 190 wide, its words inside
-            elseif r.kind == "beta" then                                  -- BetaRow: two lines in the frame, 4 narrower
-                Fits(ch, r.label, r.text, 11, 570 - 4 - 20, 2)
-            elseif r.kind == "choice" then
-                Fits(ch, "a choice", r.says, 12, 570 - 280 - 10, 2)
-            elseif r.kind == "pair" then                                  -- PairRow: the left box 276 wide, the right 290
-                Fits(ch, r.left.label, r.left.help, 11, 280 - 4 - 44, 1)
-                Fits(ch, r.right.label, r.right.help, 11, 570 - 280 - 44, 1)
+    local EDGE, TICK = 555, 26
+    for _, mode in ipairs({ "normal", "streamer", "private" }) do
+        GK.db.mode = mode
+        for _, ch in ipairs(chapters) do
+            Fits(ch, "intro", ch.intro, 12, 564 - 96 - 4 - 8, 1)
+            for _, r in ipairs(ch.rows) do
+                local x = r.child and 28 or 12                            -- where the row's words begin (Say)
+                if r.kind == "note" then
+                    Fits(ch, "a note", r.text, 11, 566 - 8, r.lines)
+                elseif r.kind == "beta" then
+                    Fits(ch, r.label, r.text, 11, 566 - 24, 2)
+                elseif r.kind == "check" then
+                    Fits(ch, r.label, r.label, 13, EDGE - TICK - 4 - x, 1)
+                    Fits(ch, r.label, r.help, 11, EDGE - TICK - 4 - x, 1)
+                elseif r.kind == "line" then
+                    local tag = r.tag and Wide(r.tag, 11) + 8 + 8 or 0
+                    Fits(ch, r.label, r.label, 13, r.parts[1].x - 4 - x - tag, 1)
+                    Fits(ch, r.label, r.help, 11, r.parts[1].x - 4 - x, 1)
+                    for _, p in ipairs(r.parts) do
+                        if p.cell then
+                            for _, o in ipairs(p.cell.choices()) do
+                                if not o.sub then Fits(ch, r.label .. "'s menu", o[3] or o[2], 12, p.w - 35, 1) end
+                            end
+                            Fits(ch, r.label .. "'s menu", p.cell.missing, 12, p.w - 35, 1)
+                        end
+                    end
+                elseif r.kind == "link" then
+                    local text = r.value()
+                    Fits(ch, r.label, r.label .. text, 13, EDGE - 20 - 12 - 12, 1)
+                elseif r.kind == "hidden" or r.kind == "button" then      -- its help, or with nobody hidden how to hide
+                    Fits(ch, r.label, r.help, 11, EDGE - 130 - 40 - 4 - x, 1)
+                    Fits(ch, r.label, r.empty, 11, EDGE - 130 - 40 - 4 - x, 1)
+                    Fits(ch, r.button, r.button, 13, 130 - 24, 1)
+                elseif r.kind == "pair" then                              -- each half 283, its box at the same edge in it
+                    for _, side in ipairs({ r.left, r.right }) do
+                        Fits(ch, side.label, side.label, 13, 283 - 11 - TICK - 4 - 12, 1)
+                        assert(side.tip and not side.help, side.label .. ": what it does is under the mouse, two to a row")
+                    end
+                end
             end
         end
     end
     assert(#cut == 0, table.concat(cut, "\n"))
-    assert(looked > 60, "only " .. looked .. " texts looked at")
+    assert(looked > 300, "only " .. looked .. " texts looked at")
 end)
 
 -- Search (Options.lua, GK.SearchSettings): a row found by its words lands on its own chapter and row.
@@ -5831,7 +5936,7 @@ test("settings search: every named row is found by its label, on its own page", 
     for ci, ch in ipairs(chapters) do
         for ri, r in ipairs(ch.rows) do
             local labels = r.kind == "pair" and { r.left.label, r.right.label }
-                or ((r.kind == "check" or r.kind == "line" or r.kind == "fact") and r.label ~= "" and { r.label }) or {}
+                or ((r.kind == "check" or r.kind == "line" or r.kind == "hidden" or r.kind == "button") and { r.label }) or {}
             for _, label in ipairs(labels) do
                 local found
                 for _, h in ipairs(GK.SearchSettings(label, chapters)) do
@@ -5848,24 +5953,31 @@ end)
 test("settings search: help and a dropdown's words find a row, every word must match, a name comes first", function()
     local GK, chapters = bootSettings()
     local function first(text) local h = GK.SearchSettings(text, chapters)[1] return h and h.label end
-    -- in the help alone ("A medal for each tag")
-    eq(first("medal"), "Mark over Shame and Kudos players")
+    -- in the help alone ("Kudos medals show only out of combat")
+    eq(first("medal combat"), "Medals over Shame and Kudos players")
     -- in a dropdown's choices alone: "Not in combat in a dungeon or raid"
     local dungeon = {}
     for _, h in ipairs(GK.SearchSettings("dungeon", chapters)) do dungeon[h.label] = true end
     assert(dungeon["Show my notifications"] and dungeon["Show guildie notifications"], "the When dropdowns")
     -- each word, anywhere in it
-    eq(first("shame group"), "A Shame player joins my group")
+    eq(first("shame group"), "Shame player joins my group")
     -- a page's own name before rows that only say it
     local warnings = GK.SearchSettings("warnings", chapters)[1]
     eq(warnings.page, true)
     eq(warnings.label, "Warnings")
     eq(warnings.path, "Notifications")
     -- each row says where it lives, as the menu shows it
-    eq(GK.SearchSettings("medal", chapters)[1].path, "General > Nameplates & map")
-    eq(GK.SearchSettings("what you see", chapters)[1].path, "Quick setup")
-    -- Quick setup's dropdowns, by the heading over them
-    eq(first("what you share"), "What you share")
+    eq(GK.SearchSettings("medal", chapters)[1].path, "Interface > Nameplates & menus")
+    -- Quick setup's dropdowns, by the name of the box they are in
+    local see = GK.SearchSettings("what i see", chapters)[1]
+    eq(see.label .. ", " .. see.path, "Show on screen, Quick setup")
+    local share = GK.SearchSettings("what i share", chapters)
+    eq(share[1].path .. ", " .. share[1].label, "Sharing, What I share", "the page of that name first")
+    eq(share[2].path .. ", " .. share[2].label, "Quick setup, Share with others")
+    -- a line that only opens a page is not found beside the setting it is about
+    for _, h in ipairs(GK.SearchSettings("letters", chapters)) do
+        assert(h.path ~= "Quick setup" or h.label == "Show on screen", "Quick setup's own line: " .. h.label)
+    end
     -- nothing typed, nothing found; and what a pattern means is only words here
     eq(#GK.SearchSettings("   ", chapters), 0)
     eq(#GK.SearchSettings("%(", chapters), 0)
@@ -5891,7 +6003,7 @@ test("settings: a sound to pick for the warnings alone; what is a splash or toas
             end
         end
     end
-    eq(table.concat(menus, ", "), "Warnings:near, Warnings:shame, Warnings:target", "the sounds to pick")
+    eq(table.concat(menus, ", "), "Warnings:near, Warnings:target, Warnings:shame", "the sounds to pick")
     for _, key in ipairs({ "spreeSound", "rankSound", "orderSound", "revengeSound", "grudgeSound", "endedSound",
             "tormentorSound" }) do
         local box = Find(key)
@@ -6862,7 +6974,7 @@ end, {
     { "the wait", "    C_Timer.After(JOIN_AFTER, function()", "    C_Timer.After(0, function()" },
 })
 
-controlled("public: What you share Nothing keeps it off, and takes us out of the channel", function()
+controlled("public: What I share at Nothing keeps it off, and takes us out of the channel", function()
     local GK = boardOn()
     assert(W.channels.GKBounty)
     GK.db.mode = "private"
@@ -7110,7 +7222,7 @@ end, {
 
 -- The Public page's row for them (rule 5.5): what it counts, its button to their window (PublicBoard.lua, the
 -- smoke test plays it), and a search for it. The list stood on the page until 2026-12-03.
-test("settings: the Public page counts the hidden players and opens their window, and a search for hidden finds it", function()
+test("settings: the Public board page counts the hidden players and opens their window, and a search for hidden finds it", function()
     local GK, chapters = bootSettings()
     local row, at
     for ci, ch in ipairs(chapters) do
@@ -7119,7 +7231,7 @@ test("settings: the Public page counts the hidden players and opens their window
         end
     end
     assert(row, "no hidden players on the settings")
-    eq(at[3], "Public", "on the Public page")
+    eq(at[3], "Public board", "on the Public board page")
     eq(#row.list(), 0)
     GK.PublicHide(KARI)
     eq(row.list()[1].who, KARI)
@@ -7127,14 +7239,14 @@ test("settings: the Public page counts the hidden players and opens their window
     GK.OpenHiddenPlayers = function() opened = opened + 1 end
     row.open()
     eq(opened, 1, "its button opens the window")
-    eq(row.button, "Manage hidden players", "the owner's words for it (2026-12-03)")
+    eq(row.button, "Manage", "beside its label, which says what (#129)")
     local hit = GK.SearchSettings("hidden players", chapters)[1]
     assert(hit and hit.chapter == at[1] and hit.row == at[2], "a search finds the row")
 end)
 
 -- The rules on the Public page (2026-12-05): a row drawn as the hidden players' is, its button to the rules
 -- (PublicBoard.lua, GK.OpenPublicRules). Fails without it: the page had no way to them.
-controlled("settings: the Public page has Rules, its button opens them, and a search for rules finds it", function()
+controlled("settings: the Public board page has Rules, its button opens them, and a search for rules finds it", function()
     local GK, chapters = bootSettings()
     local row, at
     for ci, ch in ipairs(chapters) do
@@ -7143,7 +7255,7 @@ controlled("settings: the Public page has Rules, its button opens them, and a se
         end
     end
     assert(row, "no Rules on the settings")
-    eq(at[3], "Public", "on the Public page")
+    eq(at[3], "Public board", "on the Public board page")
     eq(row.button, "Read the rules")
     local opened = 0
     GK.OpenPublicRules = function() opened = opened + 1 end
@@ -7153,16 +7265,16 @@ controlled("settings: the Public page has Rules, its button opens them, and a se
     assert(hit and hit.chapter == at[1] and hit.row == at[2], "a search finds the row")
 end, {
     { "the row", "            RulesRow(),", "", "UI/Options.lua" },
-    { "searched", ' or r.kind == "button") then', ") then", "UI/Options.lua" },
+    { "searched", "hidden = true, button = true }", "hidden = true }", "UI/Options.lua" },
 })
 
 -- The beta said on the Public page (2026-12-03, mockup A): BETA by its name and the warning first, over the switch,
 -- and on no other page. Fails without it: no tag, no box.
-controlled("settings: the Public page says BETA by its name and warns first, over its switch, and no other page does", function()
+controlled("settings: the Public board page says BETA by its name and warns first, over its switch, and no other page does", function()
     local _, chapters = bootSettings()
     local public
     for _, ch in ipairs(chapters) do
-        if ch.name == "Public" then public = ch else
+        if ch.name == "Public board" then public = ch else
             eq(ch.tag, nil, ch.name .. ": no tag")
             for _, r in ipairs(ch.rows) do eq(r.kind == "beta", false, ch.name .. ": no beta box") end
         end
@@ -7173,29 +7285,29 @@ controlled("settings: the Public page says BETA by its name and warns first, ove
     eq(box.tag, "BETA")
     eq(box.label, "Expect problems")
     assert(box.text:find("can go missing", 1, true) and box.text:find("CurseForge", 1, true), box.text)
-    eq(public.rows[2].key, "publicBoard", "...and the switch under it")
-    eq(public.rows[2].help:find("beta", 1, true), nil, "the switch's help no longer says it: the box does")
+    eq(public.rows[2].kind .. "/" .. public.rows[3].key, "head/publicBoard", "...and the switch first under it")
+    eq(public.rows[3].help:find("beta", 1, true), nil, "the switch's help no longer says it: the box does")
 end, {
-    { "the chapter's tag", '        { group = "GENERAL", name = "Public", title = "Public board", tag = "BETA",',
-      '        { group = "GENERAL", name = "Public", title = "Public board",', "UI/Options.lua" },
+    { "the chapter's tag", 'title = "Public board", tag = "BETA",', 'title = "Public board",', "UI/Options.lua" },
     { "the box", "            BetaBox(),", "", "UI/Options.lua" },
 })
 
--- Its target near (rule 7.5): on the Public page, off to begin with, locked while the board is off.
-test("settings: the Public page's target near is off to begin with and locked while the board is off", function()
+-- Its target near (rule 7.5): on Warnings with the others since #129, off to begin with, locked while the board is off.
+test("settings: a public target near is off to begin with and locked while the board is off", function()
     local GK, chapters = bootSettings()
     local row
     for _, ch in ipairs(chapters) do
         for _, r in ipairs(ch.rows) do
-            if ch.name == "Public" and r.label == "A public kill order target is near" then row = r end
+            if ch.name == "Warnings" and r.label == "Public kill order target is near" then row = r end
         end
     end
-    assert(row, "no target near on the Public page")
+    assert(row, "no target near on Warnings")
     local cell = row.parts[1].cell
     eq(cell.get(), "off", "off to begin with")
     eq(cell.enabled(), false, "the board off: locked")
     GK.db.publicBoard = true
     eq(cell.enabled(), true, "the board on: it can be set")
+    eq(row.enabled(), true, "...and its words lit again")
     cell.set("chat")
     eq(GK.WarnStyle("alertPublicNear"), "chat")
 end)
@@ -8797,7 +8909,7 @@ controlled("public orders: a sighting of an order's target - ours goes out from 
     W.advance(5)
     eq(#Sent("S"), 1, "unticked")
     GK.db.publicReport = nil
-    -- where we stand is our location: not with What you share at Everything but my location, nor at Nothing
+    -- where we stand is our location: not with What I share at Everything but my location, nor at Nothing
     for _, mode in ipairs({ "streamer", "private" }) do
         GK.db.mode = mode
         GK.PublicSighted(GANK)
@@ -10063,10 +10175,10 @@ test("settings: Window size under Theme, 80% to 150%, and a pick redraws the win
     onScreen(1365, 768, function()
         local GK, chapters, Find = bootSettings()
         local cell, ch = Find("windowScale")
-        eq(ch.name, "Appearance")
+        eq(ch.name, "Windows & buttons")
         local labels = {}
         for _, r in ipairs(ch.rows) do labels[#labels + 1] = r.label or "-" end
-        eq(labels[1] .. ", " .. labels[2], "Theme, Window size", "under Theme")
+        eq(labels[2] .. ", " .. labels[3], "Theme, Window size", "under Theme")
         local words = {}
         for _, o in ipairs(cell.choices()) do words[#words + 1] = o[2] end
         eq(table.concat(words, " "), "80% 90% 100% 110% 120% 130% 140% 150%")
