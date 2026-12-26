@@ -1392,8 +1392,12 @@ test("sync: nothing is queued or sent while the guild's name is unknown", functi
     W.advance(5)
     eq(#W.takeSent(), 0)
     W.guildKey = nil
-    W.advance(20)
+    W.advance(10)
     eq(#W.takeSent(), 0, "and it was not held for later either")
+    -- it was written down with no guild's: half a minute after login it is found, and is the guild's (#130)
+    W.advance(10)
+    eq(#GK.NotesOf(GANK), 1, "on the guild's list")
+    eq(#W.takeSent(), 1, "and said there")
     -- the question at login waits for the name
     local GK2 = boot()
     W.guildKey = false
@@ -5319,7 +5323,8 @@ test("settings: Quick setup first, eight pages in three groups, and every saved 
         targetedBy = "Warnings", near = "Warnings", shame = "Warnings", target = "Warnings", warnSounds = "Warnings",
         alertPublicNear = "Warnings", alertPublicSeen = "Warnings",
         anyLetters = "Letters", letters = "Letters", myLetters = "Letters", keepLetters = "Letters",
-        share = "What I share", shareOutside = "What I share", autoOrders = "What I share",
+        share = "What I share", shareNotes = "What I share", shareOutside = "What I share",
+        autoOrders = "What I share",
         deathNoteShared = "What I share",
         publicBoard = "Public board", publicReport = "Public board",
         tooltip = "Nameplates & menus", plateMarks = "Nameplates & menus", plateNotes = "Nameplates & menus",
@@ -10057,6 +10062,321 @@ end, {
       "Core/Guild.lua" },
     { "gold filled in", "        p.amount = mine and mine.reward or (p.earlier and p.earlier.reward) or 0\n",
       "        p.amount = mine and mine.reward or 0\n", "UI/Post.lua" },
+})
+
+-- ---------------------------------------------------------------------------
+-- Shame and Kudos follow you (#130): "hvis du leaver guild, så følger dine egne medvidere kanskje. og joiner ny guild så
+-- sendes de til guilden? leaver de så fjernes de fra guidlen?" and "det må være noe i settings for dette også" (the
+-- owner, 2026-12-26).
+-- ---------------------------------------------------------------------------
+local NOTES = "Core/Notes.lua"
+
+--- What went out on the notes' prefix since the last look, by its letter: { N = 2, L = 1, ... }.
+local function saidOf()
+    local by = {}
+    for _, m in ipairs(W.takeSent()) do
+        if m.prefix == "GrudgeNotes" then by[m.text:sub(1, 1)] = (by[m.text:sub(1, 1)] or 0) + 1 end
+    end
+    return by
+end
+
+--- Long past login, nothing waiting: with two of mine (a note on Shame with its mark, and a kudos), Kari's note on the
+--- first, and my vote on it.
+local function listsOfMine(opts)
+    local GK, LIB = bootOrders()
+    W.LIB.Debounce = function(_, _, fn) fn() end
+    W.advance(40)
+    local mine = assert(GK.AddNote(GANK, "took the chest", "Ninja looter", "watch", { c = "ROGUE", l = 60 }))
+    GK.PutOn(NICE, "kudos", true)
+    W.receive(GK, KARI, msg("N", 1, GANK, 7, B + 10, "", "Toxic", "ROGUE", "Human", 60, "Kari's own"))
+    eq(GK.VoteNote(GANK, KARI, 7, 1), true, "my vote on Kari's")
+    W.advance(10)
+    W.takeSent()
+    return GK, LIB, mine
+end
+
+--- Into another guild, or none (false): the client's own events, and the wait after them.
+local function guildIs(LIB, name)
+    W.inGuild, W.guildKey = name ~= false, name or nil
+    LIB.fire("PLAYER_GUILD_UPDATE")
+    W.advance(11)
+end
+
+controlled("lists follow: my marks and notes come along out of a guild and into the next, which is told once", function()
+    local GK, LIB = listsOfMine()
+    local first = GK.Store()
+    ERR_GUILD_LEAVE_RESULT = "You have left the guild."
+    GK.WatchLeaving()
+    LIB.fire("CHAT_MSG_SYSTEM", ERR_GUILD_LEAVE_RESULT)
+    guildIs(LIB, false)
+    assert(GK.Store() ~= first, "no guild: another store")
+    local notes = GK.NotesOf(GANK)
+    eq(#notes, 1, "with no guild: my note, not Kari's")
+    eq(notes[1].text, "took the chest")
+    eq(notes[1].mine, true)
+    eq(GK.Person(GANK).c, "ROGUE", "and what I know of the player")
+    eq(GK.MyMark(NICE), "kudos", "my kudos too")
+    eq(first.people[GANK].notes[ME], nil, "not in the old guild's any more")
+    eq(first.people[GANK].notes[KARI][7].text, "Kari's own", "where Kari's stays")
+    eq(first.people[NICE], nil, "a player only I had written on is gone from it")
+    eq(next(saidOf()), nil, "nobody to tell")
+    -- a new guild
+    guildIs(LIB, "Other-Realm")
+    W.advance(30)
+    eq(#GK.NotesOf(GANK), 1, "my note is on the new guild's list")
+    eq(GK.MyMarkHas(GANK, "watch"), true, "with its mark")
+    eq(GK.db.guilds["-"].people[GANK], nil, "moved, not copied")
+    local said = saidOf()
+    eq(said.N, 1, "the new guild hears the note")
+    eq(said.L, 2, "and both marks")
+    eq(said.V, nil, "not my vote: Kari's note isn't here")
+    LIB.fire("GUILD_ROSTER_UPDATE")
+    LIB.fire("PLAYER_GUILD_UPDATE")
+    GK.NotesSettle()                                    -- as at the next login
+    W.advance(120)
+    eq(next(saidOf()), nil, "once")
+end, {
+    { "brought along", "                if s ~= here then n = n + Bring(key, p, me, me) end" .. NL, "", NOTES },
+    { "after a change", "    C_Timer.After(10, GK.NotesSettle)                 -- not at once: the client can say no guild for a moment" .. NL,
+      "", NOTES },
+    { "told", "    QueueSnapshot(true)" .. NL, "", NOTES },
+    { "once", "    if came == 0 and (was == nil or was == guild) and hidden == (GK.char.notesHidden == true) then return end" .. NL,
+      "", NOTES },
+    { "what I know of them", "    if q and q ~= p then Learn(q, p, true) end" .. NL, "", NOTES },
+})
+
+controlled("lists follow: kicked while offline, and in another guild at login: they come along; a first login says nothing",
+function()
+    local GK, LIB = listsOfMine()
+    local db, char = GK.db, GK.char
+    -- the same guild at the next login, with this version for the first time: nothing to say
+    char.notesIn = nil
+    GK, LIB = boot({ me = ME, db = db, char = char })
+    W.advance(60)
+    local said = saidOf()
+    eq(said.Q, 1, "the question at login")
+    eq(said.N or said.L or said.X, nil, "and nothing else: the guild has mine")
+    -- another guild at the login after
+    db, char = GK.db, GK.char
+    GK, LIB = boot({ me = ME, db = db, char = char })
+    W.guildKey = "Third-Realm"
+    W.advance(60)
+    eq(#GK.NotesOf(GANK), 1, "my note came along")
+    said = saidOf()
+    eq(said.N, 1, "and is told")
+    eq(said.L, 2)
+end, {
+    { "at login", "    C_Timer.After(30, GK.NotesSettle)" .. NL, "", NOTES },
+    { "a first login", "(was == nil or was == guild)", "was == guild", NOTES },
+})
+
+controlled("lists follow: back in the same guild at once, everything is said again: guildmates took it off", function()
+    local GK, LIB = listsOfMine()
+    W.advance(30)
+    GK.NotesSettle()                                    -- where they are: this guild
+    saidOf()
+    ERR_GUILD_LEAVE_RESULT = "You have left the guild."
+    GK.WatchLeaving()
+    LIB.fire("CHAT_MSG_SYSTEM", ERR_GUILD_LEAVE_RESULT)
+    W.inGuild = false
+    LIB.fire("PLAYER_GUILD_UPDATE")
+    W.advance(2)
+    guildIs(LIB, nil)                                   -- the first guild again, before anything was moved
+    W.advance(30)
+    local said = saidOf()
+    eq(said.N, 1, "the note again")
+    eq(said.L, 2, "and the marks")
+end, {
+    { "leaving is known", "    if gone then GK.char.notesIn = false end ", "    ", "Core/Guild.lua" },
+})
+
+controlled("lists follow: the newer of two copies stays, and what there is no room for stays where it was", function()
+    local GK, LIB = listsOfMine()
+    local first = GK.Store()
+    local id = next(first.people[GANK].notes[ME])
+    -- the next guild's store has a newer deletion of the same note, and twenty of mine on somebody else
+    W.guildKey = "Other-Realm"
+    local put = GK.NotesPut
+    put.Note(GANK, ME, id, { ts = time() + 5, del = true })
+    for i = 1, 20 do put.Note("Full One", ME, i, { text = "n" .. i, ts = B + i }) end
+    first.people["Full One"] = { n = "Full One", marks = {}, votes = {},
+        notes = { [ME] = { [500] = { text = "one too many", ts = B + 1 } } } }
+    guildIs(LIB, "Other-Realm")
+    eq(#GK.NotesOf(GANK), 0, "deleted here since: not brought back")
+    eq(first.people[GANK].notes[ME], nil, "and the older copy is gone")
+    eq(#GK.NotesOf("Full One"), 20, "twenty is the most on one player")
+    eq(first.people["Full One"].notes[ME][500].text, "one too many", "the one too many is not lost")
+end, {
+    { "the newer", "(notes[id] and notes[id].ts >= note.ts) or Put.Note(key, me, id, note)", "Put.Note(key, me, id, note)", NOTES },
+    { "not lost", "or Put.Note(key, me, id, note) then", "or Put.Note(key, me, id, note) or true then", NOTES },
+})
+
+controlled("lists follow: Share my Shame and Kudos off, or Nothing: X goes out and no more of mine; on again, everything",
+function()
+    local GK, LIB = listsOfMine()
+    GK.db.shareNotes = false
+    GK.NotesSettle()
+    W.advance(10)
+    local said = saidOf()
+    eq(said.X, 1, "guildmates are told to take mine off")
+    eq(said.N or said.L or said.V, nil)
+    eq(#GK.NotesOf(GANK), 2, "still on my own list, beside Kari's")
+    -- what I write now is mine alone
+    local own = assert(GK.AddNote("Quiet One", "for me", nil, "watch"))
+    GK.VoteNote(GANK, KARI, 7, -1)
+    GK.DeleteNote("Quiet One", own.id)
+    W.advance(10)
+    eq(next(saidOf()), nil, "nothing of it goes out")
+    -- a guildmate who was offline when I turned it off asks at their login
+    W.receive(GK, EDVARD, "Q;1")
+    W.advance(20)
+    said = saidOf()
+    eq(said.X, 1, "answered with X")
+    eq(said.N or said.L or said.V, nil, "and nothing else")
+    GK.NotesSettle()
+    W.advance(10)
+    eq(next(saidOf()), nil, "said once, not at every look")
+    -- on again
+    GK.db.shareNotes = true
+    GK.NotesSettle()
+    W.advance(20)
+    said = saidOf()
+    eq(said.X, nil)
+    eq(said.N, 2, "both notes, the one deleted since among them")
+    eq(said.L, 3)
+    eq(said.V, 1)
+    -- What I share at Nothing is the same
+    GK.db.mode = "private"
+    eq(GK.SharesNotes(), false)
+    GK.NotesSettle()
+    W.advance(10)
+    eq(saidOf().X, 1, "Nothing: X as well")
+end, {
+    { "the switch", "GK.db.shareNotes ~= false and ", "", "Core/Core.lua" },
+    { "Nothing", "function GK.SharesNotes() return GK.db.shareNotes ~= false and GK.Mode() ~= \"private\" end",
+      "function GK.SharesNotes() return GK.db.shareNotes ~= false end", "Core/Core.lua" },
+    { "what I write", "local function SendMine(text) return GK.SharesNotes() and Send(text) end",
+      "local function SendMine(text) return Send(text) end", NOTES },
+    { "the answer", "    local people = GK.SharesNotes() and Tables().people" .. NL, "    local people = Tables().people" .. NL, NOTES },
+    { "said once", "    GK.char.notesHidden = hidden or nil" .. NL, "", NOTES },
+})
+
+controlled("lists follow: turned off with my changes still waiting to go out, they don't", function()
+    local GK = listsOfMine()
+    for i = 1, 10 do GK.AddNote("Waiting " .. i, "n") end
+    W.advance(1)
+    saidOf()
+    GK.db.shareNotes = false
+    GK.NotesSettle()
+    W.advance(20)
+    local said = saidOf()
+    eq(said.N, nil, "none of what waited")
+    eq(said.X, 1)
+end, {
+    { "what waits", "    KeepWaiting(function(e) return e.text:sub(1, 1) == \"Q\" or e.text:sub(1, 1) == \"W\" end)" .. NL, "", NOTES },
+})
+
+controlled("lists follow: a guildmate who leaves, or says X, takes theirs off my client; their own word brings it back",
+function()
+    local GK, LIB = listsOfMine()
+    ERR_GUILD_LEAVE_S, ERR_GUILD_REMOVE_SS = "%s has left the guild.", "%s has been kicked out of the guild by %s."
+    GK.WatchLeaving()
+    local note = msg("N", 1, GANK, 7, B + 10, "", "Toxic", "ROGUE", "Human", 60, "Kari's own")
+    local mark = msg("L", 1, "Only Kari's", "watch", B + 10, "", "MAGE", "Gnome", 60)
+    local mine = next(GK.Person(GANK).notes[ME])
+    W.receive(GK, KARI, mark)
+    W.receive(GK, KARI, msg("V", 1, GANK, ME, mine, 1, B + 12))
+    W.receive(GK, EDVARD, msg("L", 1, GANK, "watch", B + 11, "", "ROGUE", "Human", 60))
+    eq(GK.NoteScore(GANK, ME, mine), 1, "Kari's vote on mine")
+    local function gone(how)
+        eq(#GK.NotesOf(GANK), 1, how .. ": Kari's note is off")
+        eq(GK.IsNoted("Only Kari's"), false, how .. ": and the player only Kari had on a list")
+        eq(GK.Person("Only Kari's"), nil)
+        eq(GK.NoteScore(GANK, ME, mine), 0, how .. ": and the vote")
+        eq(#GK.ListsOf(GANK).watch, 2, how .. ": mine and Edvard's marks stay")
+    end
+    W.receive(GK, KARI, "X;1")
+    gone("X")
+    W.receive(GK, KARI, note)
+    W.receive(GK, KARI, mark)
+    W.receive(GK, KARI, msg("V", 1, GANK, ME, mine, 1, B + 12))
+    eq(#GK.NotesOf(GANK), 2, "shared again: the same words, as old as they are")
+    eq(GK.IsNoted("Only Kari's"), true)
+    local changes = W.changes
+    LIB.fire("CHAT_MSG_SYSTEM", "Kari has left the guild.")
+    gone("left")
+    assert(W.changes > changes, "and the windows are told")
+end, {
+    { "X", ", X = OnHidden }", " }", NOTES },
+    { "leaving", "    local wrote = GK.DropNotes and GK.DropNotes(who) or 0" .. NL, "    local wrote = 0" .. NL, "Core/Guild.lua" },
+    { "the votes", "                group[who], n = nil, n + 1" .. NL, "", NOTES },
+    { "an empty player", "        if IsEmpty(p) then people[key] = nil end" .. NL, "", NOTES },
+})
+
+controlled("lists follow: a whole roster without the author takes theirs off; never my own characters', whose only copy it is",
+function()
+    local GK = listsOfMine()
+    local people = GK.Store().people
+    GK.db.alts["Grimbold Ashfist"] = { side = "Alliance" }
+    GK.db.renamedFrom = { ["Meyer Oldname"] = 1 }
+    for _, who in ipairs({ "Grimbold Ashfist", "Meyer Oldname", EDVARD }) do
+        GK.NotesPut.Mark(GANK, who, { list = "watch", ts = B + 1 })
+    end
+    W.receive(GK, KARI, msg("L", 1, NICE, "kudos", B + 10))
+    W.LIB.guildHeard = {}
+    local rows = { ME, KARI }
+    GetNumGuildMembers = function() return #rows end
+    GetGuildRosterInfo = function(i) return rows[i] end
+    GK.CheckRoster()
+    eq(people[GANK].marks[EDVARD], nil, "Edvard isn't in the guild: his mark is off")
+    assert(people[GANK].notes[KARI], "Kari is: hers stay")
+    assert(people[GANK].notes[ME], "mine")
+    assert(people[GANK].marks["Grimbold Ashfist"], "my other character's, in another guild now")
+    assert(people[GANK].marks["Meyer Oldname"], "and what I wrote under my old name")
+end, {
+    { "authors asked", "            if not members[who] then gone[who] = true end" .. NL, "", "Core/Guild.lua" },
+    { "my own", "    if (GK.db.alts or NONE)[who] or (GK.db.renamedFrom or NONE)[who] then return 0 end" .. NL, "", NOTES },
+})
+
+controlled("lists follow: a renamed character's notes and marks are its own under the new name", function()
+    local GK = listsOfMine()
+    GK.NotesPut.Note(GANK, "Meyer Oldname", 42, { text = "from before the rename", ts = B + 1 })
+    GK.NotesPut.Mark("Old Foe", "Meyer Oldname", { list = "watch", ts = B + 1 })
+    eq(GK.NotesFollow("Meyer Oldname"), 2)
+    eq(GK.Person(GANK).notes[ME][42].text, "from before the rename")
+    eq(GK.Person(GANK).notes["Meyer Oldname"], nil)
+    eq(GK.MyMark("Old Foe"), "watch")
+end, {
+    { "the old name's", "                if was and was ~= me then n = n + Bring(key, p, was, me) end" .. NL, "", NOTES },
+})
+
+-- The box and What I share both reach the guild at once (#130)
+controlled("settings: Share my Shame and Kudos and What I share tell the guild at once", function()
+    local GK, _, Find = bootSettings()
+    GK.SendBoard = GK.SendBoard or function() end
+    W.advance(40)
+    W.takeSent()
+    local function sentX()
+        W.advance(5)
+        for _, m in ipairs(W.takeSent()) do
+            if m.text == "X;1" then return true end
+        end
+        return false
+    end
+    local box, share = Find("shareNotes"), Find("mode")
+    eq(box.get(), true, "on in a new install")
+    box.set(false)
+    eq(sentX(), true, "the box off")
+    box.set(true)
+    eq(sentX(), false, "on again")
+    share.set("private")
+    eq(sentX(), true, "What I share at Nothing")
+    eq(box.enabled(), false, "which locks the box")
+end, {
+    { "the box", "When off, only you see them.\", false, function() GK.NotesSettle() end)),", "When off, only you see them.\")),",
+      "UI/Options.lua" },
+    { "Nothing", "        GK.NotesSettle()                                  -- and Shame and Kudos: taken off the guild's, or sent again", "",
+      "UI/Options.lua" },
 })
 
 -- ---------------------------------------------------------------------------

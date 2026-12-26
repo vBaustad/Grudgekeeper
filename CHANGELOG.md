@@ -5,6 +5,8 @@
 - **Settings.** The settings now have 9 pages instead of 12, with related settings together in boxes. The right-click menu is under Nameplates & menus, the Death Note setting is under What I share, and the theme, window size, minimap button and screenshots are under Windows & buttons.
 - **Quick setup.** Click a line under What I see or What I share to open the page where you change it.
 - **Defaults.** Each settings page has a new Defaults button that resets that page.
+- **Shame and Kudos follow you.** When you change guild, your own Shame and Kudos and your notes now come with you, and your new guild sees them. When a guildmate leaves your guild, theirs disappear from your lists.
+- **Share my Shame and Kudos.** A new setting under What I share. Turn it off, and only you see the players you add. What I share set to Nothing now keeps them to yourself too. Guildmates need this version for it to work.
 
 ## 1.18.1
 

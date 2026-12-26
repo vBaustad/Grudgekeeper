@@ -449,7 +449,7 @@ GK.debugAll = ALL            -- for tools/smoke_grudgekeeper.py
 -- The settings are the mode's only for the moment itself: yours are back before anything is drawn. In a block: the
 -- file's locals.
 do
-    local SETTINGS = { "anyLetters", "letters", "myLetters", "keepLetters", "share", "shareOutside", "autoOrders",
+    local SETTINGS = { "anyLetters", "letters", "myLetters", "keepLetters", "share", "shareNotes", "shareOutside", "autoOrders",
         "alertNear", "watchNearby", "watchGroup", "kudosGroup", "targetedBy", "plateMarks", "plateNotes", "mapPins", "mode",
         "spreeMine", "spreeGuild", "spreeGuildFrom", "rankMine", "rankGuild", "rankGuildFrom", "orderMine",
         "orderDone", "spreeEnded", "spreeEndedGuild", "spreeTormentor", "spreeTormentorGuild", "revengeMine",

@@ -318,6 +318,7 @@ function GK.TakeOverRenamed(oldKey, sure)
         if type(g) == "table" and type(g.board) == "table" then g.board[oldKey] = nil end
     end
     MoveEntryKeys(oldKey, me)
+    if GK.NotesFollow then GK.NotesFollow(oldKey) end      -- the notes and marks written under the old name (Notes.lua)
     GK.WriteAltCopy()
     GK.Changed()
     return true, brought
