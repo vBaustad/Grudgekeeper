@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **War Map.** Kills your guildmates made while you were offline now show up in Guild the next time you're both online. If you lose your saved files, your new kills now add to the ones your guildmates already see. Reported on CurseForge.
+- **Lost saved files.** If your saved files are lost in a crash or deleted, your score now comes back from your guild. It needs two guildmates online who have this version and had your score.
+
 ## 1.18.1
 
 - **Kill on sight.** A guild kill order that lasts forever. Its bounty pays for the next kill only, and then guildmates can add more gold. Suggested on CurseForge.
