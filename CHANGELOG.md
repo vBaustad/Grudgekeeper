@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Last names.** Everyone's last name now shows, even when you hide your own with My Secondary Name in the game's options. Reported on CurseForge.
+
 ## 1.18.1
 
 - **Kill on sight.** A guild kill order that lasts forever. Its bounty pays for the next kill only, and then guildmates can add more gold. Suggested on CurseForge.
