@@ -3809,7 +3809,7 @@ test("one guildie cannot add to our own record, and a part claiming more than it
     eq(GK.Store().board[GANK].parts, nil, "a guildie's own B with a part no kill could make: the part is not read")
 end)
 
-test("the answer gives whoever asked their own row back, once", function()
+test("the answer gives whoever asked their own row back, until two guildies have", function()
     local GK, B, R = bootPCs()
     B(KARI, 26, 21, 4, part("aaaaaa", true, 26, 21, 4))
     W.takeSent()
@@ -3822,13 +3822,22 @@ test("the answer gives whoever asked their own row back, once", function()
     end
     assert(mine, "Kari's own row went back to her; sent: " .. table.concat(all, " | "))
     assert(mine:sub(-#";aaaaaa:1:26:21:4:0:::::") == ";aaaaaa:1:26:21:4:0:::::", "with its parts last: " .. mine)
-    -- she asks again, and another guildie passes her row on before we would: we don't say it twice
-    GK.ReceiveForTest("Grudgekeeper", msg("Q", 1), "GUILD", KARI)
-    R(EDVARD, KARI, 26, 21, 4, part("aaaaaa", true, 26, 21, 4))
-    W.advance(40)
-    for _, m in ipairs(W.takeSent()) do
-        assert(m.text:sub(1, #("R;1;" .. KARI)) ~= "R;1;" .. KARI, "said again: " .. m.text)
+    -- She asks again, and others pass her row on before we would. She takes a part only as far as two of us say it, so
+    -- one is not enough, nor a second whose copy is older than ours (#134: the first alone silenced everyone else).
+    local function SaidAfter(...)
+        GK.ReceiveForTest("Grudgekeeper", msg("Q", 1), "GUILD", KARI)
+        for i, kills in ipairs({ ... }) do
+            R(i == 1 and EDVARD or "Guildie " .. i, KARI, 26, 21, 4, part("aaaaaa", true, 26, kills, 4))
+        end
+        W.advance(40)
+        for _, m in ipairs(W.takeSent()) do
+            if m.text:sub(1, #("R;1;" .. KARI)) == "R;1;" .. KARI then return true end
+        end
+        return false
     end
+    eq(SaidAfter(21), true, "one guildie before us: ours too")
+    eq(SaidAfter(21, 20), true, "a second with an older copy: ours too")
+    eq(SaidAfter(21, 21), false, "two before us: not a third time")
 end)
 
 -- ---------------------------------------------------------------------------

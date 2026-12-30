@@ -7,6 +7,8 @@
 - **Defaults.** Each settings page has a new Defaults button that resets that page.
 - **Shame and Kudos follow you.** When you change guild, your own Shame and Kudos and your notes now come with you, and your new guild sees them. When a guildmate leaves your guild, theirs disappear from your lists.
 - **Share my Shame and Kudos.** A new setting under What I share. Turn it off, and only you see the players you add. What I share set to Nothing now keeps them to yourself too. Guildmates need this version for it to work.
+- **War Map.** Kills your guildmates made while you were offline now show up in Guild the next time you're both online. If you lose your saved files, your new kills now add to the ones your guildmates already see. Reported on CurseForge.
+- **Lost saved files.** If your saved files are lost in a crash or deleted, your score now comes back from your guild. It needs two guildmates online who have this version and had your score.
 - **Last names.** Everyone's last name now shows, even when you hide your own with My Secondary Name in the game's options. Reported on CurseForge.
 
 ## 1.18.1
