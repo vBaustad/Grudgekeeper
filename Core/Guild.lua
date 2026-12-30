@@ -1121,7 +1121,8 @@ end
 --- A guildmate left the guild, or was removed from it: their open orders come down and their shares come out of the
 --- open orders' pots. On this client only - each guildmate's decides from what it saw itself, and an order taken
 --- down so is never passed on (Answer). The poster's own word that it is open puts it back up (ApplyOrder): they
---- are in the guild after all, or back in it. How many orders it changed.
+--- are in the guild after all, or back in it. What they wrote on Shame and Kudos goes too (Notes.lua, #130). How many
+--- orders it changed.
 function GK.LeftGuild(who)
     if type(who) ~= "string" or who == "" or GK.Secret(who) or LIB.IsMyStoredName(who) then return 0 end
     local now, n = time(), 0
@@ -1137,10 +1138,9 @@ function GK.LeftGuild(who)
             end
         end
     end
-    if n > 0 then
-        Touched()
-        GK.Changed()
-    end
+    local wrote = GK.DropNotes and GK.DropNotes(who) or 0
+    if n > 0 then Touched() end
+    if n + wrote > 0 then GK.Changed() end
     return n
 end
 
@@ -1149,6 +1149,7 @@ end
 --- its own, which the client says for a while after login - only the game's own line, or a guild named.
 function GK.CheckOwnGuild(gone)
     if GK.testMode or not (GK.char and GK.db and GK.db.guilds) then return end
+    if gone then GK.char.notesIn = false end           -- no guild has our notes now, this one again or not (Notes.lua)
     local now = LIB.GuildKey()
     if now and now:sub(-1) == "-" then now = nil end
     local was = GK.char.ordersIn
@@ -1170,7 +1171,7 @@ function GK.CheckOwnGuild(gone)
     if now and not gone then GK.char.ordersIn = now end
 end
 
---- A whole roster without a guildmate whose open order or share we hold: they left while we were away. Only a whole
+--- A whole roster without a guildmate whose open order, share, note or mark we hold: they left while we were away. Only a whole
 --- one - a name read for every member the client counts, ours among them, so the roster spells names as our orders
 --- do - and never one heard on the guild's channel this session (LIB.KnownGuildie).
 function GK.CheckRoster()
@@ -1193,6 +1194,11 @@ function GK.CheckRoster()
             for backer in pairs(o.pot or {}) do
                 if not members[backer] then gone[backer] = true end
             end
+        end
+    end
+    if GK.NoteAuthors then
+        for who in pairs(GK.NoteAuthors()) do
+            if not members[who] then gone[who] = true end
         end
     end
     for who in pairs(gone) do

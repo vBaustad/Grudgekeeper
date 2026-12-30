@@ -128,6 +128,9 @@ leaderboard, and kill orders with a bounty on them.
 - A Kudos player wears a medal for each tag over their nameplate, out of combat and out in the world, and a
   Shame player a badge for each of theirs, in a fight too. One player can be on both lists, with a row for each
   (Shame's on top), and each list keeps its own tags. The badges and both lists are dakristia's.
+- Your own Shame and Kudos and your notes come with you when you change guild. Your new guild sees them, and they
+  disappear from the old guild's lists. To keep them to yourself, turn off **Share my Shame and Kudos** (Settings,
+  What I share). Guildmates need this version too.
 
 Forever closes the combat log to addons. Grudgekeeper counts what the client does hand over: your
 group's killing blows (`PARTY_KILL`), an enemy player's death when someone else finished them (`UNIT_DIED`),
