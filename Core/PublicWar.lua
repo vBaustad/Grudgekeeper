@@ -4,7 +4,7 @@
 -- 2026-12-17): long enough to take ground, short enough to catch up with someone.
 -- The owner asked for it ("skal vi legge til en public også ... så kan alle på serveren krige om områder") and picked A
 -- in all three choices, 2026-12-17 ("Yes, A for all"): players hold zones, not guilds; ours goes at most once an hour;
--- and only with the board on and What you share at Everything. The page is UI/WarMap.lua's, beside Mine and Guild.
+-- and only with the board on and What I share at Everything. The page is UI/WarMap.lua's, beside Mine and Guild.
 -- One message, about the sender's own count, nothing relayed and no ask and answer (rules 5.1, 9.2):
 --   M;1;level;class;roundId;side;zone,count;zone,count;...
 --        up to MAX_ZONES zones, the ones with the most, each by its map id on the War Map; about 210 of the 255 bytes

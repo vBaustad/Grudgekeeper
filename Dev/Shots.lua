@@ -443,9 +443,9 @@ local SHOTS = {
         GK.OpenOptions("Warnings")
         return GK.LedgerFrames()
     end },
-    -- Mode, and what you share (2026-11-23): Normal, Streamer or Private
-    { "settings-sharing", "Settings: Sharing", function()
-        GK.OpenOptions("Sharing")
+    -- what you share with others (2026-11-23)
+    { "settings-sharing", "Settings: What I share", function()
+        GK.OpenOptions("What I share")
         return GK.LedgerFrames()
     end },
     -- a guildie's profile, in its own window (Profile.lua)

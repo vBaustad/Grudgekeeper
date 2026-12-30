@@ -869,7 +869,7 @@ local function Seen(target, by, m, x, y, now)
 end
 
 --- A target on our own order, or on one we put gold on, seen by someone else: a line on screen, at most once in ten
---- minutes for each target, from its row on Settings, Public (off to begin with). Not for a target whose orders we hid
+--- minutes for each target, from its row on Settings, Warnings (off to begin with). Not for a target whose orders we hid
 --- (rule 5.7).
 local function SeenWarning(target, m, now)
     if GK.WarnStyle("alertPublicSeen") == "off" then return end
@@ -893,7 +893,7 @@ end
 --- every poster we hid (rule 5.5), and not without a spot on a map we know.
 function GK.PublicSighted(key)
     if not key or not GK.db or GK.db.publicReport == false or not (GK.PublicActive and GK.PublicActive()) then return end
-    -- where we stand is our location: only with What you share at Everything ("Everything but my location" promises
+    -- where we stand is our location: only with What I share at Everything ("Everything but my location" promises
     -- "never your location or where you spot targets", Options.lua; found in the read before 1.17.3's tag)
     if not GK.SharesPlace() then return end
     if not OpenTargets()[key] then return end

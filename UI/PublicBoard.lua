@@ -471,7 +471,7 @@ function GK.PublicScoreCard(who)
 end
 
 -- ---------------------------------------------------------------------------
--- Hidden players: the small window Settings' Public page opens
+-- Hidden players: the small window Settings' Public board page opens
 -- ---------------------------------------------------------------------------
 -- "gjør listen til et nytt vindu. en knapp som er "manage hidden players" elns som åpner et lite vindu med liste som man
 -- kan legge til og fjerne folk fra listen" (the owner, 2026-12-03). The players you hid (rule 5.5) and the players whose
@@ -631,7 +631,7 @@ do
         LIB.Listen("GRUDGEKEEPER_CHANGED", function() if f:IsShown() then Fill() end end)
     end
 
-    --- Open the hidden players' window (Settings, Public: Manage hidden players), on its first page.
+    --- Open the hidden players' window (Settings, Public board: Manage), on its first page.
     function GK.OpenHiddenPlayers()
         if not frame then Build() end
         offset = 0

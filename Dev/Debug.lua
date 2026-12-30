@@ -449,7 +449,7 @@ GK.debugAll = ALL            -- for tools/smoke_grudgekeeper.py
 -- The settings are the mode's only for the moment itself: yours are back before anything is drawn. In a block: the
 -- file's locals.
 do
-    local SETTINGS = { "anyLetters", "letters", "myLetters", "keepLetters", "share", "shareOutside", "autoOrders",
+    local SETTINGS = { "anyLetters", "letters", "myLetters", "keepLetters", "share", "shareNotes", "shareOutside", "autoOrders",
         "alertNear", "watchNearby", "watchGroup", "kudosGroup", "targetedBy", "plateMarks", "plateNotes", "mapPins", "mode",
         "spreeMine", "spreeGuild", "spreeGuildFrom", "rankMine", "rankGuild", "rankGuildFrom", "orderMine",
         "orderDone", "spreeEnded", "spreeEndedGuild", "spreeTormentor", "spreeTormentorGuild", "revengeMine",
@@ -458,7 +458,7 @@ do
         "orderSound", "orderSoundGuild", "revengeSound", "revengeSoundGuild", "grudgeSound", "endedSound",
         "endedSoundGuild", "tormentorSound", "tormentorSoundGuild", "nearSound", "shameSound", "targetSound", "shotFulfil",
         "shotEveryKill" }
-    -- set: over the settings as installed; none: the player's own. By What you see's choices since 2026-11-24
+    -- set: over the settings as installed; none: the player's own. By What I see's choices since 2026-11-24
     -- (GK.SEE): what you share turns nothing down any more, so Normal, Streamer and Private showed the same.
     local MODES = {}
     for i, c in ipairs(GK.SEE) do MODES[i] = { id = c.id, name = c.name, set = c.rows } end
