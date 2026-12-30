@@ -5,7 +5,7 @@ leaderboard, and kill orders with a bounty on them.
 
 - `/grudge` opens the window: kill orders, the leaderboard, your Death Note, the grudges, the guild's news, the War
   Map, your own page and Karma, where Shame and Kudos are its two views. Letters and the settings are the two red buttons beside the X.
-  Make the windows bigger or smaller, from 80% to 150%, under Settings, Appearance.
+  Make the windows bigger or smaller, from 80% to 150%, under Settings, Windows & buttons.
 - The **War Map** tab beside News (in beta) is a map of Kalimdor and the Eastern Kingdoms that fills in as you fight: a zone is
   yours when your kills and assists there outnumber your deaths. **Guild** shows who in your guild holds each zone, by
   the most kills and assists there, and **Public**, while the public board is on, who on your faction does. There a
@@ -35,7 +35,7 @@ leaderboard, and kill orders with a bounty on them.
   has column headings, click one to sort by it; Kill orders and the Death Note have a Sort box in the bottom left.
 - **Death Note** is your own list, and holds only who you put there: **Add someone** on its page, **Add to
   Death Note** on their card or in the right-click menu on an enemy. Up to 100, never shared, and nobody leaves
-  it unless you take them off. With **One Death Note for all my characters** on (Settings, Death Note), your
+  it unless you take them off. With **One Death Note for all my characters** on (Settings, What I share), your
   characters on the same side share it, notes and warning too. With two characters on a side, a **?** on the Death Note page offers it once. One of them near warns you and wears an eye over their nameplate. Adding one
   opens a small window for a note, if you want one: Add works without. The note shows on their row and card,
   where **Edit** changes it, and is never sent. Killing one is a toast of yours, with no letter and nothing
@@ -54,16 +54,16 @@ leaderboard, and kill orders with a bounty on them.
   each tier with an effect and sounds of its own. `/grudge spree` shows a sample of both, and `/grudge spree
   merciless` (or bloodied, butcher, smoke, scythe, grudgebound, 20, 100, ended, tormentor, revenge) that one's
   splash, and `/grudge spree grudge` a grudge evened up. Each milestone is a line in the News as well, with a spree an enemy ended and a tormentor put down.
-- The settings open on **Quick setup**. **What you see** sets the rows of Mine, Guildies and Warnings at once -
-  Standard, Everything, Kill orders, Only mine, Warnings only or Nothing on screen - and says Custom once you change a
-  row yourself. **What you share** is Everything, All but where I am (your score, never your zone or where you see a
-  target), or Nothing (no score, no zone, no profile; only what a kill order needs). Neither turns down the other.
-- In the settings, **Mine** has each of your own moments on a row: splash, toast or off, and its sound.
-  **Guildies** has theirs: a toast or not, its sound, a threshold for sprees and titles, and whether only from
-  your zone. **Warnings** has who is near or joins your group, and one in your Death Note targeting you (out of a
-  fight, one whose nameplate is up, with a sound of its own; off to begin with), and the two with a sound let you pick it, with
-  a play button beside each sound in the menu. Each of the three has a Play sounds of its own, which turns
-  off and greys out the sounds on that page.
+- The settings open on **Quick setup**. **What I see** sets what shows on screen in one go: Standard, Everything, Kill
+  orders, Only mine, Warnings only or Nothing on screen. It says Custom once you change a row yourself. **What I
+  share** is Everything, Everything but my location, or Nothing (only what a kill order needs). Neither one changes
+  the other.
+- **Mine** has a row for each of your own moments: splash, toast or off, and its sound. **Guildies** has a toast and a
+  sound for each of theirs, from how many kills or which title, and whether only from your zone. **Warnings** covers
+  kill order targets, Shame and Kudos players and Death Note enemies who target you. Some warnings let you pick the
+  sound, with a play button beside each one in the menu. Each of the three pages has its own Play sounds, which turns
+  off every sound on that page.
+- **Defaults**, at the top of each settings page, resets that page. It asks first.
 - A kill order fulfilled is told the same way - yours as a splash, with the bounty - and it is under Kill orders,
   Done, for a week, and for a day first on the guild window's tab: who got them, where and when.
 - **The public board** (in beta, off until you tick it under Settings, Public board) shares kill orders and a weekly
@@ -80,7 +80,7 @@ leaderboard, and kill orders with a bounty on them.
   player on the board holds a poster to it. A day after a claim its hunter can press **I was not paid**, and every
   card counts it against the poster's record of paying out. Leaderboard, **Public** ranks this week's points as each player says
   them. **Hide** on a public card drops a player, or every order on a target; Settings, Public board lists them under
-  **Manage hidden players**, with Unhide, and hides a player by name there too. Every message carries the sender's level, and one whose level can't be true - lower than before, higher than
+  **Hidden players**, Manage, with Unhide, and hides a player by name there too. Every message carries the sender's level, and one whose level can't be true - lower than before, higher than
   anyone levels in the time since, or more than one from what your game shows on them - is hidden the same way. While the board is on, each page's title says who sees it: GUILD ONLY, PUBLIC or ONLY YOU.
 - At a mailbox a card beside it lists the bounties you owe - each hunter and their part, in coins - in the game's
   mail window or another addon's, such as TSM's. **Fill in mail** writes the letter in the game's own window (hover
@@ -91,8 +91,8 @@ leaderboard, and kill orders with a bounty on them.
 - `/grudge test` puts three sample letters in your pile.
 - `/grudge news` opens the patch notes of this version, and `/grudge news 1.15.0` an earlier one's.
 - The **You** tab is your own page: your card, and your latest kills, assists and deaths.
-- Each of our lines in the game's right-click menu on a player has a box of its own under Settings, **Right-click
-  menu**: on an enemy the Grudge file, the kill order, the Death Note and, for an officer, their guild; on a player on
+- Each of our lines in the game's right-click menu on a player has a box of its own under Settings, **Nameplates
+  & menus**: on an enemy the Grudge file, the kill order, the Death Note and, for an officer, their guild; on a player on
   your side the profile, Shame, Kudos and their notes. Nothing is added in dungeons, raids and battlegrounds, so
   the game's raid markers keep working there.
 - Right-click a player on your side and pick **Grudgekeeper profile**: their profile in a window of its own -

@@ -11,9 +11,10 @@ to this file.
 ## 1. What goes public
 
 1.1 One switch, off by default, turns on the whole public board: kill orders and the leaderboard. **Picked**
-1.2 Every public setting sits on a Public page in Settings, beside Sharing. Quick setup has one line, "Public board:
-    Off", that opens it. **Picked**
-1.3 With the switch on, you are on the public leaderboard. Mode Private and "What you share: Nothing" keep you off
+1.2 Every public setting sits on the Public board page in Settings, under Sharing, but the two warnings (7.5, 7.6),
+    which sit on Warnings with the others since the pages were redrawn (#129, 2026-12-26). Quick setup has one line,
+    "Public board: Off", that opens the page. **Picked**
+1.3 With the switch on, you are on the public leaderboard. Mode Private and "What I share: Nothing" keep you off
     everything public. **Picked**
 1.4 Only eight things go on the public channel:
     - an order;
@@ -178,7 +179,7 @@ to this file.
     hiding rests on a GUID that stays the same, check (h), which holds for a player's own GUID (3.3). Built for the
     level (2026-12-02): your own client hides the sender; the guild-wide part comes in 1.17, with the seal (3.3).
 5.5 Hide this player drops everything from that player before it is read. It holds up to 200 names. Settings,
-    Public: Manage hidden players opens a window that lists them, the one hidden last first, each with Unhide,
+    Public board: Manage, by Hidden players, opens a window that lists them, the one hidden last first, each with Unhide,
     and hides a player by the name typed into it (2026-12-03).
 5.6 Trust you earn is never sent. Your client remembers players whose claims matched what you or your guild saw:
     200 names, for 30 days.
@@ -209,7 +210,7 @@ to this file.
 7.3 Public shows only while the switch is on.
 7.4 While the switch is on, every page's title says who sees it: GUILD ONLY, PUBLIC, or ONLY YOU (the Death Note). Mine
     tags its public rows. **Picked**
-7.5 The near warning: the guild's row stays on Warnings, and the public row goes on the Public page, off by default.
+7.5 The near warning: the guild's row and the public row are both on Warnings, the public one off by default.
     It has the guild row's sound, at most once in ten minutes for each target, and says nothing for an order whose
     poster you hid, or for a target the guild's order or your Death Note already warns about.
     (10) **Picked** (the owner, 2026-12-01); built in #47. Daniel agrees, and asks that the guild's and the public warning
@@ -221,7 +222,7 @@ to this file.
     heard, and at most 20 of a client's own an hour, so its own orders still go out (8.3). A client reads one only about
     a target with an open order, never from the target, and takes it as now. It shows on the order's row in place of
     where the target struck, on its card as Last seen with who saw it, and as a pin on the map for 15 minutes beside the
-    guild's. Settings, Public: Report targets I see, on with the board, turns off what you send; What you share at
+    guild's. Settings, Public board: Report targets I see, on with the board, turns off what you send; What I share at
     anything but Everything sends none, as it sends no zone to the guild. Settings, Warnings:
     My public target is seen, off by default, puts a line on screen with no sound, for your own orders and those you
     put gold on, at most once in 10 minutes for each target. A false sighting can send hunters the wrong way: the card
@@ -268,7 +269,7 @@ den 1. i hver måned", and "Yes, A, A, A"): a week was too short to take ground,
     War Map's map id, and the checksum on the end (5.2). That is about 210 of the 255 bytes, so it is never split (8.4). It
     goes when its numbers changed, and at most once an hour, so the map never says where a player is now; the hour
     holds across a relog. **Picked**
-9.3 It goes while the board is on and What you share is Everything, as a sighting does (7.6). At anything else, none
+9.3 It goes while the board is on and What I share is Everything, as a sighting does (7.6). At anything else, none
     goes, and the tab still shows everyone else's. **Picked**
 9.4 What a receiver believes: a zone's number never goes down within a round, nor all the zones together; and they
     grow at most 150 an hour (50 kills and 100 assists), counted from when the sender was first heard, or from the 1st

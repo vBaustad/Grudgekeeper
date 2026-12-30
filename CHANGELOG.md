@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Settings.** The settings now have 9 pages instead of 12, with related settings together in boxes. The right-click menu is under Nameplates & menus, the Death Note setting is under What I share, and the theme, window size, minimap button and screenshots are under Windows & buttons.
+- **Quick setup.** Click a line under What I see or What I share to open the page where you change it.
+- **Defaults.** Each settings page has a new Defaults button that resets that page.
 - **Last names.** Everyone's last name now shows, even when you hide your own with My Secondary Name in the game's options. Reported on CurseForge.
 
 ## 1.18.1
