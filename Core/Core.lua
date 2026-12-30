@@ -572,7 +572,7 @@ function GK.NoEmptyRealm(key)
     return (key:gsub("%-%-+", "-"):gsub("%-$", ""))
 end
 
---- For display: no realm of ours, and the surname only when the player shows surnames.
+--- For display: never a realm, and everyone's surname - only yours goes when you hide it in the game.
 function GK.Show(key)
     if not key then return "?" end
     -- the screenshot mode (Shots.lua) puts a made-up name where yours would be
@@ -581,9 +581,13 @@ function GK.Show(key)
     key = GK.NoEmptyRealm(key)
     -- First name and surname, never a realm: on Forever a realm is one of a server's internal ones
     -- ("CAMWOWEU5Realm2PvP"), which means nothing to anyone reading it ("nemesis viser spiller med
-    -- realmnavn bak. det trengs ikke. bare fornavn etternavn", the owner, 2026-11-07). LIB.ShortName drops
-    -- only our own realm; a guildie on another wrote the name with theirs. No name has a "-" in it.
-    return LIB.ShortName(key:match("^(.-)%-[^%-]*$") or key)
+    -- realmnavn bak. det trengs ikke. bare fornavn etternavn", the owner, 2026-11-07). No name has a "-" in it.
+    local name = key:match("^(.-)%-[^%-]*$") or key
+    -- The game's "My Secondary Name" (Options > Nameplates) is about your own character, as Blizzard's unit frame
+    -- reads it (isMyPlayer, Blizzard_UnitFrame/Mainline/UnitFrame.lua). LIB.ShortName takes the surname off every
+    -- name while it is off, so only yours goes through it: "only shows 1st names" (CurseForge, 2026-12-30).
+    if name == LIB.Me() then return LIB.ShortName(name) end
+    return name
 end
 
 --- "Name-Realm" from a name and a realm the client gave us (GetPlayerInfoByGUID).

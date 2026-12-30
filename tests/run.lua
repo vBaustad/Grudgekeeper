@@ -6913,6 +6913,25 @@ test("public: the sum is FNV-1a of the salt and the text, bytes as they are", fu
     eq(GK.PublicSum(msg("W", 1, 7, 2, POLSE, "ROGUE", "Human", 2, 40, 500000, 0, "o", "", "g", "A", 40)), "a937fcbb")
 end)
 
+-- "My Grudge Keeper only shows 1st names" (CurseForge, 2026-12-30): the game's "My Secondary Name" is about your own
+-- character, and off it took the surname off everyone. Fails without the rule: "Gank" for Gank Master.
+controlled("names: with your own surname hidden in the game, everyone else keeps theirs", function()
+    for _, off in ipairs({ false, true }) do
+        local GK, LIB = boot({ me = "Aldric Thorne-Realm", surnameOff = off })
+        eq(LIB.ShortName(GANK), off and "Gank" or GANK, "the library's own rule, which this is about")
+        eq(GK.Show(GANK), GANK, "an enemy")
+        eq(GK.Show("Brisa Vale-OtherRealm"), "Brisa Vale", "a guildmate, never a realm")
+        eq(GK.Show(KARI), KARI, "a name of one word")
+        eq(GK.Show("Aldric Vale"), "Aldric Vale", "another player with your first name")
+        eq(GK.Show("Aldric Thorne-Realm"), off and "Aldric" or "Aldric Thorne", "you, as the game's setting has it")
+        eq(GK.Show("Aldric Thorne"), off and "Aldric" or "Aldric Thorne", "...and with no realm")
+    end
+end, {
+    { "only yours", "    if name == LIB.Me() then return LIB.ShortName(name) end", "    if name then return LIB.ShortName(name) end",
+      "Core/Core.lua" },
+    { "yours too", "    if name == LIB.Me() then return LIB.ShortName(name) end", "", "Core/Core.lua" },
+})
+
 -- The owner, 2026-12-14: "tror ikke egne tags skal være tilgjengelig for guilden kanskje?", then "Yes, only mine".
 controlled("known tags: the presets, then my own custom tags on that list; a guildmate's are not offered", function()
     local GK = boot()
