@@ -88,7 +88,13 @@ local function NewLib()
     function LIB.Me() return M.me end
     function LIB.UnitKey(unit) return M.units[unit] end
     function LIB.IsMyStoredName(key) return key == M.me end
-    function LIB.ShortName(full) return (full or "?"):gsub("%-[^%-]*$", "") end
+    -- Same rule as the real one: our realm gone, and the surname off EVERY name while the game's own "My Secondary
+    -- Name" is off (opts.surnameOff).
+    function LIB.ShortName(full)
+        local short = (full or "?"):gsub("%-[^%-]*$", "")
+        if M.surnameOff then short = short:match("^(%S+)") or short end
+        return short
+    end
     -- M.guildKey: what the client says the guild is (nil: it has not said yet, though IsInGuild is true)
     function LIB.GuildKey()
         if not M.inGuild then return nil end
@@ -154,7 +160,7 @@ M.mapNames = { [1423] = "Eastern Plaguelands", [1424] = "Hillsbrad Foothills", [
 -- opts: me (default "Meyer-Realm"), inGuild (default true), guildGrudge (a GuildGrudgeDB to have), loaded
 -- (is the GuildGrudge addon on; default: whether a GuildGrudgeDB was given), ui (also load NotesUI.lua, with
 -- the stand-ins in tests/ui_mock.lua), db / char (a GrudgekeeperDB / GrudgekeeperCharDB to start with: two
--- characters on one account), faction (default "Alliance").
+-- characters on one account), faction (default "Alliance"), surnameOff (the game's "My Secondary Name" is off).
 -- Returns GK and the LibForever stand-in. M.sent collects what the addon sent, M.printed what it printed.
 function M.boot(opts)
     opts = opts or {}
@@ -165,6 +171,7 @@ function M.boot(opts)
     math.randomseed(M.seed or 1)
     M.me = opts.me or "Meyer-Realm"
     M.inGuild = opts.inGuild ~= false
+    M.surnameOff = opts.surnameOff
     M.guildKey = nil                -- tests set a name here, or false for "not known yet"
     M.units = { player = M.me }
     M.LIB = NewLib()
