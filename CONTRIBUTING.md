@@ -1,7 +1,8 @@
 # Contributing to Grudgekeeper
 
-Grudgekeeper keeps score of world PvP in WoW: Forever. Pull requests are welcome. This file is the brief for you
-and for any AI agent working with you (`CLAUDE.md` loads it), so both start from the same rules.
+Grudgekeeper keeps score of world PvP in WoW: Forever. Ideas and bug reports are welcome. Please open an issue before
+you start on any code, as we build most features ourselves. This file is the brief for you and for any AI agent working
+with you (`CLAUDE.md` loads it), so both start from the same rules.
 
 ## How we work together
 
