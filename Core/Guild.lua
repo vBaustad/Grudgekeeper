@@ -1848,6 +1848,49 @@ function GK.GuildTopKillers(rows)
     return ours, theirs
 end
 
+--- The guild one of your own foes is in, as we last knew it: what you saw yourself, else what the guild's store has.
+function GK.FoeGuild(key)
+    local f = type(key) == "string" and GK.char.foes[key]
+    return f and f.g or GK.EnemyGuild(key)
+end
+
+--- Your own score against a guild, for Versus' Mine: how often you killed its players and they you, a row for each of
+--- them as GK.GuildScore gives it, and the one you killed most and who killed you most ({ key, n, c }, or nil). This
+--- character's, and nothing of it is the guild's: your kills and deaths are kept with your own foes.
+function GK.MyGuildScore(guild)
+    local us, them, rows, victim, killer = 0, 0, {}, nil, nil
+    if not guild then return 0, 0, rows end
+    for key, f in pairs(GK.char.foes) do
+        local k, d = tonumber(f.k) or 0, tonumber(f.d) or 0
+        if k + d > 0 and GK.SameGuild(GK.FoeGuild(key), guild) then
+            rows[#rows + 1] = { key = key, c = f.c, r = f.r, l = f.l, k = k, d = d, last = f.last or 0 }
+            us, them = us + k, them + d
+        end
+    end
+    table.sort(rows, function(a, b)
+        if a.k + a.d ~= b.k + b.d then return a.k + a.d > b.k + b.d end
+        return a.key < b.key
+    end)
+    for _, r in ipairs(rows) do
+        if r.k > 0 and (not victim or r.k > victim.n) then victim = { key = r.key, n = r.k, c = r.c } end
+        if r.d > 0 and (not killer or r.d > killer.n) then killer = { key = r.key, n = r.d, c = r.c } end
+    end
+    return us, them, rows, victim, killer
+end
+
+--- Your own latest fights against that guild out of your log, the newest first, as GK.LatestFights gives the guild's.
+function GK.MyLatestFights(guild, most)
+    local out = {}
+    if not guild then return out end
+    for _, e in ipairs(GK.char.log) do
+        if #out >= most then break end
+        if (e.k == "K" or e.k == "D") and GK.SameGuild(GK.FoeGuild(e.n), guild) then
+            out[#out + 1] = { kind = e.k, n = e.n, c = e.c, z = e.z, t = e.t }
+        end
+    end
+    return out
+end
+
 --- Our kill, to the guild. revenge: they had killed us since we last got them (Kills.lua), and deaths how
 --- often they have killed us: fields 14 and 15 since 2026-11-20, for a guildie's Revenge (GK_REVENGE). An
 --- older client sends neither, and then there is no Revenge to tell. Field 16 since 2026-11-22: their guild,

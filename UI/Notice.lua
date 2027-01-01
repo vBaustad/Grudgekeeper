@@ -519,6 +519,11 @@ end
 local soundAt = {}
 local function SoundDue(key)
     if not key then return true end
+    if type(key) == "table" then                     -- a warning about more than one: it plays if any of them is due
+        local due = false
+        for _, k in ipairs(key) do due = SoundDue(k) or due end
+        return due
+    end
     local now = GetTime()
     for k, t in pairs(soundAt) do
         if now - t >= NEAR_SOUND_GAP then soundAt[k] = nil end
@@ -531,8 +536,8 @@ end
 --- A target nearby (urgent: red, a sound) or news of one elsewhere (quiet): a line under the letter.
 --- ownSound: the caller plays a sound of its own (the one picked for a Shame player), so not the near one.
 --- target: the one player the warning is about (their key) - the bubble that says so and targets them.
---- soundKey: whom the sound is for (a player's key, a guild), so it plays for them once in NEAR_SOUND_GAP;
---- none, and it plays every time.
+--- soundKey: whom the sound is for (a player's key, a guild, or a list of them), so it plays for them once in
+--- NEAR_SOUND_GAP; none, and it plays every time.
 function GK.Warn(text, urgent, ownSound, target, soundKey)
     -- none in a battleground (GK.InBattleground): a warning is about now, so it is not kept for later
     if GK.InBattleground() then return end

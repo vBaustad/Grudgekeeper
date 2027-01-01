@@ -123,6 +123,7 @@ local defaults = {
     autoOrders = true,       -- your death to someone on a rampage or camping you posts a kill order (Guild.lua)
     deathNoteShared = false, -- one Death Note for every character of the account on the same side (GK.TrackedList)
     deathNotes = {},         -- [faction] = { [key] = entry }: those lists (Sightings.lua)
+    trackedGuild = {},       -- [faction] = { name, ts }: the enemy guild you track yourself (Notes.lua, GK.TrackGuild)
     sound = true,            -- the ledger's and the letters' own sounds (GK.Sound; Settings, Windows & buttons)
     oldPortraits = true,     -- race faces from the old character-creation screen, not today's race icons (GK.SetPortrait);
                              -- on by default, whichever skin (the owner, 2026-11-11)
@@ -202,7 +203,8 @@ local charDefaults = {
     done = 0, won = 0,           -- kill orders you fulfilled, and the bounties on them (copper)
     -- week = { id, p, k, d, a }: this week's score, made by GK.Week and started over at the weekly reset
     log = {},                -- newest first: { k = "K", "A" or "D", t, n, c, r, l, z, p, o, w (an assist's killer) }
-    foes = {},               -- [key] = { n, c, r, l, k, d, a, last, lastKill, lastAssist, lastDeath, hits = { time, ... } }
+    -- g: the guild we last saw them in, for your score against the one you track; never sent
+    foes = {},               -- [key] = { n, c, r, l, g, k, d, a, last, lastKill, lastAssist, lastDeath, hits = { time, ... } }
     tracked = {},            -- [key] = { t, c, r, l }: your Death list, yours alone (Sightings.lua, GK.Track)
     guildChat = {},          -- the last lines of guild chat, for the page on the guild window (GuildTab.lua)
     letters = {},            -- oldest first (Letters.lua)
@@ -1628,6 +1630,8 @@ function GK.Foe(key, info)
         f.r = info.r or f.r
         f.l = info.l or f.l
     end
+    local s = GK.Seen and GK.Seen(key)
+    if s and s.g then f.g = s.g end
     f.last = time()
     return f
 end
@@ -1796,10 +1800,10 @@ SlashCmdList.GRUDGEKEEPER = function(msg)
     elseif cmd == "options" or cmd == "settings" then
         GK.OpenOptions()
     elseif cmd == "guild" then
-        -- the guild on watch, typed in (Pick.lua): for an officer or the guild master, as on the ledger.
+        -- the guild on watch, typed in (Pick.lua): for an officer or the guild master, as on the ledger; for
+        -- anyone else the one they track themselves (#139).
         -- Not "watch": that is the Shame list's word (NotesUI.lua)
-        if GK.CanWatchGuild() then GK.OpenPicker("guild")
-        else print(TAG .. ": only an officer or the guild master can track a guild.") end
+        if GK.CanWatchGuild() then GK.OpenPicker("guild") else GK.OpenPicker("rival") end
     elseif cmd == "renamed" or cmd:match("^renamed ") then
         -- a character renamed before its GUID was kept: its old name's record by hand (Alts.lua, #25)
         local old = strtrim(strtrim(msg or ""):sub(8))
