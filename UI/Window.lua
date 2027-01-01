@@ -292,19 +292,30 @@ end
 -- As chosen, until the next login.
 local grudgesView = "me"
 -- What draws the versus page and picks each side's colour: filled in further down, once Ink and the portraits
--- are there.
+-- are there. side: whose tracked guild it shows, "mine" (the one you track yourself, #139) or "guild" (the guild's),
+-- as picked with the two words at the tabs' right end, until the next login; nil while none is picked.
 local Versus = {}
 
---- The view Grudges shows, and the guild tracked, if one is. Versus is there with none as well, and says how
---- one gets tracked ("tabben om man ikke tracker noe kan være noe default", the owner, 2026-11-22).
-local function GrudgesView()
-    return grudgesView, GK.WatchedGuild and GK.WatchedGuild()
+--- Is Versus on the guild you track yourself? As picked, else on the guild's while the guild tracks one. Without a
+--- guild there is only your own.
+function Versus.Mine()
+    if not GK.shotGuild and not IsInGuild() then return true end
+    if Versus.side then return Versus.side == "mine" end
+    return GK.WatchedGuild() == nil
 end
 
---- Is Grudges showing the guild on watch?
+--- The view Grudges shows, the guild tracked there, if one is, and whether that is your own. Versus is there with
+--- none as well, and says how one gets tracked ("tabben om man ikke tracker noe kan være noe default", the owner,
+--- 2026-11-22).
+local function GrudgesView()
+    local mine = Versus.Mine()
+    return grudgesView, (mine and GK.TrackedGuild or GK.WatchedGuild)() or nil, mine
+end
+
+--- Is Grudges showing a tracked guild, which, and is it your own?
 local function GuildView()
-    local view, guild = GrudgesView()
-    return view == "guild", guild
+    local view, guild, mine = GrudgesView()
+    return view == "guild", guild, mine
 end
 
 -- Whose grudges Killed me shows (docs/alt-sync.md, D3): "me", "all", or one character's key (Alts.lua). This
@@ -325,8 +336,8 @@ local function GrudgesWho()
     return GK.db.altView == "all" and "all" or "me"
 end
 
---- Does Only mine show, and count, on this page as it stands? Not on Grudges' first two views: Killed me is
---- what it was for there, and a tick nobody can see must hide nothing.
+--- Does Only mine show, and count, on this page as it stands? Not on Grudges: Killed me is what it was for, and
+--- Versus has Mine and Guild (#139). A tick nobody can see must hide nothing.
 local function MineShown(def)
     if not (def and def.sortable == true) then return false end
     if def.onlyMine then return def.onlyMine() and true or false end
@@ -593,16 +604,21 @@ end
 --- tracker. hvor mange ganger har vi drept dem, hvor mange ganger har de drept oss", then "så killed us most og
 --- lista over gamingboys er på venstre side og da spillerprofil og den VS er på høyre" (the owner, 2026-11-22). A
 --- row for each of theirs who fought us, the most fought first, each count in its side's colour where it leads.
-local function GuildItems(guild)
+--- mine: the guild you track yourself, and your own kills and deaths alone.
+local function GuildItems(guild, mine)
     local items = {}
-    local _, _, rows = GK.GuildScore(guild)
+    local _, _, rows = (mine and GK.MyGuildScore or GK.GuildScore)(guild)
     local ours, theirs = Versus.Inks()
     for _, e in ipairs(rows) do
         items[#items + 1] = { key = "g:" .. e.key, name = GK.Show(e.key), desc = Short(e.l, e.c, e.r),
             class = e.c, face = { key = e.key, c = e.c },
             c1 = tostring(e.k), right = tostring(e.d), them = e.k, killed = e.d,
             c1Colour = e.k >= e.d and ours or FADED, rightColour = e.d > e.k and theirs or FADED,
-            select = PosterSpec(e.key, e), ts = e.last, own = e.own }
+            select = PosterSpec(e.key, e), ts = e.last }
+    end
+    if mine then
+        return items, ("You haven't fought anyone from <%s> yet. A kill or a death counts once you've seen them in that "
+            .. "guild."):format(guild)
     end
     return items, ("Nobody of <%s> has fought us yet. A kill or a death counts once we know they are theirs: seen "
         .. "while the guild is tracked, or named so by a guildie."):format(guild)
@@ -1244,12 +1260,17 @@ GK.LedgerPages = {
       views = { "me", "killed" },                           -- where a card opened from outside looks (GK.ShowInLedger)
       setView = function(view) grudgesView = view end,
       getView = function() return grudgesView end,
-      tag = function() return "GUILD ONLY" end,      -- PageTag: every view of it
+      tag = function()                                      -- PageTag: every view of it but your own guild's
+          local on, _, mine = GuildView()
+          if on and mine then return "ONLY YOU", "Only you see which guild you track." end
+          return "GUILD ONLY"
+      end,
       items = function()
-          local view, guild = GrudgesView()
+          local view, guild, mine = GrudgesView()
           if view == "guild" then
-              if guild then return GuildItems(guild) end
-              return {}, "No guild tracked yet. " .. (GK.CanWatchGuild and GK.CanWatchGuild()
+              if guild then return GuildItems(guild, mine) end
+              local can = mine or GK.CanWatchGuild()
+              return {}, "No guild tracked yet. " .. (can
                   and "Track one with the button at the top, or right-click one of their players."
                   or "An officer or the guild master can track an enemy guild.")
           end
@@ -1277,9 +1298,15 @@ GK.LedgerPages = {
           end }
       end,
       headings = function()
-          local view, guild = GrudgesView()
+          local view, guild, mine = GrudgesView()
           if view == "guild" then
               if not guild then return {} end                  -- no rows, so nothing to head
+              if mine then
+                  -- a little left of its numbers: these two are longer words than the guild's
+                  return { { "Name", 48, nil, "name", "name, A to Z" },
+                      { "You killed", COL1 - 8, "CENTER", "them", "how often you killed them" },
+                      { "Killed you", COL_RIGHT, "RIGHT", "killed", "how often they killed you" } }
+              end
               return { { "Name", 48, nil, "name", "name, A to Z" },
                   { "We killed", COL1, "CENTER", "them", "how often we killed them" },
                   { "Killed us", COL_RIGHT, "RIGHT", "killed", "how often they killed us" } }
@@ -1290,9 +1317,15 @@ GK.LedgerPages = {
               { "Killed us", COL1, "CENTER", "killed", "how often they killed us" },
               { "Kill order", COL_RIGHT, "RIGHT", "bounty", "kill order, the most gold first" } }
       end,
-      onlyMine = function()
-          local on, guild = GuildView()
-          return on and guild ~= nil
+      onlyMine = function() return false end,               -- Versus has Mine and Guild instead (#139), as the News has
+      -- whose guild Versus is about, at the tabs' right end where Only mine stood: no such choice without a guild
+      sides = function()
+          local on, _, mine = GuildView()
+          if not on or not (GK.shotGuild or IsInGuild()) then return nil end
+          return { { text = "Mine", on = mine, tip = "The guild you track, and your own kills and deaths",
+                  click = function() Versus.side = "mine" end },
+              { text = "Guild", on = not mine, tip = "The guild your officers track, and everyone's kills and deaths",
+                  click = function() Versus.side = "guild" end } }
       end,
       versus = function()                                   -- the guild to draw the versus page of, "" with none
           local on, guild = GuildView()
@@ -1302,7 +1335,8 @@ GK.LedgerPages = {
       -- on Versus an officer's button is the tracking: all of it is here ("ha hele guild tracking greia på
       -- grudges", the owner, 2026-11-22)
       add = function()
-          local on, guild = GuildView()
+          local on, guild, mine = GuildView()
+          if on and mine then return { text = guild and "Track another" or "Track a guild", kind = "rival" } end
           if on and GK.CanWatchGuild and GK.CanWatchGuild() then
               return { text = guild and "Track another" or "Track a guild", kind = "guild" }
           end
@@ -1671,7 +1705,6 @@ do
             who = Word(194, GK.TEXT_FONT, 14, CREAM),
             count = Word(211, GK.TEXT_FONT, 11, CREAM) }
         banner.kills:SetText("KILLS")
-        banner.label:SetText("TOP KILLER")
         local line = body:CreateTexture(nil, "OVERLAY", nil, 1)
         line:SetColorTexture(BRASS[1], BRASS[2], BRASS[3], 0.55)
         line:SetSize(84, 1)
@@ -1774,7 +1807,7 @@ do
         page.track = GK.MakeButton(body, 150, 22)
         page.track:SetPoint("TOP", body, "TOPLEFT", PAGE_W / 2, -400)
         page.track:SetText("Track a guild")
-        page.track:SetScript("OnClick", function() GK.OpenPicker("guild") end)
+        page.track:SetScript("OnClick", function() GK.OpenPicker(page.mine and "rival" or "guild") end)
         -- their banner opens their card: who of theirs was seen, and an officer's Stop tracking. It was a click
         -- on the kill orders page's Watching line
         local seen = CreateFrame("Button", nil, body)
@@ -1789,35 +1822,36 @@ do
         end)
         seen:SetScript("OnLeave", function() GameTooltip:Hide() end)
         seen:SetScript("OnClick", function()
-            local guild = page.guild
+            local guild, mine = page.guild, page.mine
             if not guild then return end
-            GK.ShowInLedger({ kind = "card", make = function() return GK.GuildCard(guild) end })
+            GK.ShowInLedger({ kind = "card", make = function() return GK.GuildCard(guild, mine) end })
         end)
         page.seen = seen
         page.none = body:CreateFontString(nil, "ARTWORK")
         Ink(page.none, FADED, TEXT_FONT, 11)
         page.none:SetPoint("CENTER", body, "TOPLEFT", PAGE_W / 2, -380)
-        page.none:SetText("No fight with them heard of yet.")
         page.fights = {}
         for i = 1, FIGHTS do page.fights[i] = FightRow(body, i) end
         return page
     end
 
-    local function FillBanner(banner, name, score, top)
+    local function FillBanner(banner, name, score, top, label)
+        banner.label:SetText(label)
         Fit(banner.name, name, GK.TITLE_FONT, 21, 126)
         Fit(banner.score, tostring(score), GK.TITLE_FONT, 56, 112)
         Fit(banner.who, top and GK.Show(top.key) or "-", GK.TEXT_FONT, 14, 112)
         banner.count:SetText(top and Plural(top.n, "kill") or "")
     end
 
-    --- One fight's row: who killed whom, each name in its side's colour, the zone and how long ago under it.
+    --- One fight's row: who killed whom, each name in its side's colour, the zone and how long ago under it. A fight
+    --- with nobody of ours named is your own (GK.MyLatestFights).
     local function FillFight(f, e, ours, theirs)
         local won = e.kind == "K"
         local side = won and ours or theirs
         f.bar:SetColorTexture(side[1], side[2], side[3], 0.9)
         f.face:Set({ key = e.n, c = e.c })
         local function Line(Who)
-            local us = ("|cff%s%s|r"):format(Hex(ours), Who(e.who))
+            local us = ("|cff%s%s|r"):format(Hex(ours), e.who and Who(e.who) or won and "You" or "you")
             local them = ("|cff%s%s|r"):format(Hex(theirs), Who(e.n))
             return ("%s |cff%skilled|r %s"):format(won and us or them, Hex(FADED), won and them or us)
         end
@@ -1833,14 +1867,16 @@ do
     end
 
     function Versus.Fill(page, guild, folded)
-        local us, them, rows = GK.GuildScore(guild)
-        local top, topTheirs = GK.GuildTopKillers(rows)
-        local name = OurName()
-        page.guild = guild
-        FillBanner(page.ours, name, us, top)
-        FillBanner(page.theirs, guild or "Who's next?", guild and them or "?", topTheirs)
+        local mine = Versus.Mine()
+        local us, them, rows, top, topTheirs = (mine and GK.MyGuildScore or GK.GuildScore)(guild)
+        if not mine then top, topTheirs = GK.GuildTopKillers(rows) end
+        local name = mine and GK.Show(LIB.Me()) or OurName()
+        page.guild, page.mine = guild, mine
+        -- on yours the only killer of ours is you: the one you killed most stands there
+        FillBanner(page.ours, name, us, top, mine and "TOP VICTIM" or "TOP KILLER")
+        FillBanner(page.theirs, guild or "Who's next?", guild and them or "?", topTheirs, "TOP KILLER")
         local said = guild and "No blood yet" or "Pick a fight"
-        if us > them then said = ("%s leads by %d"):format(name, us - them)
+        if us > them then said = mine and ("You lead by %d"):format(us - them) or ("%s leads by %d"):format(name, us - them)
         elseif them > us then said = ("%s leads by %d"):format(guild, them - us)
         elseif us > 0 then said = "Dead even" end
         local size = 19
@@ -1850,7 +1886,7 @@ do
             size = size - 1
             Ink(page.verdict, BLOOD, TITLE_FONT, size)
         end
-        local _, _, since = GK.WatchedGuild()
+        local since = mine and select(2, GK.TrackedGuild()) or not mine and select(3, GK.WatchedGuild())
         since = guild and tonumber(since) or nil
         page.since:SetText(since
             and ("Tracked since %d %s"):format(tonumber(date("%d", since)) or 0, date("%B", since)) or "")
@@ -1858,19 +1894,23 @@ do
         page.body:ClearAllPoints()
         page.body:SetPoint("TOPLEFT", page, "TOPLEFT", 0, folded and -BACK_ROOM or 0)
         local shown = folded and FIGHTS - 1 or FIGHTS          -- the fourth would stand past the page's foot
-        local list = GK.LatestFights(guild, shown)
+        local list = (mine and GK.MyLatestFights or GK.LatestFights)(guild, shown)
         local ours, theirs = Versus.Inks()
         for i, f in ipairs(page.fights) do
             f:SetShown(i <= shown and list[i] ~= nil)
             if i <= shown and list[i] then FillFight(f, list[i], ours, theirs) end
         end
+        page.none:SetText(mine and "You haven't fought them yet." or "No fight with them heard of yet.")
         page.none:SetShown(guild ~= nil and #list == 0)
         page.latest:SetShown(guild ~= nil)
         page.rule:SetShown(guild ~= nil)
         page.call:SetShown(not guild)
-        local officer = not guild and GK.CanWatchGuild and GK.CanWatchGuild() or false
-        page.track:SetShown(officer)
-        if not guild then
+        local officer = not guild and not mine and GK.CanWatchGuild and GK.CanWatchGuild() or false
+        page.track:SetShown(officer or mine and not guild)
+        if mine and not guild then
+            page.call:SetText("Track an enemy guild of your own. You see your score against them, and you're warned when "
+                .. "one of them is near. Only you see it.")
+        elseif not guild then
             page.call:SetText((officer and "Track an enemy guild" or "An officer or the guild master can track an enemy guild")
                 .. " and it's us against them: the score, the top killers and the latest fights.")
         end
@@ -2316,6 +2356,16 @@ local function BuildList(page)
             if GK.LedgerPages[tab].views then selected[tab], pinned = nil, nil end
         end)
     end
+    -- Mine and Guild at the right end of Grudges' Versus (def.sides, #139): words like the tabs, for whose guild it is
+    page.sides = {}
+    for i = 1, 2 do
+        page.sides[i] = Link(function(self)
+            self.click()
+            selected[tab], pinned = nil, nil
+        end)
+    end
+    page.sides[2]:SetPoint("TOPRIGHT", page, "TOPRIGHT", -12, -TAB_INK_Y)
+    page.sides[1]:SetPoint("RIGHT", page.sides[2], "LEFT", -TAB_INK_GAP, 0)
     -- Rules, at the right end of the tabs on a page with def.rules (the public board's views): a word like the tabs that
     -- opens the board's rules and switches no view, so the page stays as it was (PublicBoard.lua, GK.OpenPublicRules)
     page.rules = Link(function() end)
@@ -2446,7 +2496,7 @@ local function BuildList(page)
     add:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine(self.def.text, 1, 1, 1)
-        GameTooltip:AddLine(self.def.kind == "guild" and "Type the guild's name, or pick one seen lately."
+        GameTooltip:AddLine((self.def.kind == "guild" or self.def.kind == "rival") and "Type the guild's name, or pick one seen lately."
             or "Pick who: your target, someone you met lately, or type a name.", nil, nil, nil, true)
         GameTooltip:Show()
     end)
@@ -4088,11 +4138,11 @@ local TAG_SAYS = {
 
 --- The page's tag: after the title, short of the page's button; where a long button leaves no room there, at the right
 --- end of the views' row when nothing stands there (rowFree); else none, rather than one over something else.
-local function PageTag(list, tag, action, linksEnd, rowFree)
+local function PageTag(list, tag, action, linksEnd, rowFree, says)
     local t = list.tag
     t:Hide()
     if not tag then return end
-    t.word, t.says = tag, TAG_SAYS[tag]
+    t.word, t.says = tag, says or TAG_SAYS[tag]
     t.text:SetText(tag)
     local c = tag == "PUBLIC" and BLOOD or FADED
     t.text:SetTextColor(c[1], c[2], c[3])
@@ -4159,6 +4209,14 @@ Refresh = function()
         list.rules:ClearAllPoints()
         list.rules:SetPoint("TOPRIGHT", list, "TOPRIGHT", -12, -TAB_INK_Y)
     end
+    local sides = def.sides and def.sides() or nil
+    for i, b in ipairs(list.sides) do
+        b:SetShown(sides ~= nil)
+        if sides then
+            b:Set(sides[i].text, sides[i].on)
+            b.click, b.tip = sides[i].click, sides[i].tip
+        end
+    end
     local sortable, mineShown = def.sortable == true, MineShown(def)
     list.mine:SetShown(mineShown)
     if mineShown then
@@ -4171,10 +4229,12 @@ Refresh = function()
     local heads, action = Headings(def), Action(def)
     list.add:SetShown(action ~= nil)
     if action then list.add:Set(action) end
-    local tagAtRow = PageTag(list, def.tag and GK.PublicActive and GK.PublicActive() and def.tag() or nil, action,
-        linksEnd, last ~= nil and not mineShown and not rules)
+    local tag, tagSays
+    if def.tag and GK.PublicActive and GK.PublicActive() then tag, tagSays = def.tag() end
+    local tagAtRow = PageTag(list, tag, action, linksEnd, last ~= nil and not mineShown and not rules and not sides, tagSays)
     local find = list.search
     local findRight = mineShown and list.mine.width + 14 or rules and list.rules:GetWidth() + 22
+        or sides and list.sides[1]:GetWidth() + list.sides[2]:GetWidth() + TAB_INK_GAP + 26
         or tagAtRow and list.tag:GetWidth() + 20 or 12
     local room = PAGE_W - findRight - (linksEnd + 14)
     local findShown = last ~= nil and room >= SEARCH_MIN
@@ -4414,7 +4474,11 @@ function GK.OpenLedgerView(name, view)
     if name == "News" and view == "orders" then name, view = "Kill orders", "done" end
     if name == "Leaderboard" and view == "news" then name, view = "News", nil end
     if MERGED[name] then name, view = "Leaderboard", MERGED[name] end
-    if name == "Grudges" then grudgesView = (view == "guild" or view == "killed") and view or "me" end
+    if name == "Grudges" then
+        -- "guild" and "mine" are Versus on either side
+        if view == "guild" or view == "mine" then grudgesView, Versus.side = "guild", view
+        else grudgesView = view == "killed" and view or "me" end
+    end
     if name == "Leaderboard" then
         if view == "board" then guildView = guildView == "all" and "all" or "week"
         else guildView = (view == "all" or view == "public") and view or "week" end

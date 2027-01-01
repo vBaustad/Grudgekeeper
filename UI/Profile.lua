@@ -937,17 +937,21 @@ local function OnEnemyMenu(_, root, ctx)
             if on then GK.Untrack(t.key) else GK.OpenDeathNote(t) end
         end)
     end
-    -- Their guild on watch, or off it, for an officer (Notes.lua): the right spelling comes from the game,
-    -- which typing one wouldn't. One guild at a time, so the line says which it replaces.
+    -- Their guild tracked, or no more: yours for anyone (#139), and the guild's for an officer on a line that says so
+    -- (Notes.lua). The right spelling comes from the game, which typing one wouldn't. One guild at a time on each, so
+    -- the line says which it replaces.
     local ok, guild = pcall(GetGuildInfo, unit)
-    if ok and not GK.Secret(guild) and type(guild) == "string" and guild ~= "" and GK.CanWatchGuild
-        and GK.CanWatchGuild() and GK.MenuLine("menuGuild") then
-        local current = GK.WatchedGuild()
-        local same = GK.SameGuild(current, guild)        -- the one on watch, if typed in another case
-        local label = (same and ("Stop tracking <%s>"):format(guild))
-            or (current and ("Track <%s> instead of <%s>"):format(guild, current))
-            or ("Track their guild <%s>"):format(guild)
-        Line(label, function() GK.WatchGuild(same and current or guild, not same) end)
+    if ok and not GK.Secret(guild) and type(guild) == "string" and guild ~= "" and GK.MenuLine("menuGuild") then
+        local function TrackLine(current, whose, Set)
+            local same = GK.SameGuild(current, guild)        -- the one tracked, if typed in another case
+            local label = (same and ("Stop tracking <%s>%s"):format(guild, whose))
+                or (current and ("Track <%s>%s instead of <%s>"):format(guild, whose, current))
+                or ("Track their guild <%s>%s"):format(guild, whose)
+            Line(label, function() Set(same and current or guild, not same) end)
+        end
+        local both = GK.CanWatchGuild()                      -- an officer has the two, so each says whose it is
+        TrackLine((GK.TrackedGuild()), both and " (only you)" or "", GK.TrackGuild)
+        if both then TrackLine((GK.WatchedGuild()), " for your guild", GK.WatchGuild) end
     end
 end
 

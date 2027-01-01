@@ -3191,11 +3191,42 @@ test("ledger: each page says who sees it - GUILD ONLY, PUBLIC, ONLY YOU - and Mi
     eq(tagOf("Leaderboard", "public"), "PUBLIC")
     eq(tagOf("News"), "GUILD ONLY", "the News, a tab of its own again")
     eq(tagOf("Death Note"), "ONLY YOU")
-    eq(tagOf("Grudges", "guild"), "GUILD ONLY")
+    eq(tagOf("Grudges", "me"), "GUILD ONLY")
+    -- Versus by whose guild it is (#139): yours is nobody else's to see, and the tag's help says what
+    GK.OpenLedgerView("Grudges", "guild")
+    eq(page(GK, "Grudges").tag(), "GUILD ONLY", "Versus, the guild's")
+    GK.OpenLedgerView("Grudges", "mine")
+    local word, says = page(GK, "Grudges").tag()
+    eq(word, "ONLY YOU", "...and yours")
+    eq(says, "Only you see which guild you track.")
     eq(tagOf("You"), "none")
     eq(page(GK, "You").sub(), "Your record; your week is on the public board too", "...its line says it instead")
     GK.SetPublicBoard(false)
     eq(page(GK, "You").sub(), "Your record, and what you did lately")
+end)
+
+-- Versus opens on the guild you track yourself, unless the guild tracks one; a side picked stays until the next login
+-- (#139, 2027-01-01).
+test("ledger: Versus opens on Mine until the guild tracks one, and a side picked stays", function()
+    local GK = bootLedger()
+    local grudges = page(GK, "Grudges")
+    local function on()
+        grudges.setView("guild")
+        local out = {}
+        for _, s in ipairs(grudges.sides()) do if s.on then out[#out + 1] = s.text end end
+        return table.concat(out, "|")
+    end
+    eq(on(), "Mine", "the guild tracks none")
+    GK.WatchedGuild = function() return "Crimson Fang", "Kari", 1 end
+    eq(on(), "Guild", "it tracks one")
+    eq(grudges.versus(), "Crimson Fang", "...and that is on the page")
+    grudges.sides()[1].click()
+    eq(on(), "Mine", "picked: yours, whatever the guild tracks")
+    eq(grudges.versus(), "", "...with none of yours")
+    GK.db.trackedGuild = { Alliance = { name = "Iron Wolves", ts = 1 } }
+    eq(grudges.versus(), "Iron Wolves", "...and with one")
+    grudges.setView("me")
+    eq(grudges.sides(), nil, "no such choice on Killed me")
 end)
 
 -- The News a tab of its own again, and You a step apart with Karma (the owner, 2026-12-01: "flytt tab You bort ved

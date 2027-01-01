@@ -10,7 +10,8 @@
 -- for Shame and Kudos a pick opens the note sheet (GK.OpenNoteSheet), filled in.
 -- And for an officer, which enemy guild goes on watch (Notes.lua, GK.WatchGuild): typed in, as the
 -- right-click menu needs one of its players in sight - "la GM skrive inn et guildnavn ... om vi ikke
--- klarer å finne noen fra den guilden" (the owner, 2026-11-08).
+-- klarer å finne noen fra den guilden" (the owner, 2026-11-08). "rival" is the same for the guild you track
+-- yourself (GK.TrackGuild, #139), for anyone.
 local ADDON, GK = ...
 local LIB = GK.Lib or LibStub("LibForever-1.0")      -- names by themselves (Core.lua, GK.Lib)
 
@@ -32,6 +33,9 @@ local KINDS = {
     guild = { title = "Which guild do we track?", guild = true, hint = "Type the guild's name",
         none = "Type the guild's name as the game shows it, in any case: the game's own spelling takes its "
             .. "place when one of theirs is seen." },
+    rival = { title = "Which guild do you want to track?", guild = true, hint = "Type the guild's name",
+        none = "Type the guild's name as the game shows it. Upper or lower case doesn't matter. Only you see which "
+            .. "guild you track." },
 }
 local HINT = "Type a name, or pick one"
 local NONE = "Nobody to suggest yet. Type their name: first name and surname, as the game shows it."
@@ -190,15 +194,15 @@ function GK.TypedName(text)
     return GK.KeyOf(table.concat(words, " "))
 end
 
---- The rows for a guild to watch: the enemy guilds seen lately, but the one on watch - their guilds are
---- read only while one is (Sightings.lua), so these come when one takes another's place - and the name
+--- The rows for a guild to track: the enemy guilds seen lately, but the one tracked there already, and the name
 --- as typed: first when no guild seen has it in its name, last when one does.
-local function GuildRows(text)
+local function GuildRows(text, mine)
+    local Tracked = mine and GK.IsGuildTracked or GK.IsGuildWatched
     local raw = strtrim(text or "")
     local find = GK.Lower(raw)
     local guilds, order = {}, {}
     for _, s in ipairs(GK.SeenList()) do                 -- the latest first
-        local g = type(s.g) == "string" and s.g ~= "" and not GK.IsGuildWatched(s.g) and s.g
+        local g = type(s.g) == "string" and s.g ~= "" and not Tracked(s.g) and s.g
         if g then
             if not guilds[g] then
                 guilds[g] = { n = 0, t = s.t, z = s.z }
@@ -229,7 +233,7 @@ end
 --- record of who does (the guild's notes, the leaderboard's names on an enemy kind, your grudges), and
 --- the name as typed when it is nobody's. Without typing, the suggestions.
 function GK.PickRows(kind, text)
-    if KINDS[kind] and KINDS[kind].guild then return GuildRows(text) end
+    if KINDS[kind] and KINDS[kind].guild then return GuildRows(text, kind == "rival") end
     local rows = Suggestions(kind)
     -- in any case, Cyrillic and ø included: string.lower knows a to z only (GK.Lower)
     text = GK.Lower(strtrim(text or ""))
@@ -301,7 +305,9 @@ local function Pick(r)
     frame:Hide()
     if r.t.guild then
         -- on Grudges' Versus, where it shows
-        if GK.WatchGuild(r.t.guild, true) then GK.OpenLedgerView("Grudges", "guild")
+        if kind == "rival" then
+            if GK.TrackGuild(r.t.guild, true) then GK.OpenLedgerView("Grudges", "mine") end
+        elseif GK.WatchGuild(r.t.guild, true) then GK.OpenLedgerView("Grudges", "guild")
         else print(GK.TAG .. ": only an officer or the guild master can track a guild.") end
     else
         GK.OpenNoteSheet(r.t, KINDS[kind].list)
@@ -441,18 +447,22 @@ local function Build()
     Ink(f.pickOne, FADED, 12)
     f.pickOne:SetPoint("CENTER", f, "TOPLEFT", (W + WIDE_W) / 2, -WIDE_H / 2)
     f.pickOne:SetText("Pick someone on the left.")
-    -- the guild picker's way to track none
+    -- the guild pickers' way to track none
     f.stop = GK.FrameButton(f, "Stop tracking", 120, function()
-        local current = GK.WatchedGuild()
         f:Hide()
+        if kind == "rival" then
+            GK.TrackGuild(GK.TrackedGuild(), false)
+            return GK.OpenLedgerView("Grudges", "mine")
+        end
+        local current = GK.WatchedGuild()
         if current and GK.WatchGuild(current, false) then GK.OpenLedgerView("Grudges", "guild") end
     end)
     f.stop:SetPoint("BOTTOMLEFT", 16, 14)
     frame = f
 end
 
---- Open the picker for a kind: "order" (a kill order), "track", a list - "watch" or "kudos" - or "guild",
---- the guild on watch.
+--- Open the picker for a kind: "order" (a kill order), "track", a list - "watch" or "kudos" - "guild", the guild
+--- on watch, or "rival", the one you track yourself.
 --- The picker for a kind. t: whom it opens on (a kill order's or the Death list's half); else your target,
 --- where that is an enemy.
 function GK.OpenPicker(k, t)
@@ -476,7 +486,8 @@ function GK.OpenPicker(k, t)
     frame.box.hint:SetText(KINDS[k].hint or HINT)
     frame.none:SetText(KINDS[k].none or NONE)
     frame.box:SetText("")
-    frame.stop:SetShown(k == "guild" and GK.WatchedGuild() ~= nil and GK.CanWatchGuild())
+    frame.stop:SetShown(k == "guild" and GK.WatchedGuild() ~= nil and GK.CanWatchGuild()
+        or k == "rival" and GK.TrackedGuild() ~= nil)
     Choose(t)
     GK.PlaceSheet(frame)
     frame:Show()
