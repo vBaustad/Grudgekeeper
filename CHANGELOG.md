@@ -10,6 +10,9 @@
 - **War Map.** Kills your guildmates made while you were offline now show up in Guild the next time you're both online. If you lose your saved files, your new kills now add to the ones your guildmates already see. Reported on CurseForge.
 - **Lost saved files.** If your saved files are lost in a crash or deleted, your score now comes back from your guild. It needs two guildmates online who have this version and had your score.
 - **Last names.** Everyone's last name now shows, even when you hide your own with My Secondary Name in the game's options. Reported on CurseForge.
+- **Track a guild of your own.** Anyone can now track one enemy guild, with or without a guild of their own. You get a warning when one of them is near, and only you see which guild you track. Right-click one of their players and pick Track their guild, or type the name on Grudges > Versus. Officers have a second line there to track one for the whole guild.
+- **Versus.** Mine is new: your own kills and deaths against the guild you track. Guild is everyone's against the guild your officers track. They replace the Only mine box.
+- **Tracked guilds.** Everyone in a guild you or your guild tracks now has an eye over their nameplate.
 - **Death Note.** When you untick One Death Note for all my characters, the eye over enemies who aren't on this character's list now disappears right away. Found by thedownwardspiral.
 - **Tracked guild.** Players who left the guild your guild tracks no longer show as seen lately. Found by thedownwardspiral.
 

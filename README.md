@@ -44,7 +44,7 @@ leaderboard, and kill orders with a bounty on them.
 - **Grudges** is what came by itself. **Killed me** has who killed you: those who lead over you first, the one
   you owe most at the top ("owed 3"), and under a faint line those you stand even with and those you lead.
   With more than one character on this side, a box at its bottom left shows this character's, all of yours added up, or one of the others'.
-  **Killed us** has who killed the guild most. The third tab is **Versus**, for the guild yours tracks. Kill one who
+  **Killed us** has who killed the guild most. The third tab is **Versus**, for the guild you track and the one your guild does. Kill one who
   killed you since you last got them and Revenge is told on screen, with where the two of you stand. Kill one
   who still leads over you again and a toast says where you stand now ("Grudge: ... now 2 - 3"), or that you
   are even.
@@ -92,21 +92,26 @@ leaderboard, and kill orders with a bounty on them.
 - `/grudge news` opens the patch notes of this version, and `/grudge news 1.15.0` an earlier one's.
 - The **You** tab is your own page: your card, and your latest kills, assists and deaths.
 - Each of our lines in the game's right-click menu on a player has a box of its own under Settings, **Nameplates
-  & menus**: on an enemy the Grudge file, the kill order, the Death Note and, for an officer, their guild; on a player on
+  & menus**: on an enemy the Grudge file, the kill order, the Death Note and their guild; on a player on
   your side the profile, Shame, Kudos and their notes. Nothing is added in dungeons, raids and battlegrounds, so
   the game's raid markers keep working there.
 - Right-click a player on your side and pick **Grudgekeeper profile**: their profile in a window of its own -
   title, points, kills and deaths - with the way to the ledger under it. A player outside your guild is asked
   for theirs as it opens, and it fills in when they answer. On an enemy the line is **Grudge file**: what your
-  guild knows of them. **Post a kill order** is right below it, and for an officer **Track their guild**
-  when they are in one: the guild tracks one enemy guild at a time, and anyone from it warns whoever
-  comes across them. An officer can also type one in: **Track a guild** on Versus, or `/grudge guild`.
-- **Versus**, on Grudges, is the guild yours tracks: up to 25 of theirs who fought us on the left - how often we
-  killed them and they killed us - and on the right both guilds' scores and top killers, who leads, the latest
-  fights and since when they are tracked. A click on their banner shows who of theirs was seen lately. A row
-  opens no card. Folded, a click turns to the versus page. With no guild tracked, the tab says how one is.
-  It is what your client heard. A player counts once we know they are in that guild - seen with it while it is
-  tracked, or named so by a guildie - and so do the kills and deaths against them your client heard of before.
+  guild knows of them. **Post a kill order** is right below it, and **Track their guild** when they are in one.
+- **Tracking a guild**: you can track one enemy guild yourself, in a guild or not, and an officer can track one for
+  the whole guild. Anyone from either warns you when you come across them (one you just tracked yourself, after ten
+  seconds) and wears an eye over their nameplate. Right-click one of their players - an officer has a line for each -
+  or type the name in: **Track a guild** on Versus, or `/grudge guild`. Yours is for all your characters on that side,
+  and nothing about it is ever sent.
+- **Versus**, on Grudges, has **Mine** and **Guild**. Guild is the one your guild tracks: up to 25 of theirs who fought
+  us on the left - how often we killed them and they killed us - and on the right both guilds' scores and top killers,
+  who leads, the latest fights and since when they are tracked. Mine is the one you track, with your own kills and
+  deaths on this character, whom you killed most and who killed you most. A click on their banner shows who of theirs
+  was seen lately. A row opens no card. Folded, a click turns to the versus page. With no guild tracked, the tab says
+  how one is. Guild is what your client heard. A player counts once we know they are in that guild: for Guild, seen
+  with it while it is tracked or named so by a guildie; for Mine, seen with it at any time. So do the kills and deaths
+  against them from before.
 - When you log in, each guildie online sends you their own kills and deaths since you were last on (half a day at
   most) and their count against the guild on watch, so the News and Versus fill in what you missed. None of it is
   a toast. A guildie who is offline then tells you when they log in while you are on. For Versus they
