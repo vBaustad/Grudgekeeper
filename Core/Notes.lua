@@ -846,6 +846,75 @@ function GK.SpellWatchedGuild(name)
 end
 
 -- ---------------------------------------------------------------------------
+-- The guild you track yourself
+-- ---------------------------------------------------------------------------
+-- One enemy guild of your own beside the guild's: "vi kan legge til personlig mulighet for å tracke en hel guild, men
+-- kanskje ikke flere enn 1, eller?" (the owner, 2026-12-30; #139). Anyone can, in a guild or not, and a new one takes
+-- the old one's place. One for each side, for all your characters on it, and it never leaves this PC: nothing of it
+-- is in any message, and what we see of them is kept on your own foes (f.g) rather than in the guild's store, whose
+-- guilds go out with your kills. The same warning as the guild's (Sightings.lua), and Mine on Grudges' Versus.
+local trackedRaw, trackedName               -- the saved name last read, and what it is once checked
+
+--- Your record of it on this side, { name, ts }, and the table and side it is under. None in the test panel or the
+--- screenshots, as with the Death Note.
+local function OwnTracked()
+    local all = GK.db and GK.db.trackedGuild
+    if type(all) ~= "table" or GK.testMode then return nil end
+    local side = UnitFactionGroup("player")
+    if GK.Secret(side) or type(side) ~= "string" or side == "" then side = "?" end
+    local t = all[side]
+    return type(t) == "table" and t or nil, all, side
+end
+
+--- The guild you track yourself and since when, or nil. The saved file is data: its name is checked as one off the
+--- wire is, once, as this is read at every enemy Sightings looks at.
+function GK.TrackedGuild()
+    local t = OwnTracked()
+    if not t then return nil end
+    if t.name ~= trackedRaw then
+        trackedRaw, trackedName = t.name, type(t.name) == "string" and GuildName(t.name) or nil
+    end
+    if not trackedName then return nil end
+    return trackedName, tonumber(t.ts)
+end
+
+--- Is this the guild you track yourself, in any case?
+function GK.IsGuildTracked(name)
+    local mine = GK.TrackedGuild()
+    return mine ~= nil and GK.SameGuild(mine, name)
+end
+
+--- What a guild just tracked is filed under among the players just added (Sightings.lua, GK.JustAdded): no player's
+--- name has a "<" in it.
+function GK.GuildMark(name) return "<" .. GK.Lower(name) .. ">" end
+
+--- Track this guild yourself - it replaces the one before - or stop (on false). True when done, or when there was
+--- nothing to do. No warning about them for the first seconds: you may be lying at their feet (GK.JustAdded).
+function GK.TrackGuild(name, on)
+    name = GuildName(name)
+    local _, all, side = OwnTracked()
+    if not (name and all) then return false end
+    local mine = GK.TrackedGuild()
+    if (on and mine == name) or (not on and not GK.SameGuild(mine, name)) then return true end
+    if on and not GK.SameGuild(mine, name) then
+        all[side] = { name = name, ts = time() }
+        GK.JustAdded(GK.GuildMark(name))
+    elseif on then
+        all[side].name = name               -- the same guild in another spelling: tracked since when it was
+    else
+        all[side] = nil
+    end
+    GK.Changed()
+    return true
+end
+
+--- One of theirs in sight (Sightings.lua): a name typed in gets the game's spelling.
+function GK.SpellTrackedGuild(name)
+    local mine = GK.TrackedGuild()
+    if mine and mine ~= name and GK.SameGuild(mine, name) then GK.TrackGuild(name, true) end
+end
+
+-- ---------------------------------------------------------------------------
 -- Notes
 -- ---------------------------------------------------------------------------
 local function NoteScoreOf(p, author, id)

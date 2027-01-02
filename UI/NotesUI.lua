@@ -482,16 +482,23 @@ end
 -- The watched guild (Notes.lua): its card
 -- ---------------------------------------------------------------------------
 --- The card for the watched guild: who put it on watch and when, who of theirs we saw lately, and for an
---- officer the way to take it off. nil when it is not the watched guild (any more).
-function GK.GuildCard(guild)
+--- officer the way to take it off. nil when it is not the watched guild (any more). mine: the guild you track
+--- yourself, with your own score and your own way to stop (#139).
+function GK.GuildCard(guild, mine)
     local name, by, ts = GK.WatchedGuild()
+    if mine then
+        by = LIB.Me()
+        name, ts = GK.TrackedGuild()
+    end
     if not GK.SameGuild(name, guild) then return nil end
     guild = name                    -- as it is spelled now: a name typed in gets the game's spelling later
     local d = { title = "TRACKED GUILD", name = "<" .. guild .. ">", info = "Anyone of theirs near warns you.",
         lines = {}, buttons = {}, seal = "mark" }
     d.lines[1] = ("Tracked by %s, %s."):format(by and Who(by) or "an officer", GK.Ago(ts))
     -- the score against them (Guild.lua, 2026-11-22), as Grudges' view of them has it
-    if GK.GuildScore then
+    if mine then
+        d.lines[2] = ("Score: you killed them %d, they killed you %d."):format(GK.MyGuildScore(guild))
+    elseif GK.GuildScore then
         local us, them = GK.GuildScore(guild)
         d.lines[2] = ("Score: we killed them %d, they killed us %d."):format(us, them)
     end
@@ -503,7 +510,9 @@ function GK.GuildCard(guild)
             d.lines[#d.lines + 1] = ("Seen: %s%s"):format(GK.Show(s.key), s.z and (", " .. s.z) or "")
         end
     end
-    if GK.CanWatchGuild() then
+    if mine then
+        d.buttons[1] = { "Stop tracking", function() GK.TrackGuild(guild, false) end }
+    elseif GK.CanWatchGuild() then
         d.buttons[1] = { "Stop tracking", function() GK.WatchGuild(guild, false) end }
     end
     return d

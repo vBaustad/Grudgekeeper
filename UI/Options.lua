@@ -610,7 +610,7 @@ function GK.SettingsChapters()
           rows = {
             Section("In the world"),
             Check("tooltip", "Line on enemy tooltips", "Only for enemies you have a history with."),
-            Check("plateMarks", "Seal over kill order targets", "Also an eye over players in your Death Note. Needs enemy nameplates."),
+            Check("plateMarks", "Seal over kill order targets", "Also an eye over your Death Note and tracked guilds. Needs enemy nameplates."),
             Check("plateNotes", "Medals over Shame and Kudos players", "Shows a medal for each tag. Kudos medals show only out of combat."),
             Check("mapPins", "Last seen on the map", "Where a kill order target was spotted, for 15 minutes."),
             Section("Right-click menu"),
@@ -621,7 +621,7 @@ function GK.SettingsChapters()
                 MenuLine("menuShame", "Shame", "Add them to Shame with a tag.")),
             Pair(MenuLine("menuDeathNote", "Death Note", "Add or remove them."),
                 MenuLine("menuKudos", "Kudos", "Give them Kudos with a tag.")),
-            Pair(MenuLine("menuGuild", "Track their guild (officers)", "Track their whole guild."),
+            Pair(MenuLine("menuGuild", "Track their guild", "Get a warning when one of them is near."),
                 MenuLine("menuNotes", "Their notes", "When someone wrote about them.")),
             Note("Nothing is added to the menu in dungeons, raids and battlegrounds, so raid markers keep working.", 2),
           } },

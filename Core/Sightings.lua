@@ -434,20 +434,27 @@ end
 -- me kanskje ikke ha alert? men heller en sånn notification om du dreper noen du har grudge mot" (the owner).
 -- The kill is told instead (Kills.lua, GK_GRUDGE); a warning near is Track's.
 
--- Every plate on screen looked at again - but only when an order or the Tracked changed, or the skulls
--- were switched on or off. It used to run on every change of any kind, a guildie's score included.
-local marksVersion, marksSetting, marksTracked = -1, nil, -1
+--- Is one we saw in a guild that is tracked, by your guild or by you? The eye is over all of theirs (#139).
+local function OfTrackedGuild(s)
+    return s ~= nil and s.g ~= nil and (GK.IsGuildWatched(s.g) or GK.IsGuildTracked(s.g))
+end
+
+-- Every plate on screen looked at again - but only when an order, the Tracked or a tracked guild changed, or the
+-- skulls were switched on or off. It used to run on every change of any kind, a guildie's score included.
+local marksVersion, marksSetting, marksTracked, marksOurs, marksMine = -1, nil, -1, nil, nil
 local function RefreshMarks()
     GK.TrackedList()                -- another list in use counts as a change: One Death Note ticked or unticked
     local version, on = GK.OrdersVersion(), GK.db.plateMarks
-    if version == marksVersion and on == marksSetting and trackVersion == marksTracked then return end
-    marksVersion, marksSetting, marksTracked = version, on, trackVersion
+    local ours, mine = (GK.WatchedGuild()), (GK.TrackedGuild())
+    if version == marksVersion and on == marksSetting and trackVersion == marksTracked
+        and ours == marksOurs and mine == marksMine then return end
+    marksVersion, marksSetting, marksTracked, marksOurs, marksMine = version, on, trackVersion, ours, mine
     local world = GK.InWorld()
     for unit in pairs(plates) do
         local key, guid
         if world then key, guid = GK.UnitIdentity(unit) end
         if key and GK.OrderOn(key, guid) then Mark(unit)
-        elseif key and TrackedOf(key, seen[key]) then Mark(unit, true)
+        elseif key and (TrackedOf(key, seen[key]) or OfTrackedGuild(seen[key])) then Mark(unit, true)
         else Unmark(unit) end
     end
 end
@@ -455,12 +462,14 @@ end
 -- ---------------------------------------------------------------------------
 -- Seeing someone
 -- ---------------------------------------------------------------------------
--- Someone of a watched guild in sight (Notes.lua, GK.WatchGuild): one warning a minute per guild, and it
--- names everyone of theirs who came up in the moment before it - a group's nameplates come at once, and
--- five warnings for one group would be four too many.
+-- Someone of a tracked guild in sight, your guild's or your own (Notes.lua, GK.WatchGuild, GK.TrackGuild): one warning
+-- a minute per guild, and it names everyone of theirs who came up in the moment before it - a group's nameplates come
+-- at once, and five warnings for one group would be four too many. Two such guilds in the same moment share one: the
+-- line holds one warning, and the second used to write over the first (#139).
 local GUILD_GAP = 60          -- the same guild warns you at most this often
 local GUILD_GATHER = 2        -- seconds to wait for the rest of a group before warning
 local guildNear = {}          -- [guild] = { at = GetTime() of the last warning, due, who = { [key] = GetTime() } }
+local guildWait = false       -- a warning is waiting for the rest of a group
 
 --- "A", "A and B", "A, B and C", "A, B, C and 2 more".
 local function NameList(names)
@@ -468,6 +477,31 @@ local function NameList(names)
     if n <= 1 then return names[1] or "" end
     if n <= 3 then return table.concat(names, ", ", 1, n - 1) .. " and " .. names[n] end
     return ("%s and %d more"):format(table.concat(names, ", ", 1, 3), n - 3)
+end
+
+--- The warning for every tracked guild whose people came up since the first of them: a line for each.
+local function GuildsDue()
+    guildWait = false
+    local at, lines = GetTime(), {}
+    for guild, g in pairs(guildNear) do
+        if g.due then
+            g.due, g.at = false, at
+            local names = {}
+            for k, t in pairs(g.who) do
+                if at - t <= GUILD_GATHER + 1 then names[#names + 1] = GK.Show(k) end
+            end
+            g.who = {}
+            table.sort(names)
+            if #names > 0 and (GK.IsGuildWatched(guild) or GK.IsGuildTracked(guild)) then
+                lines[#lines + 1] = { mark = "<" .. guild .. ">", text = ("<%s> near: %s"):format(guild, NameList(names)) }
+            end
+        end
+    end
+    if #lines == 0 then return end
+    table.sort(lines, function(a, b) return a.mark < b.mark end)
+    local said, marks = {}, {}
+    for i, l in ipairs(lines) do said[i], marks[i] = l.text, l.mark end
+    GK.Warn(table.concat(said, "\n"), true, nil, nil, #marks == 1 and marks[1] or marks)
 end
 
 local function GuildNear(guild, key)
@@ -480,18 +514,9 @@ local function GuildNear(guild, key)
     g.who[key] = now
     if g.due or (g.at and now - g.at < GUILD_GAP) then return end
     g.due = true
-    C_Timer.After(GUILD_GATHER, function()
-        g.due, g.at = false, GetTime()
-        local names = {}
-        for k, t in pairs(g.who) do
-            if g.at - t <= GUILD_GATHER + 1 then names[#names + 1] = GK.Show(k) end
-        end
-        g.who = {}
-        table.sort(names)
-        if #names > 0 and GK.IsGuildWatched(guild) then
-            GK.Warn(("<%s> near: %s"):format(guild, NameList(names)), true, nil, nil, "<" .. guild .. ">")
-        end
-    end)
+    if guildWait then return end
+    guildWait = true
+    C_Timer.After(GUILD_GATHER, GuildsDue)
 end
 
 --- Who of this guild we saw lately, the latest first: { key, z, t = GetTime() } records, at most `most`.
@@ -621,31 +646,31 @@ function GK.See(unit)
     local level = UnitLevel(unit)
     if not Secret(level) then s.l = GK.ValidLevel(level) or s.l end
     s.t, s.z = GetTime(), GK.Zone()
-    -- Their guild, only while a guild is watched: the game names an enemy's (the owner's test, 2026-11-07).
+    -- Their guild: the game names an enemy's (the owner's test, 2026-11-07). Read whether or not one is tracked since
+    -- #139, so your kills of them count from the day you start to; into the guild's store, and so out with your kills,
+    -- only while your guild tracks one.
     -- Read at every look, not kept from the first: a player can leave a guild for another. No answer is
     -- not "no guild" - a nameplate may not have it yet - so it leaves what we had, until nobody has named
     -- it for SEEN_FOR: then they have left it (#140, found by thedownwardspiral).
     if s.g and s.t - (s.gt or 0) > SEEN_FOR then s.g = nil end
-    if GK.AnyGuildWatched and GK.AnyGuildWatched() then
-        local ok, guild = pcall(GetGuildInfo, unit)
-        if ok and not Secret(guild) and type(guild) == "string" and guild ~= "" then
-            s.g, s.gt = guild, s.t
-            if GK.NoteEnemyGuild then GK.NoteEnemyGuild(key, guild) end    -- kept, for the score (Guild.lua)
-            if GK.IsGuildWatched(guild) then
-                GuildNear(guild, key)
-                GK.SpellWatchedGuild(guild)          -- a name typed in, spelled as the game does
-            end
-        end
+    local named, guild = pcall(GetGuildInfo, unit)
+    if named and not Secret(guild) and type(guild) == "string" and guild ~= "" then
+        s.g, s.gt = guild, s.t
+        if GK.AnyGuildWatched() then GK.NoteEnemyGuild(key, guild) end     -- kept, for the score (Guild.lua)
+        local ours, mine = GK.IsGuildWatched(guild), GK.IsGuildTracked(guild)
+        if ours or (mine and not Quiet(GK.GuildMark(guild))) then GuildNear(guild, key) end
+        if ours then GK.SpellWatchedGuild(guild) end                       -- a name typed in, spelled as the game does
+        if mine then GK.SpellTrackedGuild(guild) end
     end
     if s.guid then byGuid[s.guid] = s end
     Forget()
     -- keep our record of a known foe up to date with what we see now
     local f = GK.char.foes[key]
-    if f then f.l, f.c, f.r = s.l or f.l, s.c or f.c, s.r or f.r end
+    if f then f.l, f.c, f.r, f.g = s.l or f.l, s.c or f.c, s.r or f.r, s.g or f.g end
     local order = GK.OrderOn(key, s.guid)
     local trackedKey, tracked = TrackedOf(key, s)
     if plates[unit] then
-        if order then Mark(unit) elseif tracked then Mark(unit, true) else Unmark(unit) end
+        if order then Mark(unit) elseif tracked or OfTrackedGuild(s) then Mark(unit, true) else Unmark(unit) end
     end
     -- Someone the guild has a record of: keep what they look like. Kept again when it changed, so a
     -- barber's new sex is written at the next look; nothing written when it didn't.
@@ -699,14 +724,14 @@ local function TargetedBy(unit)
     end
 end
 
---- Whether Tracked's eye is over this unit's plate, where no order's seal is: an enemy on your list, with the
---- marks on. The kudos medals give way to it (NotesUI.lua), as they do to the seal.
+--- Whether Tracked's eye is over this unit's plate, where no order's seal is: an enemy on your list or of a tracked
+--- guild, with the marks on. The kudos medals give way to it (NotesUI.lua), as they do to the seal.
 function GK.EyeOn(unit)
     if not (GK.db and GK.db.plateMarks and GK.char) then return false end
     local list = GK.TrackedList()
-    if not (list and next(list)) then return false end
+    if not (list and next(list)) and not GK.AnyGuildWatched() and not GK.TrackedGuild() then return false end
     local key = GK.UnitIdentity(unit)
-    return key ~= nil and TrackedOf(key, seen[key]) ~= nil
+    return key ~= nil and (TrackedOf(key, seen[key]) ~= nil or OfTrackedGuild(seen[key]))
 end
 
 --- With One Death Note on: this character's own list joins the shared one, once each time the box was ticked. A name
