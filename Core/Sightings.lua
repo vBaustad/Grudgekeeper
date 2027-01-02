@@ -438,6 +438,7 @@ end
 -- were switched on or off. It used to run on every change of any kind, a guildie's score included.
 local marksVersion, marksSetting, marksTracked = -1, nil, -1
 local function RefreshMarks()
+    GK.TrackedList()                -- another list in use counts as a change: One Death Note ticked or unticked
     local version, on = GK.OrdersVersion(), GK.db.plateMarks
     if version == marksVersion and on == marksSetting and trackVersion == marksTracked then return end
     marksVersion, marksSetting, marksTracked = version, on, trackVersion
@@ -622,11 +623,13 @@ function GK.See(unit)
     s.t, s.z = GetTime(), GK.Zone()
     -- Their guild, only while a guild is watched: the game names an enemy's (the owner's test, 2026-11-07).
     -- Read at every look, not kept from the first: a player can leave a guild for another. No answer is
-    -- not "no guild" - a nameplate may not have it yet - so it leaves what we had.
+    -- not "no guild" - a nameplate may not have it yet - so it leaves what we had, until nobody has named
+    -- it for SEEN_FOR: then they have left it (#140, found by thedownwardspiral).
+    if s.g and s.t - (s.gt or 0) > SEEN_FOR then s.g = nil end
     if GK.AnyGuildWatched and GK.AnyGuildWatched() then
         local ok, guild = pcall(GetGuildInfo, unit)
         if ok and not Secret(guild) and type(guild) == "string" and guild ~= "" then
-            s.g = guild
+            s.g, s.gt = guild, s.t
             if GK.NoteEnemyGuild then GK.NoteEnemyGuild(key, guild) end    -- kept, for the score (Guild.lua)
             if GK.IsGuildWatched(guild) then
                 GuildNear(guild, key)
